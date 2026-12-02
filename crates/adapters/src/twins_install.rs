@@ -25,6 +25,9 @@ pub struct Install {
     pub cpus: u32,
     /// Memory in MiB, raised to what the image needs.
     pub memory_mib: u64,
+    /// Keep a restore image this install downloaded (about 18 GB) in the cache for the next one.
+    /// One named with `ipsw` is the person's and always stays.
+    pub keep_ipsw: bool,
 }
 
 fn engine(what: &str, e: impl std::fmt::Display) -> Failure {
@@ -121,6 +124,14 @@ impl Twins {
             });
         if made.is_err() {
             let _ = fs::remove_dir_all(&tmp);
+        } else if how.ipsw.is_none() && !how.keep_ipsw {
+            // The download is ours, and an installed image no longer needs it.
+            if fs::remove_file(&ipsw).is_ok() {
+                say(&format!(
+                    "removed the downloaded restore image {}",
+                    ipsw.display()
+                ));
+            }
         }
         made.map(|()| bundle)
     }

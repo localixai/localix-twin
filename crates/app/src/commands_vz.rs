@@ -68,6 +68,7 @@ pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
         disk_gib: n("--disk", 64)?,
         cpus: u32::try_from(n("--cpus", 4)?).map_err(|e| Failure::usage(format!("--cpus: {e}")))?,
         memory_mib: n("--memory", 4096)?,
+        keep_ipsw: a.has("--keep-ipsw"),
     };
     let b = Twins::image_install_from_main(home, &name, how, |line| {
         let mut e = std::io::stderr();

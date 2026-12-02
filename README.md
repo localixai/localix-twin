@@ -104,7 +104,7 @@ A twin's engine is a strategy. `vz` runs macOS VMs on this Mac with Apple's Virt
 framework, no other tool needed:
 
 ```sh
-twin image install base        # the newest macOS for this Mac, from Apple (about 18 GB, once)
+twin image install base        # the newest macOS for this Mac, from Apple (an 18 GB download, removed after)
 twin create t1 --from base     # a copy-on-write clone: instant, takes no space until it changes
 twin up t1                     # headless; its screen and agent are ready for the commands above
 twin down t1 --suspend         # saved, to resume where it was

@@ -22,6 +22,8 @@
   About 7 ms a command on a macOS twin.
 - `twin down` asks the guest's agent to shut the system down; the power button, which a macOS
   guest answers with a dialog, only when there is no agent.
+- `twin image install` removes the restore image it downloaded (about 18 GB) once the image is
+  made; `--keep-ipsw` keeps it for the next install.
 - `twin up --wait`: back once the guest's agent runs commands, about 20 s from a cold boot. The
   agent announces itself to the host over vsock as it starts and the runner hears it; nothing
   polls. MCP `twin_up` takes `wait`. An image's agent older than this never announces: put this

@@ -87,7 +87,7 @@ const SPECS: &[Spec] = &[
         &["image", "install"],
         1,
         &["--ipsw", "--disk", "--cpus", "--memory"],
-        &[],
+        &["--keep-ipsw"],
     ),
     spec(&["image", "list"], 0, &[], &[]),
     spec(&["image", "rm"], 1, &[], &[]),
