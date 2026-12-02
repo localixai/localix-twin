@@ -16,10 +16,21 @@ pub mod vsock;
 mod spec;
 pub use spec::{Display, MachineSpec, RestoreImage, Share};
 
+mod record_spec;
+pub use record_spec::{Codec, Film, Piece, RecordSpec, RecordStats, Sink, Still};
+
 #[cfg(target_os = "macos")]
 mod config;
 #[cfg(target_os = "macos")]
 mod delegate;
+#[cfg(target_os = "macos")]
+mod film;
+#[cfg(target_os = "macos")]
+pub use film::film;
+#[cfg(target_os = "macos")]
+mod frames;
+#[cfg(target_os = "macos")]
+pub use frames::{duration_ms, stills};
 #[cfg(target_os = "macos")]
 mod install;
 #[cfg(target_os = "macos")]
@@ -30,6 +41,12 @@ mod mainloop;
 mod objc;
 #[cfg(target_os = "macos")]
 mod ready;
+#[cfg(target_os = "macos")]
+mod record;
+#[cfg(target_os = "macos")]
+mod record_objc;
+#[cfg(target_os = "macos")]
+pub use record::{Recording, record};
 #[cfg(target_os = "macos")]
 mod vnc;
 #[cfg(target_os = "macos")]
@@ -45,7 +62,8 @@ pub use mainloop::run_on_main;
 mod stub;
 #[cfg(not(target_os = "macos"))]
 pub use stub::{
-    Event, Machine, State, create_aux, latest, load, new_machine_id, run_on_main, supported,
+    Event, Machine, Recording, State, create_aux, duration_ms, film, latest, load, new_machine_id,
+    record, run_on_main, stills, supported,
 };
 
 /// A failure of the framework or the OS, in words.

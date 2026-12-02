@@ -25,10 +25,19 @@ Images
 
 Screen (points and regions are in the last full screenshot's pixels)
   twin screenshot <name> [-o file] [--max n] [--scale f] [--region x,y,w,h] [--space shot|screen]
-  twin click <name> <x> <y> [--button left|right|middle] [--double] [--space shot|screen]
-  twin type <name> <text>     twin key <name> <combo>
+  twin click <name> <x> <y> [--button left|right|middle] [--double] [--glide ms]
+             [--space shot|screen]
+  twin move <name> <x> <y> [--glide ms]     glide: eased, from where the pointer was
+  twin type <name> <text> [--cps n]     twin key <name> <combo>
   twin scroll <name> <x> <y> <dy> [--dx n]     twin drag <name> <x1> <y1> <x2> <y2>
   twin wait <name> [--idle ms] [--timeout ms]
+  twin do <name> <steps.json|->     many steps in one session (move, click, type, wait, shots)
+  twin record start <name> --to <dir> [--fps n] [--no-cursor] [--clicks] [--codec h264|hevc]
+                    [--camera] [--zoom z] [--aspect source|16:9|9:16|1:1]
+  twin record stop <name>          twin record status <name>
+  twin record camera <video> [--preset short|demo|square|screen] [--zoom z] [--aspect a]
+                     [--from ms] [--to ms] [--out file]   the live camera's film, again
+  twin record sheet <video> [--count n] [--width px] [--out file]   frames of a video in one PNG
 
 Commands in the twin
   twin sh <name> [--cwd dir] [--env K=V,...] [--sudo] [--timeout ms] -- <command>

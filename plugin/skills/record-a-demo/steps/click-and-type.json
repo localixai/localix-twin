@@ -1,0 +1,11 @@
+[
+  { "pause": 1500 },
+  { "click": [640, 420], "glide": 900 },
+  { "pause": 600 },
+  { "type": "Hello from a twin", "cps": 14 },
+  { "pause": 500 },
+  { "key": "return" },
+  { "wait": { "idle": 600, "timeout": 5000 } },
+  { "move": [900, 300], "glide": 1000 },
+  { "pause": 1800 }
+]

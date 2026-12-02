@@ -88,13 +88,13 @@ pub(crate) fn tools() -> Vec<Value> {
         tool(
             "twin_click",
             "Click at a point of the last screenshot.",
-            json!({ "name": name(), "x": n("x"), "y": n("y"), "button": json!({ "type": "string", "enum": ["left", "right", "middle"] }), "double": json!({ "type": "boolean" }), "space": space_prop() }),
+            json!({ "name": name(), "x": n("x"), "y": n("y"), "button": json!({ "type": "string", "enum": ["left", "right", "middle"] }), "double": json!({ "type": "boolean" }), "glide": n("Glide the pointer there over this many ms first, eased, as a person moves it."), "space": space_prop() }),
             &["name", "x", "y"],
         ),
         tool(
             "twin_type",
             "Type text as a US keyboard does; \\n is Return, \\t is Tab.",
-            json!({ "name": name(), "text": s("The text.") }),
+            json!({ "name": name(), "text": s("The text."), "cps": n("About this many characters a second (1 to 100), a person's rhythm; at once without.") }),
             &["name", "text"],
         ),
         tool(
@@ -112,8 +112,20 @@ pub(crate) fn tools() -> Vec<Value> {
         tool(
             "twin_drag",
             "Drag with the left button from one point to another.",
-            json!({ "name": name(), "x1": n("x1"), "y1": n("y1"), "x2": n("x2"), "y2": n("y2"), "space": space_prop() }),
+            json!({ "name": name(), "x1": n("x1"), "y1": n("y1"), "x2": n("x2"), "y2": n("y2"), "glide": n("Glide to the start, then carry the button to the end, each over this many ms."), "space": space_prop() }),
             &["name", "x1", "y1", "x2", "y2"],
+        ),
+        tool(
+            "twin_move",
+            "Move the pointer to a point without clicking; with glide, it travels there over that many ms, eased, from where it was.",
+            json!({ "name": name(), "x": n("x"), "y": n("y"), "glide": n("Milliseconds the glide takes."), "space": space_prop() }),
+            &["name", "x", "y"],
+        ),
+        tool(
+            "twin_do",
+            "Run several steps in one call, in order, stopping at the first failure. Each step is one of {move:[x,y]}, {click:[x,y],button?,double?}, {drag:[x1,y1,x2,y2]}, {scroll:[x,y,dy],dx?}, {type:\"text\",cps?}, {key:\"combo\"}, {wait:{idle?,timeout?}}, {pause:ms}, {screenshot:{max?,o?}}; move, click and drag take glide (ms); any may take space. The last screenshot step's image comes back.",
+            json!({ "name": name(), "steps": json!({ "type": "array", "items": { "type": "object" } }) }),
+            &["name", "steps"],
         ),
         tool(
             "twin_wait",
@@ -152,7 +164,48 @@ pub(crate) fn tools() -> Vec<Value> {
             &["name", "profile"],
         ),
     ]);
+    all.extend(record_tools());
     all
+}
+
+/// The recording tools (T49, T51, T52).
+fn record_tools() -> Vec<Value> {
+    let flag = |d: &str| json!({ "type": "boolean", "description": d });
+    let zoom = json!({ "type": "number", "description": "How close the live camera comes in, 1 to 4 (1.8)." });
+    let aspect = json!({ "type": "string", "enum": ["source", "16:9", "9:16", "1:1"], "description": "The film's shape (source)." });
+    let codec = json!({ "type": "string", "enum": ["h264", "hevc"] });
+    vec![
+        tool(
+            "twin_record_start",
+            "Record the twin's screen as video into a new file in a folder on this Mac; the file grows as it records and plays even if cut off. What twin does on the screen meanwhile is kept beside it. With camera (or zoom, aspect), stopping also films it through a live camera that comes in where something is done. Returns once the first bytes are written.",
+            json!({ "name": name(), "to": s("the folder on this Mac"), "fps": n("Frames a second at most, 1 to 120 (60)."), "cursor": flag("Draw the cursor (true)."), "clicks": flag("Draw a ring where a button goes down (false)."), "codec": codec, "camera": flag("Also film it through the live camera when it stops (false)."), "zoom": zoom, "aspect": aspect }),
+            &["name", "to"],
+        ),
+        tool(
+            "twin_record_stop",
+            "End the twin's recording; answers once the file is whole, with its path, bytes, ms, frames, the acts file and, when asked for, the live camera's film.",
+            json!({ "name": name() }),
+            &["name"],
+        ),
+        tool(
+            "twin_record_status",
+            "Whether the twin is recording, into which file, how many bytes so far.",
+            json!({ "name": name() }),
+            &["name"],
+        ),
+        tool(
+            "twin_record_camera",
+            "Film a recording twin made again through the live camera, into <name>-camera.mp4 beside it (or out): in close where something was done, on the line while text is typed, after the pointer, out once quiet. A preset or any zoom and shape, the whole recording or a part, as often as wanted; the recording stays as it is.",
+            json!({ "path": s("the recording's file on this Mac"), "preset": json!({ "type": "string", "enum": ["short", "demo", "square", "screen"], "description": "short: 9:16 at 2.2 for Shorts and Reels; demo: 16:9 at 1.8; square: 1:1 at 2.0; screen: the screen's shape at 1.8. zoom and aspect override it." }), "zoom": zoom, "aspect": aspect, "from": n("Film from this ms of the recording (0)."), "to": n("Film up to this ms of the recording (its end)."), "out": s("the film's file (<name>-camera.mp4 beside the recording)"), "codec": codec }),
+            &["path"],
+        ),
+        tool(
+            "twin_record_sheet",
+            "A contact sheet of a video: frames spread evenly over it in one PNG, shown here and written beside it (or out), with the time of each. Use it to check a recording or a film without playing it.",
+            json!({ "path": s("the video's file on this Mac"), "count": n("Frames, 1 to 48 (12)."), "width": n("Each frame's width in pixels, 120 to 960 (320)."), "out": s("the PNG's file (<name>-sheet.png beside the video)") }),
+            &["path"],
+        ),
+    ]
 }
 
 /// `twin_create`'s properties: the source and, optionally, the clone's size.

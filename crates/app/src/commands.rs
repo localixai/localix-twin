@@ -44,7 +44,7 @@ pub(crate) fn num<T: std::str::FromStr<Err: std::fmt::Display>>(
         .map_err(|e| Failure::usage(format!("{what} {text:?} is not a number: {e}")))
 }
 
-fn opt_num<T: std::str::FromStr<Err: std::fmt::Display>>(
+pub(crate) fn opt_num<T: std::str::FromStr<Err: std::fmt::Display>>(
     a: &Args,
     flag: &str,
 ) -> Result<Option<T>, Failure> {
@@ -109,6 +109,8 @@ pub(crate) fn run(a: &Args, home: PathBuf) -> Result<Done, Failure> {
             twins.remove(name)?;
             out(json!({ "removed": name }), format!("removed {name}"))
         }
+        _ if crate::commands_motion::wants(a) => crate::commands_motion::run(&mut twins, a),
+        _ if crate::commands_record::wants(a) => crate::commands_record::run(&twins, a),
         ["screenshot" | "click" | "type" | "key" | "scroll" | "drag" | "wait"] => {
             screen(&mut twins, a)
         }

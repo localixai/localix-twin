@@ -54,6 +54,72 @@ pub enum Op {
     Ping,
     /// Says what the agent may do on its own screen (T41), asking no one.
     Permissions,
+    /// Records the main display, streamed on this connection (T50); the connection is its.
+    Record(Recording),
+    /// Ends the recording in progress (T50).
+    RecordStop,
+}
+
+/// How a recording is asked for (T49, T50): already checked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Recording {
+    /// Frames a second at most, 1 to 120.
+    pub fps: u32,
+    /// Whether the cursor is drawn.
+    pub cursor: bool,
+    /// HEVC instead of H.264.
+    pub hevc: bool,
+    /// Whether a ring is drawn where a button goes down.
+    pub clicks: bool,
+}
+
+impl Recording {
+    /// The fewest and most frames a second.
+    pub const FPS: std::ops::RangeInclusive<u32> = 1..=120;
+
+    /// Checks a recording's options; what is missing takes its default (60, the cursor, H.264, no
+    /// rings).
+    ///
+    /// # Errors
+    /// `usage` for a rate out of range or a codec other than `h264` and `hevc`.
+    pub fn new(
+        fps: Option<u64>,
+        cursor: Option<bool>,
+        codec: Option<&str>,
+        clicks: Option<bool>,
+    ) -> Result<Self, Failure> {
+        let fps = u32::try_from(fps.unwrap_or(60))
+            .ok()
+            .filter(|f| Self::FPS.contains(f))
+            .ok_or_else(|| Failure::usage("fps is 1 to 120"))?;
+        let hevc = match codec.unwrap_or("h264") {
+            "h264" => false,
+            "hevc" => true,
+            other => {
+                return Err(Failure::usage(format!(
+                    "codec is h264 or hevc, not {other:?}"
+                )));
+            }
+        };
+        Ok(Self {
+            fps,
+            cursor: cursor.unwrap_or(true),
+            hevc,
+            clicks: clicks.unwrap_or(false),
+        })
+    }
+
+    /// The request that asks an agent for it.
+    #[must_use]
+    pub fn request(self) -> Value {
+        let mut v = json!({ "op": "record", "fps": self.fps, "cursor": self.cursor,
+                            "codec": if self.hevc { "hevc" } else { "h264" } });
+        // Only when asked: an agent from before click rings reads the request it always did.
+        if let (true, Value::Object(m)) = (self.clicks, &mut v) {
+            m.insert("clicks".into(), json!(true));
+        }
+        v
+    }
 }
 
 #[derive(Deserialize)]
@@ -69,6 +135,10 @@ struct Wire {
     data: Option<String>,
     command: Option<String>,
     sudo: Option<bool>,
+    fps: Option<u64>,
+    cursor: Option<bool>,
+    codec: Option<String>,
+    clicks: Option<bool>,
 }
 
 /// One request: its id (any JSON value, echoed) and what it asks.
@@ -121,6 +191,11 @@ impl Request {
             },
             "ping" => Op::Ping,
             "permissions" => Op::Permissions,
+            "record" => Op::Record(
+                Recording::new(w.fps, w.cursor, w.codec.as_deref(), w.clicks)
+                    .map_err(|f| (id.clone(), f))?,
+            ),
+            "record.stop" => Op::RecordStop,
             other => return Err((id, Failure::usage(format!("unknown op {other:?}")))),
         };
         Ok(Self { id, op })

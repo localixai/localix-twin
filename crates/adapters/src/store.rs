@@ -12,6 +12,8 @@ use twin_core::record::Record;
 
 const RECORD: &str = "twin.json";
 const LAST_SHOT: &str = "last-shot.json";
+/// Where `twin` last put a twin's pointer, so a glide starts there (T46).
+const LAST_POINTER: &str = "last-pointer.json";
 
 /// The home of every twin.
 #[derive(Clone, Debug)]
@@ -28,6 +30,12 @@ impl Store {
     #[must_use]
     pub const fn new(home: PathBuf) -> Self {
         Self { home }
+    }
+
+    /// The folder everything is kept in.
+    #[must_use]
+    pub fn home(&self) -> &Path {
+        &self.home
     }
 
     /// Where the twins' folders are.
@@ -147,6 +155,24 @@ impl Store {
         let text =
             serde_json::to_string(shot).map_err(|e| Failure::new(Code::Engine, e.to_string()))?;
         write_atomic(&self.dir(name).join(LAST_SHOT), text.as_bytes())
+    }
+
+    /// Keeps where the pointer was last put, in screen pixels.
+    ///
+    /// # Errors
+    /// `engine` when the disk refuses.
+    pub fn save_pointer(&self, name: &TwinName, at: (u16, u16)) -> Result<(), Failure> {
+        write_atomic(
+            &self.dir(name).join(LAST_POINTER),
+            format!("[{},{}]", at.0, at.1).as_bytes(),
+        )
+    }
+
+    /// Where the pointer was last put, if `twin` put it anywhere yet.
+    #[must_use]
+    pub fn last_pointer(&self, name: &TwinName) -> Option<(u16, u16)> {
+        let text = fs::read_to_string(self.dir(name).join(LAST_POINTER)).ok()?;
+        serde_json::from_str::<(u16, u16)>(&text).ok()
     }
 
     /// The geometry of a twin's last screenshot, if it has one.

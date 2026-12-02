@@ -31,6 +31,23 @@ screenshot's pixels, and each click says which space it read. After the resoluti
 a full screenshot again before clicking. Use `space: "screen"` only when you have screen pixels
 from elsewhere.
 
+## Recording a demo
+
+1. Set the scene first (apps open, windows placed, nothing else on screen), `twin_wait`, then a
+   screenshot to check it.
+2. `twin_record_start` with `to`, a folder on this Mac; it answers with the file's path once the
+   first bytes are written. Add `camera: true` (and `aspect`: `16:9`, `9:16` or `1:1`, `zoom`
+   1 to 4) for a second, livelier film that comes in where you click and type, and `clicks: true`
+   to draw a ring on each press.
+3. Act in one `twin_do` call, so the rhythm is even: `click`, `move` and `drag` with `glide`
+   (600 to 1200 ms reads as a hand), `type` with `cps` (12 to 16 reads as a person), `pause`
+   between beats. A step without `glide` jumps.
+4. `twin_record_stop` answers once the file is whole: its path, bytes, ms and frames, the acts
+   file beside it and, when asked, the film. The camera follows what twin did, so act through
+   twin's tools while recording. `twin_record_camera` films the same recording again with another
+   preset, zoom, shape or part; the recording never changes. `twin_record_sheet` shows a video's
+   frames in one picture. The `record-a-demo` skill has the whole recipe and step templates.
+
 ## When you are done
 
 `twin_down` stops a twin you started (`how: "suspend"` keeps it to resume in seconds), `twin_rm`

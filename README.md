@@ -80,6 +80,20 @@ Plugins core reads `plugin.json` and `mcp.json` from `plugin/`.
   pixels, so an agent never converts coordinates; each click says which space it read.
 - **Steers.** Clicks, double clicks, right clicks, wheel, drags, text typed as a US keyboard types
   it (Shift held where it is needed), chords like `cmd+shift+4`.
+- **Moves like a person, for a demo.** `--glide ms` carries the pointer there along an eased
+  path, a step every sixtieth of a second; `type --cps n` types at a person's pace, a little
+  slower after a space. `twin do` runs a list of moves, clicks, typing, waits and shots in one
+  call.
+- **Records video.** `twin record start mac --to ~/Movies` writes the twin's screen into a new
+  MP4 in that folder on this Mac, at its full Retina size and up to 60 frames a second, growing
+  as it records, so a recording cut off still plays; `twin record stop mac` closes it.
+- **Films it with a live camera.** `--camera` on `record start` (or `twin record camera` on a
+  recording, as often as you like) makes a second video beside it: the camera comes in where
+  something is clicked or typed, follows the pointer and goes back out when things are quiet,
+  in 16:9, 9:16 or 1:1. What `twin` did on the screen is kept beside the video, so the camera
+  is decided from that and never from guessing; the recording itself stays as it was. Presets
+  cut a short, a demo or a square from one take, `--from`/`--to` keep a part, and
+  `twin record sheet` shows a video's frames in one picture to check it.
 - **Waits for the screen, not for a timer.** `twin wait` returns once nothing on the screen has
   changed for the idle time, from the updates the screen sends.
 - **Keeps count.** `twin list` shows every twin with its state (ready, or still booting), image,
@@ -112,6 +126,13 @@ twin click mac 412 230                  # in that screenshot's pixels
 twin type mac "hello"
 twin key mac cmd+t
 twin wait mac --idle 500
+twin move mac 900 600 --glide 800       # eased, over 800 ms
+twin type mac "hello" --cps 14          # at a person's pace
+twin do mac steps.json                  # many steps in one call
+twin record start work --to ~/Movies    # the screen as video into that folder
+twin record stop work                   # answers once the file is whole
+twin record camera ~/Movies/work-*.mp4 --preset short  # the live camera's film, vertical
+twin record sheet ~/Movies/work-*-camera.mp4            # its frames in one PNG
 twin exec mac -- sw_vers
 twin style plan look.json --os macos
 twin style apply mac look.json
@@ -125,8 +146,8 @@ value; failures carry a code
 ## For agents
 
 `twin mcp` speaks MCP on stdio with one tool per command: `twin_screenshot` answers with the image
-itself, so the agent sees it in the same turn. The plugin adds two skills: driving a twin, and
-styling one for pictures.
+itself, so the agent sees it in the same turn. The plugin adds three skills: driving a twin,
+styling one for pictures, and recording a demo with the live camera (step templates included).
 
 ## Engines
 

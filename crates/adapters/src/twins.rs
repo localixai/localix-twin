@@ -199,7 +199,11 @@ impl Twins {
 
     /// How coordinates in `space` map to the screen, and the space they are really read in:
     /// `screen` when no full shot was taken yet.
-    fn space_map(&mut self, rec: &Record, space: Space) -> Result<(Shot, Space), Failure> {
+    pub(crate) fn space_map(
+        &mut self,
+        rec: &Record,
+        space: Space,
+    ) -> Result<(Shot, Space), Failure> {
         let (w, h) = self.session(rec)?.size();
         let last = match space {
             Space::Shot => self.store.last_shot(&rec.name),
@@ -226,12 +230,20 @@ impl Twins {
         Ok(self.space_map(rec, space)?.0.to_screen(x, y))
     }
 
-    fn pointer(&mut self, rec: &Record, events: &[PointerEvent]) -> Result<(), Failure> {
+    /// Sends pointer events at once and keeps where they left the pointer (T46).
+    pub(crate) fn pointer(&mut self, rec: &Record, events: &[PointerEvent]) -> Result<(), Failure> {
         let bytes: Vec<u8> = events
             .iter()
             .flat_map(|e| rfb_wire::pointer_event(e.mask, e.x, e.y))
             .collect();
-        self.session(rec)?.send(&bytes)
+        self.session(rec)?.send(&bytes)?;
+        if let Some(mut tape) = self.tape(rec) {
+            events.iter().for_each(|e| tape.pointer(*e));
+        }
+        match events.last() {
+            Some(e) => self.store.save_pointer(&rec.name, (e.x, e.y)),
+            None => Ok(()),
+        }
     }
 
     /// Clicks at a point; answers the screen pixel pressed and the space `at` was read in.
@@ -308,12 +320,17 @@ impl Twins {
         self.keys(&rec, &events)
     }
 
-    fn keys(&mut self, rec: &Record, events: &[keys::KeyEvent]) -> Result<(), Failure> {
+    pub(crate) fn keys(&mut self, rec: &Record, events: &[keys::KeyEvent]) -> Result<(), Failure> {
         let bytes: Vec<u8> = events
             .iter()
             .flat_map(|e| rfb_wire::key_event(e.down, e.sym))
             .collect();
-        self.session(rec)?.send(&bytes)
+        self.session(rec)?.send(&bytes)?;
+        if let Some(mut tape) = self.tape(rec) {
+            let at = crate::clock::unix_ms();
+            tape.put(&twin_core::camera_tape::typed(at, at));
+        }
+        Ok(())
     }
 
     /// Waits until the screen has been still for `idle`.

@@ -32,6 +32,19 @@ pub fn left(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(now())
 }
 
+/// Returns at `deadline`: input sent on a schedule (a glide, paced typing) waits for its moment.
+/// A deadline, not a poll: nothing is checked again and again (LS-EVT-1).
+pub fn sleep_until(deadline: Instant) {
+    let rest = left(deadline);
+    if !rest.is_zero() {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "pacing input to its schedule: the wait ends at a deadline, it polls nothing"
+        )]
+        std::thread::sleep(rest);
+    }
+}
+
 /// Seconds since the Unix epoch, for the times a twin's details report.
 #[must_use]
 pub fn unix_now() -> u64 {
@@ -41,6 +54,19 @@ pub fn unix_now() -> u64 {
     )]
     let t = std::time::SystemTime::now();
     unix(t)
+}
+
+/// Milliseconds since the Unix epoch: the time a recording's tape keeps its acts by, so acts sent
+/// by different processes line up.
+#[must_use]
+pub fn unix_ms() -> u64 {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the adapters' single clock: the wall time a recording's acts are timed by"
+    )]
+    let t = std::time::SystemTime::now();
+    t.duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
 /// A wall time as seconds since the Unix epoch, zero before it.

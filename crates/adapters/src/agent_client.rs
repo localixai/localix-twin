@@ -181,3 +181,38 @@ pub fn sh(
         "it closed the connection before the command ended",
     ))
 }
+
+/// Streams a recording (T50): sends `request`, hands each chunk of video to `on` in order and
+/// returns what the agent said at the end. The connection stays open until then; closing it (an
+/// error from `on`, this process ending) ends the recording in the guest.
+///
+/// # Errors
+/// `unreachable`, the failure `on` returned, or the one the agent answered with.
+pub fn record(
+    url: &AgentUrl,
+    mut request: Value,
+    on: &mut dyn FnMut(twin_vz::Piece<'_>) -> Result<(), Failure>,
+) -> Result<twin_core::video_wire::VideoDone, Failure> {
+    use twin_core::video_wire::{VideoFrame, parse};
+    if let Value::Object(m) = &mut request {
+        m.insert("id".into(), json!(1));
+    }
+    let (r, mut w) = connect(url)?;
+    writeln!(w, "{request}")
+        .and_then(|()| w.flush())
+        .map_err(|e| unreachable(url, &e.to_string()))?;
+    for line in BufReader::new(r).lines() {
+        let line = line.map_err(|e| unreachable(url, &e.to_string()))?;
+        match parse(&line)? {
+            VideoFrame::First => on(twin_vz::Piece::First)?,
+            VideoFrame::Chunk(b) => on(twin_vz::Piece::Bytes(&b))?,
+            VideoFrame::Done(d) => return Ok(d),
+            VideoFrame::Failed(f) => return Err(f),
+        }
+    }
+    drop(w);
+    Err(unreachable(
+        url,
+        "it closed the connection before the recording ended",
+    ))
+}

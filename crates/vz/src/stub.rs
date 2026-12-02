@@ -125,3 +125,52 @@ impl Machine {
         Err(no())
     }
 }
+
+/// A recording; there is none elsewhere than macOS.
+pub struct Recording;
+
+impl Recording {
+    /// Never reached: no recording starts here.
+    ///
+    /// # Errors
+    /// Always.
+    pub fn stop(self) -> Result<crate::RecordStats, VzError> {
+        Err(VzError::new("recording the screen needs macOS"))
+    }
+}
+
+/// Recording the screen needs macOS.
+///
+/// # Errors
+/// Always.
+pub fn record(_: crate::RecordSpec, _: crate::Sink) -> Result<Recording, VzError> {
+    Err(VzError::new("recording the screen needs macOS"))
+}
+
+/// Filming through a camera needs macOS.
+///
+/// # Errors
+/// Always.
+pub fn film(_: &crate::Film) -> Result<u64, VzError> {
+    Err(VzError::new("filming a recording needs macOS"))
+}
+
+/// A recording's length; macOS only.
+///
+/// # Errors
+/// Always, elsewhere than macOS.
+pub fn duration_ms(_: &std::path::Path) -> Result<u64, VzError> {
+    Err(VzError::new("reading a recording needs macOS"))
+}
+
+/// Frames of a recording; macOS only.
+///
+/// # Errors
+/// Always, elsewhere than macOS.
+pub fn stills(
+    _: &std::path::Path,
+    _: &[f64],
+    _: f64,
+) -> Result<Vec<Option<crate::Still>>, VzError> {
+    Err(VzError::new("reading a recording's frames needs macOS"))
+}

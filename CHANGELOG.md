@@ -2,6 +2,36 @@
 
 ## 0.1.0 — unreleased
 
+- `twin record start|stop|status` (T49, T50): the twin's main display as video into a new file in
+  a folder on this Mac, `<twin>-<UTC time>.mp4`, captured inside the guest by its agent
+  (ScreenCaptureKit at the display's pixel size, up to 120 frames a second, the cursor drawn or
+  not, H.264 or HEVC) and streamed as fragmented MP4 over the agent's connection, so the file
+  grows as it records and a recording cut off still plays. A still screen's picture is written
+  again twice a second, so the file grows while nothing moves; the video's time starts at its
+  first frame. MCP: `twin_record_start`, `twin_record_stop`, `twin_record_status`.
+- The live camera (T51): while a recording runs, every pointer event, press and typing `twin`
+  sends to that twin is kept, and becomes `<video>.acts.json` beside the video, timed from the
+  video's first frame. `twin record camera <video> [--zoom z] [--aspect source|16:9|9:16|1:1]`
+  films the recording again into `<video>-camera.mp4`: in close about 0.65 s before a press or
+  typing, after the pointer when it leaves the middle of the frame, back out when quiet, each
+  move on a critically damped spring, at a constant 60 frames a second. `record start --camera`
+  makes the film when the recording stops; `--clicks` draws a ring on each press. MCP:
+  `twin_record_camera`, `camera`, `zoom`, `aspect`, `clicks` on `twin_record_start`.
+- The live camera, smoother and sharper (T51): the zoom eases in on a two-stage spring so it
+  starts without a jolt and is in by the press; while text is typed it frames the line that
+  appeared (found from the video's frames before and after) instead of the pointer; the picture
+  is scaled with a Lanczos filter and sharpened as much as it is enlarged. `--preset short|demo|
+  square|screen` names a lens, `--from` and `--to` film a part, `--out` names the file. MCP:
+  `preset`, `from`, `to`, `out` on `twin_record_camera`.
+- `twin record sheet <video>` (T52): frames spread over any video in one PNG with their times, to
+  check a recording or a film without playing it. MCP: `twin_record_sheet`, which also shows it.
+- The plugin's `record-a-demo` skill: the recipe from scene to finished cuts, with step templates
+  (`click-and-type`, `tour`, `drag`).
+- Driving for a recording (T46 to T48): `twin move`, `--glide ms` on `click` and `drag` (an
+  eased path from where the pointer was, a step every 1/60 s), `type --cps n` (a person's pace,
+  the same text always the same rhythm), and `twin do`, a list of steps in one screen session.
+  MCP: `twin_move`, `twin_do`, `glide` and `cps` on the existing tools.
+
 - One image for every twin: `twin image install tahoe` downloads macOS and makes it ready with
   nobody at the screen (T12, T43): the user `twin`, automatic login, Setup Assistant done, the
   agent at login with Accessibility, Screen Recording and Automation allowed, the golden

@@ -21,7 +21,7 @@ use twin_core::url::AgentUrl;
 /// The side of a rendered wallpaper; the desktop scales it.
 const WALLPAPER_SIDE: u32 = 64;
 
-fn agent(rec: &Record) -> Result<&AgentUrl, Failure> {
+pub(crate) fn agent(rec: &Record) -> Result<&AgentUrl, Failure> {
     rec.agent.as_ref().ok_or_else(|| {
         Failure::new(
             Code::Unsupported,

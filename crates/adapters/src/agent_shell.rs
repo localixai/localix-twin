@@ -34,7 +34,8 @@ pub struct Sh<'a> {
     pub timeout_ms: Option<u64>,
 }
 
-type Writer = Arc<Mutex<dyn Write + Send>>;
+/// Where a connection's answers go.
+pub(crate) type Writer = Arc<Mutex<dyn Write + Send>>;
 
 fn send(w: &Writer, id: &Value, f: &Frame) {
     let mut w = w.lock().unwrap_or_else(PoisonError::into_inner);

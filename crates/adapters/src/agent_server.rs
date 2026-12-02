@@ -127,6 +127,15 @@ fn connection<R: Read + Send + 'static, W: Write + Send + 'static>(
         if line.trim().is_empty() {
             continue;
         }
+        // `record` takes the connection: it streams the video until stopped or hung up.
+        if let Ok(Request {
+            id,
+            op: Op::Record(r),
+        }) = Request::parse(&line)
+        {
+            crate::agent_record::serve(&id, r, lines, &writer);
+            return;
+        }
         // `sh` takes the connection: the lines after it are its standard input.
         if let Ok(Request {
             id,
@@ -213,6 +222,10 @@ fn perform(op: &Op) -> Result<Value, Failure> {
         Op::Sh { .. } => Err(Failure::usage(
             "sh takes a connection of its own: send it first on a new one",
         )),
+        Op::Record(_) => Err(Failure::usage(
+            "record takes a connection of its own: send it first on a new one",
+        )),
+        Op::RecordStop => crate::agent_record::stop(),
         Op::Get { path } => {
             let bytes = std::fs::read(path).map_err(|e| guest(path, &e))?;
             Ok(json!({ "data": STANDARD.encode(bytes) }))

@@ -47,6 +47,8 @@ fn dispatch(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fail
     match tool {
         "twin_list" | "twin_show" | "twin_rm" | "twin_images" | "twin_attach" | "twin_create"
         | "twin_up" | "twin_down" => lifecycle(twins, tool, a),
+        t if crate::mcp_motion::wants(t, a) => crate::mcp_motion::call(twins, tool, a),
+        t if crate::mcp_record::wants(t) => crate::mcp_record::call(twins, tool, a),
         "twin_screenshot" | "twin_click" | "twin_type" | "twin_key" | "twin_scroll"
         | "twin_drag" | "twin_wait" => crate::mcp_screen::screen(twins, tool, a),
         "twin_exec" => {
