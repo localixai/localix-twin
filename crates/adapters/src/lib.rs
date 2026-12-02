@@ -15,3 +15,8 @@ pub mod screen_reader;
 pub mod store;
 pub mod twins;
 pub mod twins_agent;
+pub mod twins_install;
+pub mod twins_vz;
+pub mod vm_store;
+pub mod vz_engine;
+pub mod vz_runner;

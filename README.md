@@ -88,9 +88,21 @@ styling one for pictures.
 
 ## Engines
 
-A twin's engine is a strategy. `attach` reaches a machine somebody else runs (a VM in UTM or
-Parallels with VNC on, a cloud Mac, a Linux box with a VNC server). An engine that starts and
-clones macOS and Linux VMs on this Mac, on Apple's Virtualization framework, is next.
+A twin's engine is a strategy. `vz` runs macOS VMs on this Mac with Apple's Virtualization
+framework, no other tool needed:
+
+```sh
+twin image install base        # the newest macOS for this Mac, from Apple (about 18 GB, once)
+twin create t1 --from base     # a copy-on-write clone: instant, takes no space until it changes
+twin up t1                     # headless; its screen and agent are ready for the commands above
+twin down t1 --suspend         # saved, to resume where it was
+```
+
+`twin` needs the virtualization entitlement to run VMs: `scripts/sign target/release/twin` after a
+build. Apple allows two macOS VMs at a time on one Mac.
+
+`attach` reaches a machine somebody else runs (a VM in UTM or Parallels with VNC on, a cloud Mac,
+a Linux box with a VNC server). Linux guests on `vz` come next.
 
 ## Support
 

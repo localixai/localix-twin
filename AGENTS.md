@@ -2,9 +2,11 @@
 
 The guide for any agent working in this repository. localix-twin gives an agent, or a person, a
 twin of a computer: a machine it can see, click, type into, run commands in and style, then throw
-away. One binary, `twin`: a command line, an MCP server, the guest agent. The repository is also a
-plugin for Claude Code and for clients of the Agent Plugins core (a dual package, Agent Plugins
-Extended §18.3). It follows the Localix Lab engineering standard (`LS-` ids) from its first commit.
+away. The product is the engine and its one binary, `twin`: a command line, an MCP server, the
+guest agent, and `vz`, its own engine on Apple's Virtualization framework (install macOS from
+Apple's restore image, clone, start, stop). The plugin in `plugin/` is its first client, for Claude
+Code and for clients of the Agent Plugins core (a dual package, Agent Plugins Extended §18.3); it
+holds no logic of its own. It follows the Localix Lab engineering standard (`LS-` ids) from its first commit.
 
 **`docs/CONTRACT.md` is binding.** Every observable behaviour has an id (`T<n>`); the acceptance
 exam in `tests/acceptance/` is written against it. Where the code and the contract disagree, the
@@ -15,15 +17,16 @@ code is wrong; a change of behaviour changes the contract first.
 | Path | What it is |
 | --- | --- |
 | `crates/core` (`twin-core`) | The rules, no I/O: records and names, endpoints, the RFB protocol as a streaming state machine (`rfb_wire`, `rfb_reader`), keys and pointer input, the frame and its area-averaged rendering, style profiles and plans with one strategy per guest OS (`style_macos`, `style_linux`, picked in `styling`), the agent's protocol |
-| `crates/adapters` (`twin-adapters`) | What the core decides, performed: the store (`store`), screen sessions with a reader thread holding the live frame (`screen`, `screen_reader`), the agent server and client, programs with timeouts (`program`), engines as strategies (`engine`: `attach`, `vz`), PNG, the operations both front ends call (`twins`, `twins_agent`), the bench |
+| `crates/vz` (`twin-vz`) | The edge of the OS, the one crate with `unsafe`: Apple's Virtualization framework behind a safe interface (`config`, `machine`, `install`, `vnc`, `mainloop`), vsock sockets; a stub elsewhere than macOS |
+| `crates/adapters` (`twin-adapters`) | What the core decides, performed: the store (`store`), screen sessions with a reader thread holding the live frame (`screen`, `screen_reader`), the agent server and client, programs with timeouts (`program`), engines as strategies (`engine`: `attach`, `vz`), VM bundles on disk (`vm_store`), the `vz` runner (`vz_runner`), PNG, the operations both front ends call (`twins`, `twins_agent`, `twins_vz`, `twins_install`), the bench |
 | `crates/app` (`twin`) | The binary: the command grammar (`cli`), the commands (`commands`), the MCP server (`mcp`, `mcp_tools`); the one place failures become exit codes |
 | `crates/adapters/assets/` | Files `twin` carries into a twin (the macOS display mode setter) |
 | `tests/repo.rs` | The repository's rules as tests (`twin-rules`) |
 | `tests/acceptance/` | The contract's exam: Node, no dependencies, run by `node scripts/score.mjs` |
 | `bench/budgets.json` | What `twin bench` holds the release build to (T37) |
-| `.claude-plugin/`, `plugin.json`, `.mcp.json`, `mcp.json` | The plugin's two forms: Claude Code's and the Agent Plugins core's, kept equal |
-| `bin/twin-mcp` | Starts `twin mcp` for a plugin client: `$TWIN_BIN`, `twin` on PATH, then `target/release/twin` |
-| `skills/` | Portable skills: driving a twin, styling one |
+| `.claude-plugin/marketplace.json` | The marketplace at the root: one entry, `./plugin` |
+| `plugin/` | The plugin: its two forms (`.claude-plugin/plugin.json`, `plugin.json`, `.mcp.json`, `mcp.json`, kept equal), `bin/twin-mcp` (starts `twin mcp`: `$TWIN_BIN`, `twin` on PATH, then `target/release/twin`), `skills/` (driving a twin, styling one) |
+| `twin.entitlements`, `scripts/sign` | The virtualization entitlement and the ad hoc signing a `twin` that runs VMs needs |
 | `scripts/check` | The one entry point for the Rust checks; `scripts/setup` wires the hooks |
 
 ## Commands
@@ -33,7 +36,9 @@ code is wrong; a change of behaviour changes the contract first.
 - `node scripts/score.mjs`: builds the release binary once and runs the acceptance exam; ends with
   `score: <passed> / <total>`. One run at a time on a laptop.
 - `twin bench --json`: the figures of `bench/budgets.json`.
-- `claude plugin validate . --strict`: the plugin's manifests.
+- `claude plugin validate . --strict` and `claude plugin validate plugin --strict`: the
+  marketplace and the plugin.
+- `scripts/sign target/release/twin`: after a build, before running a VM.
 
 ## Product rules
 
@@ -55,6 +60,15 @@ code is wrong; a change of behaviour changes the contract first.
 - **Waiting follows events.** Screen waits wake on the reader's updates (a condition variable),
   programs on their exit or deadline; nothing sleeps in a loop (LS-EVT-1).
 - **Style steps are argv or a put, never a shell string built from profile text** (T28).
+- **Images are ours, from Apple's restore image** (`twin image install`). Images made for another
+  tool may refuse to run outside it: a Cirrus Labs base image shuts itself down about 13 s after
+  every boot unless the host has a console port named `tart-version-*`. We never imitate another
+  tool to get past such a check; `image make --from <tart-vm>` stays for images that do not do it.
+- **Clones keep the machine identifier** (the ECID the install was made for) and take a new MAC.
+- **The machine lives on the main queue** and the runner serves the main run loop
+  (`twin_vz::run_on_main`): the framework delivers display and delegate work there.
+- **The plugin is a client.** It starts `twin mcp` and carries skills; whatever it needs is a
+  command of `twin` first, never logic in the plugin.
 - **The plugin's two forms stay equal**: the same name, version and description in both manifests
   and `Cargo.toml`, the same server in both MCP files. A version change touches all of them and
   `CHANGELOG.md`.
@@ -67,7 +81,7 @@ does yet, and a reviewer holds it.
 
 | Id | Lab id | Rule | Checked by |
 | --- | --- | --- | --- |
-| S1 | LS-ARCH-1, LS-ARCH-2 | `core` names no workspace crate; `adapters` names only `core`; `app` names both; nothing names `app`. A new crate takes a row in `CRATES` first. | `tests/repo.rs` `ls_arch_2_crates_name_only_those_below` |
+| S1 | LS-ARCH-1, LS-ARCH-2 | `core` and `vz` name no workspace crate; `adapters` names only those two; `app` names `core` and `adapters`; nothing names `app`. A new crate takes a row in `CRATES` first. | `tests/repo.rs` `ls_arch_2_crates_name_only_those_below` |
 | S2 | LS-ARCH-2 | In the core, `id` < `command` < `store`: a module imports only those below it. | `tests/repo.rs` `ls_arch_2_core_modules_import_only_below` |
 | S3 | LS-CORE-1, LS-CORE-3 | The core does no I/O and reads no clock. | `tests/repo.rs` `ls_core_1_the_core_does_no_io`; `clippy.toml` `disallowed-methods` |
 | S4 | LS-CORE-5 | The core builds for `wasm32-unknown-unknown`. | `scripts/check --all` (`wasm`) |
@@ -85,7 +99,7 @@ does yet, and a reviewer holds it.
 | S16 | LS-REPO-2 | At most 100 lines a function, bounded complexity. | clippy `too_many_lines`, `cognitive_complexity` |
 | S17 | LS-DOC-3, LS-DOC-7 | Every file opens with `//!` saying what it is; English only. | `tests/repo.rs` `ls_doc_3_…`, `ls_doc_7_…` |
 | S18 | LS-RS-1, LS-GATE-5 | Every crate takes the workspace lints; an exception is `#[expect(…, reason)]`. | `tests/repo.rs` `ls_rs_1_…`; clippy `allow_attributes` |
-| S19 | LS-SEC-3 | No `unsafe`; the coming `vz` engine takes it into one crate of its own, with a `// SAFETY:` per block. | `unsafe_code = "forbid"` |
+| S19 | LS-SEC-3 | `unsafe` only in `crates/vz`, each block with a `// SAFETY:`; every other crate denies it. | `unsafe_code = "deny"` in the workspace, allowed by `crates/vz/src/lib.rs` alone; `clippy::undocumented_unsafe_blocks` |
 | S20 | LS-DEP-2, LS-DEP-3, LS-DEP-4 | `Cargo.lock` is committed; `cargo deny` passes; the declared `rust-version` builds. | `deny.toml`; CI `check` and `msrv` jobs |
 | S21 | LS-DEP-1 | Every dependency has its reason beside it in its manifest. | **review** |
 | S22 | LS-GATE-1, LS-GATE-4 | The hooks and CI call `scripts/check`, nothing of their own. | `.github/workflows/ci.yml`, `scripts/hooks/` |

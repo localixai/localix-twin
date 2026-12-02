@@ -4,7 +4,7 @@
 //! frame stays current between calls (T34).
 
 use crate::clock::{ms_since, now};
-use crate::engine::{TwinState, for_kind};
+use crate::engine::{Down, TwinState, for_kind};
 use crate::png_file;
 use crate::screen::Session;
 use crate::store::{Store, write_atomic};
@@ -93,7 +93,7 @@ impl Twins {
             .list()?
             .into_iter()
             .map(|r| {
-                let s = for_kind(r.engine).state(&r, false);
+                let s = for_kind(r.engine).state(&r, &self.store.dir(&r.name), false);
                 (r, s)
             })
             .collect())
@@ -114,7 +114,7 @@ impl Twins {
     /// As `record`.
     pub fn show(&self, name: &str) -> Result<(Record, TwinState), Failure> {
         let r = self.record(name)?;
-        let s = for_kind(r.engine).state(&r, true);
+        let s = for_kind(r.engine).state(&r, &self.store.dir(&r.name), true);
         Ok((r, s))
     }
 
@@ -125,25 +125,14 @@ impl Twins {
     pub fn remove(&mut self, name: &str) -> Result<(), Failure> {
         let r = self.record(name)?;
         self.sessions.remove(name);
+        if r.engine == EngineKind::Vz {
+            for_kind(r.engine).down(&r, &self.store.dir(&r.name), Down::Kill)?;
+        }
         self.store.remove(&r.name)
     }
 
-    /// Starts a twin through its engine.
-    ///
-    /// # Errors
-    /// `not_found`, or the engine's failure.
-    pub fn up(&self, name: &str) -> Result<(), Failure> {
-        let r = self.record(name)?;
-        for_kind(r.engine).up(&r)
-    }
-
-    /// Stops a twin through its engine.
-    ///
-    /// # Errors
-    /// `not_found`, or the engine's failure.
-    pub fn down(&self, name: &str) -> Result<(), Failure> {
-        let r = self.record(name)?;
-        for_kind(r.engine).down(&r)
+    pub(crate) fn forget_session(&mut self, name: &str) {
+        self.sessions.remove(name);
     }
 
     fn session(&mut self, rec: &Record) -> Result<&Session, Failure> {

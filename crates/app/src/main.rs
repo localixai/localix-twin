@@ -4,6 +4,7 @@
 
 mod cli;
 mod commands;
+mod commands_vz;
 mod mcp;
 mod mcp_schema;
 mod mcp_tools;

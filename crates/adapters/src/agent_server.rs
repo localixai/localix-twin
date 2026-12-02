@@ -20,6 +20,8 @@ pub enum Agent {
     Tcp(TcpListener),
     /// On a unix socket.
     Unix(UnixListener),
+    /// On a vsock port, inside a VM: the host reaches it through its runner.
+    Vsock(twin_vz::vsock::Listener),
 }
 
 fn bind_err(what: &str, e: &std::io::Error) -> Failure {
@@ -42,10 +44,9 @@ impl Agent {
                     .map(Self::Unix)
                     .map_err(|e| bind_err(listen, &e))
             }
-            AgentUrl::Vsock { .. } => Err(Failure::new(
-                Code::Unsupported,
-                "vsock is served inside a VM by the vz engine's guest image",
-            )),
+            AgentUrl::Vsock { port } => twin_vz::vsock::Listener::bind(port)
+                .map(Self::Vsock)
+                .map_err(|e| bind_err(listen, &e)),
         }
     }
 
@@ -62,6 +63,7 @@ impl Agent {
                 .ok()
                 .and_then(|a| a.as_pathname().map(|p| format!("unix:{}", p.display())))
                 .unwrap_or_default(),
+            Self::Vsock(l) => format!("vsock:{}", l.port()),
         }
     }
 
@@ -77,6 +79,13 @@ impl Agent {
             }
             Self::Unix(l) => {
                 for s in l.incoming().flatten() {
+                    if let Ok(w) = s.try_clone() {
+                        spawn_connection(s, w);
+                    }
+                }
+            }
+            Self::Vsock(l) => {
+                while let Ok(s) = l.accept() {
                     if let Ok(w) = s.try_clone() {
                         spawn_connection(s, w);
                     }

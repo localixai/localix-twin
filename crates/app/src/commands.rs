@@ -6,12 +6,11 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use twin_adapters::agent_server::Agent;
-use twin_adapters::engine::{TwinState, check_image};
+use twin_adapters::engine::TwinState;
 use twin_adapters::twins::{Space, Twins};
 use twin_core::agent_wire::ExecResult;
 use twin_core::code::Failure;
 use twin_core::geometry::{DEFAULT_MAX, Region, ShotSpec};
-use twin_core::name::TwinName;
 use twin_core::plan::to_json;
 use twin_core::pointer::Button;
 use twin_core::record::{Os, Record};
@@ -28,12 +27,15 @@ pub(crate) enum Done {
     clippy::unnecessary_wraps,
     reason = "it is the shape of every arm of `run`"
 )]
-fn out(v: Value, text: impl Into<String>) -> Result<Done, Failure> {
+pub(crate) fn out(v: Value, text: impl Into<String>) -> Result<Done, Failure> {
     Ok(Done::Out(v, text.into()))
 }
 
 /// A number from a flag or a positional.
-fn num<T: std::str::FromStr<Err: std::fmt::Display>>(what: &str, text: &str) -> Result<T, Failure> {
+pub(crate) fn num<T: std::str::FromStr<Err: std::fmt::Display>>(
+    what: &str,
+    text: &str,
+) -> Result<T, Failure> {
     text.parse()
         .map_err(|e| Failure::usage(format!("{what} {text:?} is not a number: {e}")))
 }
@@ -73,7 +75,7 @@ pub(crate) fn described(r: &Record, s: TwinState) -> Value {
 /// # Errors
 /// The command's failure.
 pub(crate) fn run(a: &Args, home: PathBuf) -> Result<Done, Failure> {
-    let mut twins = Twins::new(home);
+    let mut twins = Twins::new(home.clone());
     let name = a.at(0);
     match a.command.as_slice() {
         ["version"] => out(
@@ -124,20 +126,9 @@ pub(crate) fn run(a: &Args, home: PathBuf) -> Result<Done, Failure> {
             screen(&mut twins, a)
         }
         ["exec" | "put" | "get" | "style"] | ["style", _] => through_agent(&twins, a),
-        ["create"] => {
-            let from = a
-                .value("--from")
-                .ok_or_else(|| Failure::usage("create needs --from <image>"))?;
-            TwinName::parse(name)?;
-            check_image(Path::new(from))?;
-            out(json!({ "created": name }), format!("created {name}"))
-        }
-        ["up"] => twins
-            .up(name)
-            .and_then(|()| out(json!({ "up": name }), format!("{name} is up"))),
-        ["down"] => twins
-            .down(name)
-            .and_then(|()| out(json!({ "down": name }), format!("{name} is down"))),
+        ["run"] => crate::commands_vz::run_machine(home, a),
+        ["image", "install"] => crate::commands_vz::install_image(home, a),
+        ["create" | "up" | "down"] | ["image", _] => crate::commands_vz::run(&mut twins, a),
         ["bench"] => {
             let v = twin_adapters::bench::run()?;
             out(

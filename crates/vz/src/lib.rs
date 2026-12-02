@@ -1,0 +1,62 @@
+//! The edge of the OS: Apple's Virtualization framework behind a safe interface (describe a macOS
+//! machine as a [`MachineSpec`], start or restore it as a [`Machine`], give it a VNC screen,
+//! connect to its vsock ports, stop or suspend it), install macOS on it from Apple's restore image,
+//! and [`vsock`] sockets for hosts and guests.
+//! Elsewhere than macOS every framework call says it cannot.
+#![allow(
+    unsafe_code,
+    reason = "the one crate that calls the OS directly (LS-SEC-3)"
+)]
+
+pub mod vsock;
+
+mod spec;
+pub use spec::{Display, MachineSpec, RestoreImage, Share};
+
+#[cfg(target_os = "macos")]
+mod config;
+#[cfg(target_os = "macos")]
+mod delegate;
+#[cfg(target_os = "macos")]
+mod install;
+#[cfg(target_os = "macos")]
+mod machine;
+#[cfg(target_os = "macos")]
+mod mainloop;
+#[cfg(target_os = "macos")]
+mod objc;
+#[cfg(target_os = "macos")]
+mod vnc;
+#[cfg(target_os = "macos")]
+pub use config::{new_machine_id, supported};
+#[cfg(target_os = "macos")]
+pub use install::{create_aux, latest, load};
+#[cfg(target_os = "macos")]
+pub use machine::{Event, Machine, State};
+#[cfg(target_os = "macos")]
+pub use mainloop::run_on_main;
+
+#[cfg(not(target_os = "macos"))]
+mod stub;
+#[cfg(not(target_os = "macos"))]
+pub use stub::{
+    Event, Machine, State, create_aux, latest, load, new_machine_id, run_on_main, supported,
+};
+
+/// A failure of the framework or the OS, in words.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct VzError(pub String);
+
+impl std::fmt::Display for VzError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for VzError {}
+
+impl VzError {
+    pub(crate) fn new(text: impl Into<String>) -> Self {
+        Self(text.into())
+    }
+}

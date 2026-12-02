@@ -12,4 +12,10 @@
 - The agent: programs with timeouts and capped output, files in and out, over TCP or a unix socket.
 - Style profiles planned per guest OS (macOS, Linux) and applied through the agent.
 - `twin bench` and its budgets.
-- A plugin for Claude Code and for clients of the Agent Plugins core, with two skills.
+- The `vz` engine, on Apple's Virtualization framework: `image install` from Apple's restore image
+  (downloaded once, resumed when cut), `image make` from another image, a twin or a Tart VM,
+  copy-on-write clones, `up` headless with the screen on VNC and the agent on vsock, `down` to
+  stop, save or kill.
+- `twin guest serve --listen vsock:<port>` inside a VM.
+- A plugin for Claude Code and for clients of the Agent Plugins core, with two skills, in
+  `plugin/`: a client of `twin`, with no logic of its own.

@@ -66,7 +66,7 @@ answer), `auth` (the screen refused the password), `timeout`, `engine` (the engi
 | T21 | `twin guest serve --listen <url>` | The agent itself (§4). Runs until killed. |
 | T22 | `twin mcp` | The MCP server on stdin and stdout (§6). |
 | T23 | `twin version` | `{name:"localix-twin", version}`. |
-| T12 | `twin create <name> --from <tart-vm-dir\|twin>`, `twin up <name>`, `twin down <name>` | `vz` engine: clone (copy-on-write) from an image, start headless with its screen and agent, stop. On a Mac without the framework, `unsupported`. |
+| T12 | `twin image install <name> [--ipsw <file>] [--disk GiB] [--cpus n] [--memory MiB]`, `twin image make <name> --from <image\|twin\|tart-vm-dir>`, `twin image list`, `twin image rm <name>`, `twin create <name> --from <image\|twin\|tart-vm-dir>`, `twin up <name> [--fresh] [--share name=path[:ro],…]`, `twin down <name> [--suspend\|--force]` | `vz` engine. `image install` makes an image from Apple's restore image: the newest one for this Mac unless `--ipsw` names a file, downloaded once into the cache and resumed when cut; CPUs and memory default to 4 and 8192 MiB and are raised to what the image needs; the disk (default 64 GiB) is sparse; progress goes to stderr, and the image exists only once the install finished. `create` clones (copy-on-write) with the same machine identifier and a new MAC; `up` starts it headless with its screen and its agent on vsock, `down` stops, saves (`--suspend`) or kills it. On a Mac without the framework, `unsupported`. |
 
 ## 4. The agent protocol
 
@@ -125,15 +125,16 @@ A profile is JSON. Every field is optional; unknown fields are `usage`.
 
 ## 8. The plugin
 
-- **T35** The repository is a dual package (Agent Plugins Extended §18.3): `.claude-plugin/plugin.json`
-  and `plugin.json` with the same name `localix-twin`, version and description;
-  `.claude-plugin/marketplace.json` (the repository is its own marketplace); `.mcp.json` and
-  `mcp.json` declaring the server `twin` started by `bin/twin-mcp` with paths passed as arguments;
-  skills under `skills/<name>/SKILL.md` using only the portable frontmatter.
-  `claude plugin validate . --strict` passes.
-- **T36** `bin/twin-mcp` finds the binary (`$TWIN_BIN`, then `twin` on `PATH`, then the plugin's
-  own `target/release/twin`) and execs `twin mcp`; with none found it prints how to install it on
-  stderr and exits 1.
+- **T35** The engine comes first; the plugin is its first client, in `plugin/`, a dual package
+  (Agent Plugins Extended §18.3): `plugin/.claude-plugin/plugin.json` and `plugin/plugin.json` with
+  the same name `localix-twin`, version and description; `plugin/.mcp.json` and `plugin/mcp.json`
+  declaring the server `twin` started by `bin/twin-mcp` with paths passed as arguments; skills
+  under `plugin/skills/<name>/SKILL.md` using only the portable frontmatter. The repository's
+  `.claude-plugin/marketplace.json` lists it with source `./plugin`.
+  `claude plugin validate plugin --strict` and `claude plugin validate . --strict` pass.
+- **T36** `plugin/bin/twin-mcp` finds the binary (`$TWIN_BIN`, then `twin` on `PATH`, then the
+  checkout's `target/release/twin`) and execs `twin mcp`; with none found it prints how to install
+  it on stderr and exits 1.
 
 ## 9. Speed
 

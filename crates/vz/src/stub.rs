@@ -1,0 +1,120 @@
+//! Elsewhere than macOS: the same interface, and every call says it cannot.
+
+use crate::{MachineSpec, RestoreImage, VzError};
+use std::os::unix::net::UnixStream;
+use std::path::Path;
+use std::sync::mpsc::Sender;
+use std::time::Duration;
+
+fn no() -> VzError {
+    VzError::new("Apple's Virtualization framework exists only on macOS")
+}
+
+/// What the framework said about a running machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// The guest shut itself down.
+    GuestStopped,
+    /// The machine stopped because of an error.
+    Failed(String),
+}
+
+/// What the machine is doing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// Not running.
+    Stopped,
+}
+
+/// Runs `work` here and now: without the framework there is no main queue to serve.
+///
+/// # Errors
+/// Never.
+pub fn run_on_main<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Result<T, VzError> {
+    Ok(work())
+}
+
+/// No machine can exist here.
+#[derive(Debug)]
+pub struct Machine;
+
+/// Whether this machine can run virtual machines: never here.
+#[must_use]
+pub const fn supported() -> bool {
+    false
+}
+
+/// No identifiers here.
+#[must_use]
+pub const fn new_machine_id() -> Vec<u8> {
+    Vec::new()
+}
+
+/// # Errors
+/// Always.
+pub fn latest() -> Result<RestoreImage, VzError> {
+    Err(no())
+}
+
+/// # Errors
+/// Always.
+pub fn load(_: &Path) -> Result<RestoreImage, VzError> {
+    Err(no())
+}
+
+/// # Errors
+/// Always.
+pub fn create_aux(_: &Path, _: &[u8]) -> Result<(), VzError> {
+    Err(no())
+}
+
+impl Machine {
+    /// # Errors
+    /// Always.
+    pub fn install(&self, _: &Path, _: impl FnMut(f64)) -> Result<(), VzError> {
+        Err(no())
+    }
+
+    /// # Errors
+    /// Always.
+    pub fn new(_: &MachineSpec, _: Sender<Event>) -> Result<Self, VzError> {
+        Err(no())
+    }
+    /// # Errors
+    /// Always.
+    pub fn start(&self, _: Option<&Path>) -> Result<(), VzError> {
+        Err(no())
+    }
+    /// # Errors
+    /// Always.
+    pub fn serve_screen(&self, _: u16, _: &str) -> Result<(), VzError> {
+        Err(no())
+    }
+    /// Stopped.
+    #[must_use]
+    pub const fn state(&self) -> State {
+        State::Stopped
+    }
+    /// # Errors
+    /// Always.
+    pub fn request_stop(&self) -> Result<(), VzError> {
+        Err(no())
+    }
+    /// # Errors
+    /// Always.
+    pub fn stop(&self) -> Result<(), VzError> {
+        Err(no())
+    }
+    /// # Errors
+    /// Always.
+    pub fn suspend(&self, _: &Path) -> Result<(), VzError> {
+        Err(no())
+    }
+    /// # Errors
+    /// Always.
+    pub fn connect(&self, _: u32, _: Duration) -> Result<UnixStream, VzError> {
+        Err(no())
+    }
+}

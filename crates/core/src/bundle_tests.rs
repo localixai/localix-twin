@@ -1,0 +1,81 @@
+//! vm.json, run.json and Tart's config.json.
+
+use super::{Bundle, RunRecord};
+
+const TART: &str = r#"{"arch":"arm64","cpuCount":4,"cpuCountMin":2,"diskFormat":"raw",
+"display":{"height":768,"width":1024},"ecid":"SUQ=","hardwareModel":"SFc=","macAddress":"2e:f5:12:3a:bf:bb",
+"memorySize":8589934592,"memorySizeMin":4294967296,"os":"darwin","version":1}"#;
+
+#[test]
+fn a_tart_vm_becomes_a_retina_bundle_keeping_its_machine_identifier() {
+    let b = Bundle::from_tart(TART, "02:00:00:00:00:01".into()).unwrap();
+    assert_eq!((b.cpus, b.memory_mib), (4, 8192));
+    assert_eq!(
+        (b.display.width, b.display.height, b.display.ppi),
+        (2048, 1536, 144)
+    );
+    assert_eq!(b.hardware_model, "SFc=");
+    assert_eq!(b.machine_id, "SUQ=");
+    assert_eq!(b.mac, "02:00:00:00:00:01");
+}
+
+#[test]
+fn a_linux_tart_vm_is_unsupported() {
+    let linux = TART.replace("\"darwin\"", "\"linux\"");
+    let e = Bundle::from_tart(&linux, String::new()).unwrap_err();
+    assert_eq!(e.code.as_str(), "unsupported");
+}
+
+#[test]
+fn vm_json_round_trips_and_is_strict() {
+    let b = Bundle::from_tart(TART, "02:00:00:00:00:01".into()).unwrap();
+    assert_eq!(Bundle::from_json(&b.to_json()).unwrap(), b);
+    let extra = b.to_json().replacen('{', "{\"colour\":\"red\",", 1);
+    assert!(Bundle::from_json(&extra).is_err());
+    let v2 = b.to_json().replace("\"version\": 1", "\"version\": 2");
+    assert!(Bundle::from_json(&v2).is_err());
+}
+
+#[test]
+fn a_clone_keeps_everything_but_its_mac() {
+    let b = Bundle::from_tart(TART, "02:00:00:00:00:01".into()).unwrap();
+    let c = b.with_mac("02:00:00:00:00:02".into());
+    assert_eq!(
+        c.machine_id, b.machine_id,
+        "macOS in the guest is bound to it"
+    );
+    assert_ne!(c.mac, b.mac);
+    assert_eq!(c.with_mac(b.mac.clone()), b);
+}
+
+#[test]
+fn run_json_round_trips() {
+    let r = RunRecord {
+        pid: 42,
+        screen: "vnc://:pw@127.0.0.1:5901".into(),
+        agent: "unix:/tmp/a.sock".into(),
+        suspendable: true,
+    };
+    assert_eq!(RunRecord::from_json(&r.to_json()).unwrap(), r);
+}
+
+#[test]
+fn an_install_takes_what_is_asked_raised_to_what_the_image_needs() {
+    let b = Bundle::for_install(
+        "hw".into(),
+        "id".into(),
+        "m".into(),
+        (2, 2048),
+        (4, 4 << 30),
+    );
+    assert_eq!((b.cpus, b.memory_mib), (4, 4096));
+    let b = Bundle::for_install(
+        "hw".into(),
+        "id".into(),
+        "m".into(),
+        (8, 16384),
+        (4, 4 << 30),
+    );
+    assert_eq!((b.cpus, b.memory_mib), (8, 16384));
+    assert_eq!(Bundle::from_json(&b.to_json()), Ok(b));
+}

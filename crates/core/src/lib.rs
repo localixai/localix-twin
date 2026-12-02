@@ -3,6 +3,7 @@
 //! guest OS, the agent's protocol. Everything here is a value in, a value out.
 
 pub mod agent_wire;
+pub mod bundle;
 pub mod code;
 pub mod flicker;
 pub mod frame;

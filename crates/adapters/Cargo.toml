@@ -15,6 +15,8 @@ workspace = true
 
 [dependencies]
 twin-core.workspace = true
+# The vz engine's machines, and vsock for the agent inside a guest.
+twin-vz.workspace = true
 # Records, agent messages and plans on the wire.
 serde.workspace = true
 serde_json.workspace = true

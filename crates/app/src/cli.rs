@@ -62,8 +62,18 @@ const SPECS: &[Spec] = &[
     spec(&["mcp"], 0, &[], &[]),
     spec(&["bench"], 0, &[], &[]),
     spec(&["create"], 1, &["--from"], &[]),
-    spec(&["up"], 1, &[], &[]),
-    spec(&["down"], 1, &[], &[]),
+    spec(&["up"], 1, &["--share"], &["--fresh"]),
+    spec(&["down"], 1, &[], &["--suspend", "--force"]),
+    spec(&["run"], 1, &["--share"], &["--fresh"]),
+    spec(&["image", "make"], 1, &["--from"], &[]),
+    spec(
+        &["image", "install"],
+        1,
+        &["--ipsw", "--disk", "--cpus", "--memory"],
+        &[],
+    ),
+    spec(&["image", "list"], 0, &[], &[]),
+    spec(&["image", "rm"], 1, &[], &[]),
 ];
 
 /// A command line, read.

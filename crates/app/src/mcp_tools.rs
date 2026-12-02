@@ -8,6 +8,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use std::time::Duration;
+use twin_adapters::engine::{Down, Up};
 use twin_adapters::twins::Twins;
 use twin_core::code::Failure;
 use twin_core::geometry::{DEFAULT_MAX, Region, ShotSpec};
@@ -81,8 +82,37 @@ fn dispatch(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fail
             )?;
             Ok(vec![text(format!("attached {}", r.name))])
         }
-        "twin_up" => twins.up(arg(a, "name")?).map(|()| vec![text("up")]),
-        "twin_down" => twins.down(arg(a, "name")?).map(|()| vec![text("down")]),
+        "twin_create" => twins
+            .create(arg(a, "name")?, arg(a, "from")?)
+            .map(|r| vec![text(format!("created {}", r.name))]),
+        "twin_up" => {
+            let fresh = a.get("fresh").and_then(Value::as_bool).unwrap_or(false);
+            let name = arg(a, "name")?;
+            twins.up(
+                name,
+                &Up {
+                    fresh,
+                    shares: Vec::new(),
+                },
+            )?;
+            let (r, _) = twins.show(name)?;
+            Ok(vec![text(format!("{name} is up: {}", r.screen.as_str()))])
+        }
+        "twin_down" => {
+            let how = match a.get("how").and_then(Value::as_str) {
+                None | Some("stop") => Down::Stop,
+                Some("suspend") => Down::Suspend,
+                Some("kill") => Down::Kill,
+                Some(other) => {
+                    return Err(Failure::usage(format!(
+                        "how {other:?}: stop, suspend or kill"
+                    )));
+                }
+            };
+            twins
+                .down(arg(a, "name")?, how)
+                .map(|()| vec![text("down")])
+        }
         "twin_screenshot" | "twin_click" | "twin_type" | "twin_key" | "twin_scroll"
         | "twin_drag" | "twin_wait" => screen(twins, tool, a),
         "twin_exec" => {

@@ -10,36 +10,19 @@ const MAX_FILE_LINES: usize = 300;
 /// missing from this table fails the test: a new crate takes its place here first.
 const CRATES: &[(&str, &[&str])] = &[
     ("core", &[]),
-    ("adapters", &["twin-core"]),
+    ("vz", &[]),
+    ("adapters", &["twin-core", "twin-vz"]),
     ("app", &["twin-core", "twin-adapters"]),
 ];
 
 /// LS-ARCH-2: what each module of the core may import; a module names only those below it.
+#[rustfmt::skip]
 const CORE_LAYERS: &[(&str, &[&str])] = &[
-    (
-        "lib",
-        &[
-            "agent_wire",
-            "code",
-            "flicker",
-            "frame",
-            "geometry",
-            "keys",
-            "name",
-            "pixels",
-            "plan",
-            "pointer",
-            "profile",
-            "record",
-            "render",
-            "rfb_reader",
-            "rfb_wire",
-            "style_linux",
-            "style_macos",
-            "styling",
-            "url",
-        ],
-    ),
+    ("lib", &[
+        "agent_wire", "bundle", "code", "flicker", "frame", "geometry", "keys", "name", "pixels",
+        "plan", "pointer", "profile", "record", "render", "rfb_reader", "rfb_wire", "style_linux",
+        "style_macos", "styling", "url",
+    ]),
     ("code", &[]),
     ("pixels", &[]),
     ("geometry", &["code"]),
@@ -50,6 +33,7 @@ const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("flicker", &[]),
     ("record", &["code", "name", "url"]),
     ("agent_wire", &["code"]),
+    ("bundle", &["code"]),
     ("frame", &["code", "pixels"]),
     ("render", &["frame", "geometry", "pixels"]),
     ("rfb_wire", &["code", "pixels"]),

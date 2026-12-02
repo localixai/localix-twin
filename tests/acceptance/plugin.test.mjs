@@ -1,4 +1,5 @@
-// §8 the plugin: T35 the dual package (Agent Plugins Extended §18.3), T36 the launcher bin/twin-mcp.
+// §8 the plugin, the engine's first client: T35 the dual package in plugin/ (Agent Plugins
+// Extended §18.3), the repository's marketplace pointing at it; T36 the launcher plugin/bin/twin-mcp.
 // The launcher is started exactly as each MCP file declares it, with the placeholders expanded.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -7,7 +8,9 @@ import { dirname, join, resolve } from 'node:path'
 import { ROOT, runProcess, scope, until } from './lib/proc.mjs'
 
 const T = { timeout: 30000 }
-const read = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'))
+const PLUGIN = join(ROOT, 'plugin')
+const read = (p) => JSON.parse(readFileSync(join(PLUGIN, p), 'utf8'))
+const readRoot = (p) => JSON.parse(readFileSync(join(ROOT, p), 'utf8'))
 const NODE_DIR = dirname(process.execPath)
 
 test('plugin: both manifests name localix-twin with the same version and description', T, () => {
@@ -28,13 +31,13 @@ test('plugin: the core files carry the core $schema, the Claude Code files none'
   assert.equal(read('.claude-plugin/plugin.json').$schema, undefined)
 })
 
-test('plugin: the repository is its own marketplace', T, () => {
-  const m = read('.claude-plugin/marketplace.json')
+test('plugin: the repository is a marketplace whose entry is plugin/', T, () => {
+  const m = readRoot('.claude-plugin/marketplace.json')
   assert.equal(typeof m.name, 'string')
   const entry = (m.plugins ?? []).find((p) => p.name === 'localix-twin')
   assert.ok(entry, 'an entry for localix-twin')
   const source = typeof entry.source === 'string' ? entry.source : ''
-  assert.ok(['./', '.'].includes(source), `the entry's source is the repository itself: ${JSON.stringify(entry.source)}`)
+  assert.ok(['./plugin', './plugin/'].includes(source), `the entry's source is plugin/: ${JSON.stringify(entry.source)}`)
 })
 
 test('plugin: .mcp.json and mcp.json declare the server twin started by bin/twin-mcp', T, () => {
@@ -47,12 +50,12 @@ test('plugin: .mcp.json and mcp.json declare the server twin started by bin/twin
   assert.ok(cs.includes('bin/twin-mcp') && cs.includes('${CLAUDE_PLUGIN_ROOT}'), cs)
   assert.ok(ks.includes('bin/twin-mcp') && !ks.includes('CLAUDE_'), ks)
   assert.ok(!('cwd' in claude) && !('cwd' in core), 'no cwd: the server does not depend on its working directory')
-  const exe = statSync(join(ROOT, 'bin', 'twin-mcp'))
+  const exe = statSync(join(PLUGIN, 'bin', 'twin-mcp'))
   assert.ok(exe.mode & 0o111, 'bin/twin-mcp is executable')
 })
 
 test('plugin: skills live in skills/<name>/SKILL.md with only the portable frontmatter', T, () => {
-  const dir = join(ROOT, 'skills')
+  const dir = join(PLUGIN, 'skills')
   const names = readdirSync(dir).filter((n) => statSync(join(dir, n)).isDirectory())
   assert.ok(names.length >= 1, 'at least one skill')
   const allowed = ['name', 'description', 'license', 'compatibility', 'metadata', 'allowed-tools']
@@ -70,16 +73,18 @@ test('plugin: skills live in skills/<name>/SKILL.md with only the portable front
   }
 })
 
-test('plugin: claude plugin validate . --strict passes', { timeout: 60000 }, async () => {
-  const r = await runProcess('claude', ['plugin', 'validate', '.', '--strict'], { cwd: ROOT, timeout: 55000 })
-  assert.equal(r.code, 0, `claude plugin validate . --strict:\n${(r.stdout + r.stderr).slice(-3000)}`)
+test('plugin: claude plugin validate --strict passes for plugin/ and the marketplace', { timeout: 60000 }, async () => {
+  for (const target of ['plugin', '.']) {
+    const r = await runProcess('claude', ['plugin', 'validate', target, '--strict'], { cwd: ROOT, timeout: 25000 })
+    assert.equal(r.code, 0, `claude plugin validate ${target} --strict:\n${(r.stdout + r.stderr).slice(-3000)}`)
+  }
 })
 
 // The launch of the server `twin` as a client would do it, from `.mcp.json` (claude) or `mcp.json`
 // (core), for a plugin root.
 function launch(form, root, data) {
   const file = form === 'claude' ? '.mcp.json' : 'mcp.json'
-  const entry = JSON.parse(readFileSync(join(ROOT, file), 'utf8')).mcpServers.twin
+  const entry = JSON.parse(readFileSync(join(PLUGIN, file), 'utf8')).mcpServers.twin
   const vars = form === 'claude' ? { CLAUDE_PLUGIN_ROOT: root, CLAUDE_PLUGIN_DATA: data } : { PLUGIN_ROOT: root, PLUGIN_DATA: data }
   const expand = (s) => s.replace(/\$\{([A-Z_]+)\}/g, (all, k) => vars[k] ?? all)
   let command = expand(entry.command)
@@ -88,10 +93,10 @@ function launch(form, root, data) {
   return { command, args, vars }
 }
 
-// A plugin root holding only the launcher (no target/ to fall back on).
+// A plugin root holding only the launcher (no ../target/ to fall back on).
 function bareRoot(s) {
   const root = s.tmp('plugin-')
-  cpSync(join(ROOT, 'bin'), join(root, 'bin'), { recursive: true })
+  cpSync(join(PLUGIN, 'bin'), join(root, 'bin'), { recursive: true })
   return root
 }
 
@@ -144,10 +149,10 @@ test('launcher: $TWIN_BIN wins over PATH', T, async (t) => {
   assert.ok(!existsSync(join(pathDir, 'args')), 'the PATH one did not run')
 })
 
-test('launcher: the plugin\'s own target/release/twin is the last resort', T, async (t) => {
+test('launcher: the checkout\'s target/release/twin is the last resort', T, async (t) => {
   const s = scope(t)
   const init = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } } })}\n`
-  const { command, args, vars } = launch('claude', ROOT, s.tmp('data-'))
+  const { command, args, vars } = launch('claude', PLUGIN, s.tmp('data-'))
   const env = { PATH: [NODE_DIR, '/usr/bin', '/bin'].join(':'), HOME: s.tmp(), TZ: 'UTC', TWIN_HOME: s.tmp(), ...vars }
   const r = await runProcess(command, args, { env, cwd: s.tmp(), input: init, timeout: 15000 })
   const first = r.stdout.split('\n').find((l) => l.trim())

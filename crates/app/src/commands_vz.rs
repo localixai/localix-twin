@@ -1,0 +1,153 @@
+//! The commands of `vz` twins and images (docs/CONTRACT.md T12): `create`, `up`, `down`, `run`
+//! (the runner, which `up` starts), and `image install|make|list|rm`.
+
+use crate::cli::Args;
+use crate::commands::{Done, out};
+use serde_json::json;
+use std::io::Write;
+use std::path::PathBuf;
+use twin_adapters::engine::{Down, Up};
+use twin_adapters::twins::Twins;
+use twin_adapters::twins_install::Install;
+use twin_adapters::vz_runner::Options;
+use twin_core::code::Failure;
+
+fn shares(a: &Args) -> Vec<String> {
+    a.value("--share")
+        .map(|s| {
+            s.split(',')
+                .filter(|x| !x.is_empty())
+                .map(str::to_owned)
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// `twin run`: the runner. It answers once, on stdout, when the machine runs (`up` waits for that
+/// line), and again when it stops.
+///
+/// # Errors
+/// The runner's failure.
+pub(crate) fn run_machine(home: PathBuf, a: &Args) -> Result<Done, Failure> {
+    let name = a.at(0).to_owned();
+    let opts = Options {
+        fresh: a.has("--fresh"),
+        shares: shares(a),
+    };
+    let json = a.json;
+    let who = name.clone();
+    Twins::run_from_main(home, name.clone(), opts, move |rec| {
+        let line = if json {
+            json!({ "ready": { "screen": rec.screen, "agent": rec.agent, "pid": rec.pid } })
+                .to_string()
+        } else {
+            format!("{who} runs: screen {}, agent {}", rec.screen, rec.agent)
+        };
+        let mut o = std::io::stdout();
+        // The one who started the runner may be gone: a closed stdout is no failure.
+        let _ = writeln!(o, "{line}").and_then(|()| o.flush());
+        Ok(())
+    })?;
+    out(json!({ "stopped": name }), format!("{name} stopped"))
+}
+
+/// `twin image install`: macOS from Apple's restore image into a new image. Progress goes to
+/// stderr, a line at a time; the answer to stdout when the image is made.
+///
+/// # Errors
+/// A bad number, or the install's failure.
+pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
+    let name = a.at(0).to_owned();
+    let n = |flag: &str, default: u64| {
+        a.value(flag)
+            .map_or(Ok(default), |t| crate::commands::num(flag, t))
+    };
+    let how = Install {
+        ipsw: a.value("--ipsw").map(PathBuf::from),
+        disk_gib: n("--disk", 64)?,
+        cpus: u32::try_from(n("--cpus", 4)?).map_err(|e| Failure::usage(format!("--cpus: {e}")))?,
+        memory_mib: n("--memory", 8192)?,
+    };
+    let b = Twins::image_install_from_main(home, &name, how, |line| {
+        let mut e = std::io::stderr();
+        let _ = writeln!(e, "{line}");
+    })?;
+    out(
+        json!({ "image": name, "cpus": b.cpus, "memoryMiB": b.memory_mib }),
+        format!(
+            "image {name} installed: {} cpus, {} MiB",
+            b.cpus, b.memory_mib
+        ),
+    )
+}
+
+/// Runs one of the commands.
+///
+/// # Errors
+/// The command's failure.
+pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
+    let name = a.at(0);
+    match a.command.as_slice() {
+        ["create"] => {
+            let from = a
+                .value("--from")
+                .ok_or_else(|| Failure::usage("create needs --from <image|twin|tart-vm-folder>"))?;
+            let r = twins.create(name, from)?;
+            out(
+                json!({ "created": r.name.as_str() }),
+                format!("created {name} from {from}"),
+            )
+        }
+        ["up"] => {
+            let how = Up {
+                fresh: a.has("--fresh"),
+                shares: shares(a),
+            };
+            twins.up(name, &how)?;
+            let (r, s) = twins.show(name)?;
+            out(
+                crate::commands::described(&r, s),
+                format!("{name} is up: {}", r.screen.as_str()),
+            )
+        }
+        ["down"] => {
+            let how = if a.has("--force") {
+                Down::Kill
+            } else if a.has("--suspend") {
+                Down::Suspend
+            } else {
+                Down::Stop
+            };
+            twins.down(name, how)?;
+            out(json!({ "down": name }), format!("{name} is down"))
+        }
+        ["image", "make"] => {
+            let from = a
+                .value("--from")
+                .ok_or_else(|| Failure::usage("image make needs --from"))?;
+            twins.image_make(name, from)?;
+            out(
+                json!({ "image": name }),
+                format!("image {name} made from {from}"),
+            )
+        }
+        ["image", "list"] => {
+            let list = twins.images();
+            let text = list
+                .iter()
+                .map(|(n, b)| format!("{n}  {} cpus, {} MiB", b.cpus, b.memory_mib))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let v: Vec<_> = list
+                .iter()
+                .map(|(n, b)| json!({ "name": n, "os": b.os, "cpus": b.cpus, "memoryMiB": b.memory_mib, "display": b.display }))
+                .collect();
+            out(json!(v), text)
+        }
+        ["image", "rm"] => {
+            twins.image_remove(name)?;
+            out(json!({ "removed": name }), format!("removed image {name}"))
+        }
+        other => Err(Failure::usage(format!("no command {}", other.join(" ")))),
+    }
+}

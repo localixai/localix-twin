@@ -30,8 +30,22 @@ impl Store {
         Self { home }
     }
 
-    fn twins(&self) -> PathBuf {
+    /// Where the twins' folders are.
+    #[must_use]
+    pub fn twins(&self) -> PathBuf {
         self.home.join("twins")
+    }
+
+    /// Where the images (VM bundles to make twins from) are.
+    #[must_use]
+    pub fn images(&self) -> PathBuf {
+        self.home.join("images")
+    }
+
+    /// Where downloads are kept to be used again (Apple's restore images).
+    #[must_use]
+    pub fn cache(&self) -> PathBuf {
+        self.home.join("cache")
     }
 
     /// The directory of a twin.
@@ -59,6 +73,17 @@ impl Store {
             Err(e) => return Err(io("cannot make", &dir, &e)),
         }
         write_atomic(&dir.join(RECORD), record.to_text().as_bytes())
+    }
+
+    /// Rewrites an existing twin's record (a runner does, with the endpoints of this run).
+    ///
+    /// # Errors
+    /// `engine` when the disk refuses.
+    pub fn save(&self, record: &Record) -> Result<(), Failure> {
+        write_atomic(
+            &self.dir(&record.name).join(RECORD),
+            record.to_text().as_bytes(),
+        )
     }
 
     /// A twin's record.

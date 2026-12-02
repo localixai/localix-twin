@@ -1,0 +1,11 @@
+#!/bin/sh
+# Signs a twin binary with the entitlement Apple's Virtualization framework requires
+# (twin.entitlements): ad-hoc for this Mac by default, or with an identity given as SIGN_IDENTITY
+# (a Developer ID for builds others run). Without it, `twin up` of a vz twin fails to start the VM.
+# Usage: scripts/sign [path] (default target/release/twin).
+set -eu
+cd "$(dirname "$0")/.."
+bin=${1:-target/release/twin}
+codesign --force --sign "${SIGN_IDENTITY:--}" --entitlements twin.entitlements "$bin"
+codesign -d --entitlements - "$bin" 2>/dev/null | grep -q com.apple.security.virtualization
+echo "signed $bin"

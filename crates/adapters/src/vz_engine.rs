@@ -1,0 +1,110 @@
+//! The `vz` engine (docs/CONTRACT.md T12): a twin is a VM of this Mac, its bundle in `vm/` of the
+//! twin's folder. `up` starts a runner (`twin run <name>`, `vz_runner`) as its own process group,
+//! so it outlives the command that started it, and returns once the runner says the machine runs.
+//! `down` asks the runner through its control socket. The state is whether a live runner holds
+//! the bundle.
+
+use crate::engine::{Down, Engine, TwinState, Up};
+use crate::vm_store::{self, LOG};
+use crate::vz_runner::{self, Command};
+use std::fs::OpenOptions;
+use std::io::{BufRead, BufReader};
+use std::os::unix::process::CommandExt;
+use std::path::Path;
+use std::process::Stdio;
+use twin_core::code::{Code, Failure};
+use twin_core::record::{EngineKind, Record};
+
+/// Apple's Virtualization framework on this Mac.
+pub struct Vz;
+
+fn vm(dir: &Path) -> std::path::PathBuf {
+    dir.join("vm")
+}
+
+fn log_tail(path: &Path) -> String {
+    let text = std::fs::read_to_string(path).unwrap_or_default();
+    let lines: Vec<&str> = text.lines().collect();
+    lines
+        .get(lines.len().saturating_sub(5)..)
+        .unwrap_or_default()
+        .join("\n")
+}
+
+impl Engine for Vz {
+    fn kind(&self) -> EngineKind {
+        EngineKind::Vz
+    }
+
+    fn state(&self, _: &Record, dir: &Path, _: bool) -> TwinState {
+        if vm_store::running(&vm(dir)).is_some() {
+            TwinState::Running
+        } else {
+            TwinState::Stopped
+        }
+    }
+
+    fn up(&self, rec: &Record, dir: &Path, how: &Up) -> Result<(), Failure> {
+        let vm = vm(dir);
+        vm_store::read(&vm)?;
+        if vm_store::running(&vm).is_some() {
+            return Ok(());
+        }
+        let exe = std::env::current_exe()
+            .map_err(|e| Failure::new(Code::Engine, format!("cannot find the twin binary: {e}")))?;
+        let log = OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(vm.join(LOG))
+            .map_err(|e| {
+                Failure::new(Code::Engine, format!("cannot open the runner's log: {e}"))
+            })?;
+        let mut cmd = std::process::Command::new(exe);
+        cmd.args(["run", rec.name.as_str(), "--json"]);
+        if how.fresh {
+            cmd.arg("--fresh");
+        }
+        for s in &how.shares {
+            cmd.args(["--share", s]);
+        }
+        let mut child = cmd
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(log)
+            .process_group(0)
+            .spawn()
+            .map_err(|e| Failure::new(Code::Engine, format!("cannot start the runner: {e}")))?;
+        let first = child.stdout.take().and_then(|out| {
+            let mut line = String::new();
+            BufReader::new(out).read_line(&mut line).ok().map(|_| line)
+        });
+        let line = first.unwrap_or_default();
+        let v: serde_json::Value = serde_json::from_str(line.trim()).unwrap_or_default();
+        if v.get("ready").is_some() {
+            return Ok(());
+        }
+        let _ = child.wait();
+        let message = v
+            .pointer("/error/message")
+            .and_then(serde_json::Value::as_str)
+            .map_or_else(
+                || format!("the runner stopped: {}", log_tail(&vm.join(LOG))),
+                str::to_owned,
+            );
+        Err(Failure::new(Code::Engine, message))
+    }
+
+    fn down(&self, _: &Record, dir: &Path, how: Down) -> Result<(), Failure> {
+        let vm = vm(dir);
+        vm_store::read(&vm)?;
+        if vm_store::running(&vm).is_none() {
+            return Ok(());
+        }
+        let cmd = match how {
+            Down::Stop => Command::Stop,
+            Down::Suspend => Command::Suspend,
+            Down::Kill => Command::Kill,
+        };
+        vz_runner::control(&vm, cmd)
+    }
+}

@@ -1,4 +1,5 @@
-# localix-twin: disposable twins of a computer for agents and people (docs/CONTRACT.md).
+# localix-twin: an engine of disposable machines for agents and people (docs/CONTRACT.md). The
+# engine comes first; the plugin in plugin/ is its first client.
 # The core (crates/core) holds the rules and does no I/O (LS-CORE-1): the RFB protocol as a
 # streaming state machine, keys, frames and scaling, style plans per guest OS, records. The
 # adapters (crates/adapters) perform what the core decides: the store, the screen session, the
@@ -7,7 +8,7 @@
 # `tests/acceptance/` is the contract's exam, run by `node scripts/score.mjs`.
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/adapters", "crates/app", "tests"]
+members = ["crates/core", "crates/vz", "crates/adapters", "crates/app", "tests"]
 
 [workspace.package]
 version = "0.1.0"
@@ -20,6 +21,7 @@ publish = false
 [workspace.dependencies]
 twin-core = { path = "crates/core" }
 twin-adapters = { path = "crates/adapters" }
+twin-vz = { path = "crates/vz" }
 # Records, plans and both wire protocols (the agent's and MCP's) are JSON (LS-DEP-1).
 serde = { version = "1.0", features = ["derive"] }
 # VNC authentication is DES of the server's challenge (RFB 3.8, section 7.2.2).
@@ -36,9 +38,10 @@ proptest = { version = "1.12", default-features = false, features = ["std"] }
 serde_json = "1.0"
 
 [workspace.lints.rust]
-# LS-SEC-3: no unsafe anywhere; a project that must call the OS takes it out of one adapter crate
-# alone, with a `// SAFETY:` per block, as a reviewed change.
-unsafe_code = "forbid"
+# LS-SEC-3: no unsafe anywhere but crates/vz, the edge of the OS, which allows it for itself with
+# a `// SAFETY:` per block (tests/repo.rs checks no other crate does).
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
 missing_docs = "deny"
 # LS-RS-3: the tightest visibility that compiles.
 unreachable_pub = "deny"
@@ -54,6 +57,8 @@ todo = "deny"
 unimplemented = "deny"
 indexing_slicing = "deny"
 string_slice = "deny"
+# LS-SEC-3: every unsafe block says why it is sound.
+undocumented_unsafe_blocks = "deny"
 # LS-ERR-6: no number cut short in silence.
 cast_possible_truncation = "deny"
 cast_sign_loss = "deny"

@@ -1,0 +1,31 @@
+# The edge of the OS (LS-SEC-3): Apple's Virtualization framework behind a safe interface, and
+# vsock sockets for hosts and guests. The one crate allowed unsafe code; every block carries a
+# `// SAFETY:` and nothing unsafe leaves it. It names no other crate of the workspace.
+[package]
+name = "twin-vz"
+description = "Apple's Virtualization framework and vsock sockets, behind a safe interface."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# vsock's address family and socket calls; dup of the framework's connection descriptors.
+libc = "0.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+# Objective-C messaging, Foundation, the framework, its completion blocks and queues.
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-virtualization = "0.3"
+block2 = "0.6"
+dispatch2 = "0.3"
+# The main thread's run loop, which serves the main queue the machine lives on.
+objc2-core-foundation = { version = "0.3", features = ["CFRunLoop"] }
+# The process is an application (with no Dock icon and no windows), as the framework expects of
+# a host whose macOS guest has a display.
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }

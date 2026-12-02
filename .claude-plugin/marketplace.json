@@ -7,7 +7,7 @@
   "plugins": [
     {
       "name": "localix-twin",
-      "source": "./",
+      "source": "./plugin",
       "description": "Disposable twins of a computer for agents and people: see, click, type, run and style a machine in seconds, then throw it away."
     }
   ]

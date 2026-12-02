@@ -37,15 +37,21 @@ pub(crate) fn tools() -> Vec<Value> {
             &["name", "screen"],
         ),
         tool(
+            "twin_create",
+            "Make a vz twin (a macOS VM of this Mac) from an image, another twin or a Tart VM folder: an instant copy-on-write clone.",
+            json!({ "name": name(), "from": s("an image name, a twin name, or a Tart VM folder") }),
+            &["name", "from"],
+        ),
+        tool(
             "twin_up",
-            "Start a twin through its engine.",
-            json!({ "name": name() }),
+            "Start a twin through its engine; a suspended vz twin resumes where it was.",
+            json!({ "name": name(), "fresh": json!({ "type": "boolean", "description": "boot afresh, discarding a saved state" }) }),
             &["name"],
         ),
         tool(
             "twin_down",
-            "Stop a twin through its engine.",
-            json!({ "name": name() }),
+            "Stop a twin through its engine: shut it down, or suspend it to resume later, or pull the plug.",
+            json!({ "name": name(), "how": json!({ "type": "string", "enum": ["stop", "suspend", "kill"] }) }),
             &["name"],
         ),
         tool(
