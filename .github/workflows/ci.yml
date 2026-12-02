@@ -1,5 +1,7 @@
 # CI calls the one entry point (LS-GATE-4): what it runs is `scripts/check --all`, nothing of
-# its own. Actions are pinned by commit and the token reads only (LS-SEC-6).
+# its own. Actions are pinned by commit and the token reads only (LS-SEC-6). The `vz` engine is
+# macOS's alone: on Linux its stub builds, and the acceptance score, which needs no VM, runs on
+# the Mac (`node scripts/score.mjs`).
 name: ci
 on:
   push:
@@ -7,19 +9,33 @@ on:
   pull_request:
 permissions:
   contents: read
+env:
+  CARGO_TERM_COLOR: always
+  # Line tables only and no incremental state, so test binaries do not fill the runner's disk.
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+  CARGO_PROFILE_TEST_DEBUG: line-tables-only
+  CARGO_INCREMENTAL: "0"
+# Every job runs on the lab's own runners (the repository is private: no forks to guard).
 jobs:
   check:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, docker]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: cargo-deny
-        run: cargo install --locked cargo-deny@0.20.2
+      # The toolchain and the wasm target rust-toolchain.toml names, before anything builds.
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install --no-self-update
+          rustc --version
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - uses: taiki-e/install-action@073e1fd0bc889c9aee68dbaaa927cde1b5653a83 # v2.90.11
+        with:
+          tool: cargo-deny@0.20.2
       - run: scripts/check --all
   msrv:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, docker]
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -32,7 +48,7 @@ jobs:
           cargo "+$msrv" check --locked --all-targets
   secrets:
     # LS-SEC-2: no secret in any commit, the whole history (a shallow clone would hide one).
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, docker]
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
