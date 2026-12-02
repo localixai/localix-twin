@@ -16,7 +16,7 @@
 //     "chapters": [["the start of a command", "Its chapter"], …],
 //     "stream": ["the start of a command whose output keeps its timing"],
 //     "drop": ["the start of an output line the recorder printed, not the session"],
-//     "width": 760,
+//     "width": 680,
 //     "pace": { "key": [0.025, 0.06], "enter": 0.35, "read": 1.4, "wait": 1.8, "screen": 0.06, "end": 6 } }
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -31,9 +31,11 @@ const prompt = opts.prompt ?? '$ ';
 const drop = opts.drop ?? [];
 const stream = opts.stream ?? [];
 
-// The player's measures (src/features/film/Film.tsx): Mono's advance and a row's height in em,
-// the largest type, the frame's padding; and the fewest columns it fits (fit.ts).
-const [CELL, LINE, LARGEST, PADDING, PADDING_BLOCK, FEWEST] = [0.6, 1.15, 15, 34, 28, 48];
+// The player's measures (src/features/film/Film.tsx): Mono's advance in em, a row's height in em
+// as the player reckons the rows a frame holds (its measured pitch, about 1.5; xterm draws a
+// little tighter), the largest type, the frame's side and top-and-bottom padding with its border
+// and a few pixels to spare; and the fewest columns it fits (fit.ts).
+const [CELL, ROW, LARGEST, PADDING, PADDING_BLOCK, FEWEST] = [0.6, 1.5, 15, 34, 34, 48];
 
 const [head, ...rest] = readFileSync(src, 'utf8').split('\n').filter(Boolean);
 const header = JSON.parse(head);
@@ -113,9 +115,9 @@ writeFileSync(
 const lines = whole.split('\n').map((l) => l.replace(/\r+$/, '').split('\r').pop() ?? '');
 const used = Math.min(term.cols, Math.max(FEWEST, ...lines.map((l) => l.trimEnd().length + 1)));
 const rows = Math.min(term.rows, lines.length);
-const width = opts.width ?? 760;
+const width = opts.width ?? 680;
 const font = Math.min(LARGEST, (width - PADDING) / (used * CELL));
-const aspect = width / (Math.ceil(font * LINE) * rows + PADDING_BLOCK);
+const aspect = width / (Math.ceil(font * ROW) * rows + PADDING_BLOCK);
 const seconds = out.reduce((sum, e) => sum + (e[1] === 'o' ? e[0] : 0), 0);
 console.log(`${dst}: ${seconds.toFixed(1)} s, ${starts.size} chapters${starts.size ? `: ${[...starts.values()].join(', ')}` : ''}`);
 console.log(`${used} columns by ${rows} rows: in a frame ${width} px wide, --film-aspect: ${aspect.toFixed(2)} shows it whole`);
