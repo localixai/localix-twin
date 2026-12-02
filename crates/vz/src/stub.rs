@@ -17,6 +17,8 @@ pub enum Event {
     GuestStopped,
     /// The machine stopped because of an error.
     Failed(String),
+    /// The guest's agent announced itself.
+    GuestReady,
 }
 
 /// What the machine is doing.
@@ -115,6 +117,11 @@ impl Machine {
     /// # Errors
     /// Always.
     pub fn connect(&self, _: u32, _: Duration) -> Result<UnixStream, VzError> {
+        Err(no())
+    }
+    /// # Errors
+    /// Always.
+    pub fn listen_ready(&self, _: u32, _: Sender<Event>) -> Result<(), VzError> {
         Err(no())
     }
 }

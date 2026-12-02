@@ -105,6 +105,13 @@ fn dispatch(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fail
                     shares: Vec::new(),
                 },
             )?;
+            if a.get("wait").and_then(Value::as_bool).unwrap_or(false) {
+                let d = twins.wait_ready(name, Duration::from_secs(180))?;
+                return Ok(vec![text(format!(
+                    "{name} is up and ready in {:.1} s",
+                    d.as_secs_f64()
+                ))]);
+            }
             let (r, _) = twins.show(name)?;
             Ok(vec![text(format!("{name} is up: {}", r.screen.as_str()))])
         }

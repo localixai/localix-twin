@@ -17,6 +17,8 @@ pub enum Event {
     GuestStopped,
     /// The machine stopped because of an error.
     Failed(String),
+    /// The guest's agent announced itself: the guest is up and can run commands.
+    GuestReady,
 }
 
 pub(crate) struct Ivars {

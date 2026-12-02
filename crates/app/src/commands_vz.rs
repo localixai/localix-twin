@@ -105,11 +105,25 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
                 shares: shares(a),
             };
             twins.up(name, &how)?;
+            // `--wait`: until the agent answers, so the next command needs no loop of its own.
+            let ready = if a.has("--wait") {
+                let ms = a
+                    .value("--timeout")
+                    .map_or(Ok(180_000), |t| crate::commands::num::<u64>("--timeout", t))?;
+                Some(twins.wait_ready(name, std::time::Duration::from_millis(ms))?)
+            } else {
+                None
+            };
             let (r, s) = twins.show(name)?;
-            out(
-                crate::commands::described(&r, s),
-                format!("{name} is up: {}", r.screen.as_str()),
-            )
+            let mut v = crate::commands::described(&r, s);
+            if let (Some(d), serde_json::Value::Object(m)) = (ready, &mut v) {
+                m.insert("readyMs".into(), json!(d.as_millis()));
+            }
+            let human = ready.map_or_else(
+                || format!("{name} is up: {}", r.screen.as_str()),
+                |d| format!("{name} is up and ready in {:.1} s", d.as_secs_f64()),
+            );
+            out(v, human)
         }
         ["down"] => {
             let how = if a.has("--force") {

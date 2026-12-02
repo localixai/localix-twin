@@ -22,6 +22,10 @@
   About 7 ms a command on a macOS twin.
 - `twin down` asks the guest's agent to shut the system down; the power button, which a macOS
   guest answers with a dialog, only when there is no agent.
+- `twin up --wait`: back once the guest's agent runs commands, about 20 s from a cold boot. The
+  agent announces itself to the host over vsock as it starts and the runner hears it; nothing
+  polls. MCP `twin_up` takes `wait`. An image's agent older than this never announces: put this
+  `twin` in it.
 - `twin create` and `twin image make` take `--cpus` and `--memory`: a clone or an image of
   another size from the same disk. `twin image install` defaults to 4096 MiB (was 8192): a twin
   holds its memory plus about 1.5 GB of the host while it runs.

@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo.svg">
+    <img src="assets/logo-light.svg" width="72" height="72" alt="localix-twin">
+  </picture>
+</p>
+
 <h1 align="center">localix-twin</h1>
 
 <p align="center">
@@ -5,9 +12,14 @@
 </p>
 
 <p align="center">
-  A twin is a machine you can see, click, type into and run commands in, without touching your own<br>
-  screen. Attach one that already runs, style it for a clean picture, drive it, throw it away.<br>
-  One binary, <code>twin</code>: a command line, an MCP server for any agent, and a plugin.
+  A twin is a machine you can see, click, type into and run commands in, without touching your own screen. Attach one that already runs, style it for a clean picture, drive it, throw it away. One binary, <code>twin</code>: a command line, an MCP server for any agent, and a plugin.
+</p>
+
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/Apple%20silicon%20%C2%B7%20Linux-black" alt="Apple silicon and Linux">
+  <a href="https://buymeacoffee.com/localix"><img src="https://img.shields.io/badge/Buy%20us%20a%20coffee-black?logo=buymeacoffee&logoColor=white" alt="Buy us a coffee"></a>
 </p>
 
 <p align="center">
@@ -130,7 +142,7 @@ A script goes in as a file: fed through standard input (`sh -s`), the first prog
 reads standard input, as `brew install` does, would eat the rest of the script.
 
 ```sh
-twin create work --from dev && twin up work         # about 15 s to a ready shell
+twin create work --from dev && twin up work --wait  # back once its shell runs, about 20 s
 twin create big --from dev --cpus 6 --memory 8192   # another size, same disk
 ```
 
@@ -154,6 +166,10 @@ a Linux box with a VNC server). Linux guests on `vz` come next.
 localix-twin is free and made by a small lab without investors. If it saves you time, you can
 [buy us a coffee](https://buymeacoffee.com/localix).
 
-## Licence
+## Contributing
 
-MIT.
+Start with [AGENTS.md](AGENTS.md): the layers, the rules and the checks, each with its id.
+
+## License
+
+MIT, [LICENSE](LICENSE).

@@ -45,7 +45,7 @@ pub(crate) fn tools() -> Vec<Value> {
         tool(
             "twin_up",
             "Start a twin through its engine; a suspended vz twin resumes where it was.",
-            json!({ "name": name(), "fresh": json!({ "type": "boolean", "description": "boot afresh, discarding a saved state" }) }),
+            up_props(),
             &["name"],
         ),
         tool(
@@ -130,5 +130,14 @@ fn create_props() -> Value {
         "from": s("an image name, a twin name, or a Tart VM folder"),
         "cpus": json!({ "type": "integer", "minimum": 2, "description": "processors; the source's when left out" }),
         "memoryMib": json!({ "type": "integer", "minimum": 2048, "description": "memory in MiB; the source's when left out" })
+    })
+}
+
+/// `twin_up`'s properties.
+fn up_props() -> Value {
+    json!({
+        "name": name(),
+        "fresh": json!({ "type": "boolean", "description": "boot afresh, discarding a saved state" }),
+        "wait": json!({ "type": "boolean", "description": "answer once the guest's agent runs commands (about 20 s from a cold boot), not as soon as the machine starts" })
     })
 }

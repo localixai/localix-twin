@@ -54,6 +54,7 @@ pub struct Machine {
     vm: OnQueue<Retained<VZVirtualMachine>>,
     _delegate: OnQueue<Retained<Delegate>>,
     vnc: Mutex<Option<OnQueue<Vnc>>>,
+    ready: Mutex<Option<crate::ready::Held>>,
 }
 
 pub(crate) type Done<T> = Arc<Mutex<Option<Sender<Result<T, VzError>>>>>;
@@ -105,7 +106,14 @@ impl Machine {
             vm,
             _delegate: delegate,
             vnc: Mutex::new(None),
+            ready: Mutex::new(None),
         })
+    }
+
+    pub(crate) fn keep_ready(&self, held: crate::ready::Held) {
+        if let Ok(mut slot) = self.ready.lock() {
+            *slot = Some(held);
+        }
     }
 
     /// Runs `f` on the machine's queue and returns what it returned.

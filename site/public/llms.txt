@@ -1,0 +1,7 @@
+# llx-sitekit
+
+> llx-sitekit is a template for a product site: a landing page and docs, static, built with Vite and React.
+
+A site is a clone of the template. Its content is in `content/` (the site's name, the landing, the
+docs as markdown) and `public/`; the components, the styles and the build are the template's, and
+`npm run sync` merges the template's updates into the site.

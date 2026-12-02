@@ -5,7 +5,10 @@
 //! or a command on `vm/control.sock` (stop, suspend, kill). Waiting is on events, never a timer.
 
 use crate::vm_store::{self, AGENT, CONTROL, STATE};
-use std::io::{BufRead, BufReader, Write};
+use crate::vz_control::serve_control;
+pub use crate::vz_control::{Command, control};
+use crate::vz_ready::{READY_PORT, Readiness};
+use std::io::Write;
 use std::net::{Shutdown, TcpListener};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
@@ -20,38 +23,6 @@ use twin_vz::{Event, Machine};
 pub const AGENT_PORT: u32 = 7000;
 /// How long a guest has to shut down when asked before the plug is pulled.
 const SHUTDOWN: Duration = Duration::from_secs(90);
-
-/// What a control connection asks of the runner.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Command {
-    /// Ask the guest to shut down; pull the plug if it does not in time.
-    Stop,
-    /// Save the machine's state, then stop; the next start resumes it.
-    Suspend,
-    /// Pull the plug.
-    Kill,
-}
-
-impl Command {
-    /// The word on the control socket.
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Stop => "stop",
-            Self::Suspend => "suspend",
-            Self::Kill => "kill",
-        }
-    }
-
-    fn parse(word: &str) -> Option<Self> {
-        match word.trim() {
-            "stop" => Some(Self::Stop),
-            "suspend" => Some(Self::Suspend),
-            "kill" => Some(Self::Kill),
-            _ => None,
-        }
-    }
-}
 
 /// How to run.
 #[derive(Clone, Debug, Default)]
@@ -87,7 +58,7 @@ pub fn parse_share(text: &str) -> Result<twin_vz::Share, Failure> {
     })
 }
 
-enum Msg {
+pub(crate) enum Msg {
     Vm(Event),
     Control(Command, Sender<Result<(), Failure>>),
 }
@@ -96,7 +67,7 @@ fn engine(e: &twin_vz::VzError) -> Failure {
     Failure::new(Code::Engine, e.to_string())
 }
 
-fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> Result<(), Failure> {
+pub(crate) fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> Result<(), Failure> {
     std::thread::Builder::new()
         .name(name.into())
         .spawn(f)
@@ -158,35 +129,6 @@ fn serve_agent(listener: UnixListener, machine: Arc<Machine>) -> Result<(), Fail
     })
 }
 
-fn serve_control(listener: UnixListener, tx: Sender<Msg>) -> Result<(), Failure> {
-    spawn("twin-control", move || {
-        for conn in listener.incoming().flatten() {
-            let mut line = String::new();
-            let Ok(read) = conn.try_clone() else { continue };
-            if BufReader::new(read).read_line(&mut line).is_err() {
-                continue;
-            }
-            let answer = match Command::parse(&line) {
-                Some(cmd) => {
-                    let (rtx, rrx) = channel();
-                    let _ = tx.send(Msg::Control(cmd, rtx));
-                    rrx.recv().unwrap_or(Ok(()))
-                }
-                None => Err(Failure::usage(format!(
-                    "unknown command {:?}: stop, suspend or kill",
-                    line.trim()
-                ))),
-            };
-            let text = match answer {
-                Ok(()) => "{\"ok\":true}".to_owned(),
-                Err(f) => serde_json::json!({ "error": { "code": f.code.as_str(), "message": f.message } }).to_string(),
-            };
-            let mut c = conn;
-            let _ = writeln!(c, "{text}");
-        }
-    })
-}
-
 /// Runs the machine of the bundle in `dir` until it stops. `ready` is called once it runs, with
 /// what `run.json` says.
 ///
@@ -216,12 +158,23 @@ pub fn run(
     let (tx, rx) = channel::<Msg>();
     let (vtx, vrx) = channel::<Event>();
     let fwd = tx.clone();
+    // A machine resumed from a saved state runs its agent already: it is up from the start.
+    let up = Readiness::new(restore);
+    let mark = Arc::clone(&up);
     spawn("twin-vm-events", move || {
         for e in vrx {
-            let _ = fwd.send(Msg::Vm(e));
+            if e == Event::GuestReady {
+                mark.mark();
+            } else {
+                let _ = fwd.send(Msg::Vm(e));
+            }
         }
     })?;
+    let announced = vtx.clone();
     let machine = Arc::new(Machine::new(&spec, vtx).map_err(|e| engine(&e))?);
+    machine
+        .listen_ready(READY_PORT, announced)
+        .map_err(|e| engine(&e))?;
     // The screen server attaches to the display as the machine starts: it comes first.
     let (port, password) = (free_port()?, vm_store::random_password(8)?);
     machine
@@ -235,7 +188,7 @@ pub fn run(
         let _ = std::fs::remove_file(&state);
     }
     let screen = format!("vnc://:{password}@127.0.0.1:{port}");
-    let result = serve(dir, &machine, tx, &rx, suspendable, screen, ready);
+    let result = serve(dir, &machine, (tx, up), &rx, suspendable, screen, ready);
     vm_store::clear_run(dir);
     result
 }
@@ -243,7 +196,7 @@ pub fn run(
 fn serve(
     dir: &Path,
     machine: &Arc<Machine>,
-    tx: Sender<Msg>,
+    (tx, up): (Sender<Msg>, Arc<Readiness>),
     rx: &Receiver<Msg>,
     suspendable: bool,
     screen: String,
@@ -251,7 +204,7 @@ fn serve(
 ) -> Result<(), Failure> {
     let agent: PathBuf = dir.join(AGENT);
     serve_agent(listen(&agent)?, Arc::clone(machine))?;
-    serve_control(listen(&dir.join(CONTROL))?, tx)?;
+    serve_control(listen(&dir.join(CONTROL))?, tx, up)?;
     let rec = RunRecord {
         pid: i32::try_from(std::process::id()).unwrap_or(i32::MAX),
         screen,
@@ -267,6 +220,8 @@ fn wait(dir: &Path, machine: &Machine, rx: &Receiver<Msg>) -> Result<(), Failure
     let Ok(msg) = rx.recv() else { return Ok(()) };
     let (r, reply) = match msg {
         Msg::Vm(Event::GuestStopped) => return Ok(()),
+        // Readiness goes to its own mark, never here.
+        Msg::Vm(Event::GuestReady) => return wait(dir, machine, rx),
         Msg::Vm(Event::Failed(why)) => return Err(Failure::new(Code::Engine, why)),
         Msg::Control(Command::Kill, reply) => (machine.stop().map_err(|e| engine(&e)), reply),
         Msg::Control(Command::Suspend, reply) => (
@@ -299,40 +254,5 @@ fn shut_down(machine: &Machine, rx: &Receiver<Msg>) -> Result<(), Failure> {
             }
             Err(_) => return machine.stop().map_err(|e| engine(&e)),
         }
-    }
-}
-
-/// Sends a command to the runner holding the bundle in `dir` and waits for its answer.
-///
-/// # Errors
-/// `engine` when no runner answers or it fails the command.
-pub fn control(dir: &Path, cmd: Command) -> Result<(), Failure> {
-    let path = dir.join(CONTROL);
-    let mut s = UnixStream::connect(&path).map_err(|e| {
-        Failure::new(
-            Code::Engine,
-            format!("the machine's runner does not answer: {e}"),
-        )
-    })?;
-    writeln!(s, "{}", cmd.as_str()).map_err(|e| Failure::new(Code::Engine, e.to_string()))?;
-    let mut line = String::new();
-    BufReader::new(s)
-        .read_line(&mut line)
-        .map_err(|e| Failure::new(Code::Engine, e.to_string()))?;
-    let v: serde_json::Value = serde_json::from_str(&line).map_err(|e| {
-        Failure::new(
-            Code::Engine,
-            format!("the runner said {:?}: {e}", line.trim()),
-        )
-    })?;
-    match v.get("error") {
-        None => Ok(()),
-        Some(e) => Err(Failure::new(
-            Code::Engine,
-            e.get("message")
-                .and_then(serde_json::Value::as_str)
-                .unwrap_or("failed")
-                .to_owned(),
-        )),
     }
 }

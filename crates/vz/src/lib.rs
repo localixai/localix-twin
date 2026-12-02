@@ -26,6 +26,8 @@ mod mainloop;
 #[cfg(target_os = "macos")]
 mod objc;
 #[cfg(target_os = "macos")]
+mod ready;
+#[cfg(target_os = "macos")]
 mod vnc;
 #[cfg(target_os = "macos")]
 pub use config::{new_machine_id, supported};

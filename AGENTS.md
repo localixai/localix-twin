@@ -18,7 +18,7 @@ code is wrong; a change of behaviour changes the contract first.
 | --- | --- |
 | `crates/core` (`twin-core`) | The rules, no I/O: records and names, endpoints, the RFB protocol as a streaming state machine (`rfb_wire`, `rfb_reader`), keys and pointer input, the frame and its area-averaged rendering, style profiles and plans with one strategy per guest OS (`style_macos`, `style_linux`, picked in `styling`), the agent's protocol |
 | `crates/vz` (`twin-vz`) | The edge of the OS, the one crate with `unsafe`: Apple's Virtualization framework behind a safe interface (`config`, `machine`, `install`, `vnc`, `mainloop`), vsock sockets; a stub elsewhere than macOS |
-| `crates/adapters` (`twin-adapters`) | What the core decides, performed: the store (`store`), screen sessions with a reader thread holding the live frame (`screen`, `screen_reader`), the agent server and client, programs with timeouts (`program`), engines as strategies (`engine`: `attach`, `vz`), VM bundles on disk (`vm_store`), the `vz` runner (`vz_runner`), PNG, the operations both front ends call (`twins`, `twins_agent`, `twins_vz`, `twins_install`), the bench |
+| `crates/adapters` (`twin-adapters`) | What the core decides, performed: the store (`store`), screen sessions with a reader thread holding the live frame (`screen`, `screen_reader`), the agent server and client, programs with timeouts (`program`), engines as strategies (`engine`: `attach`, `vz`), VM bundles on disk (`vm_store`), the `vz` runner (`vz_runner`), its control socket (`vz_control`) and the guest's readiness (`vz_ready`), PNG, the operations both front ends call (`twins`, `twins_agent`, `twins_vz`, `twins_install`), the bench |
 | `crates/app` (`twin`) | The binary: the command grammar (`cli`), the commands (`commands`), the MCP server (`mcp`, `mcp_tools`); the one place failures become exit codes |
 | `crates/adapters/assets/` | Files `twin` carries into a twin (the macOS display mode setter) |
 | `tests/repo.rs` | The repository's rules as tests (`twin-rules`) |
@@ -60,6 +60,10 @@ code is wrong; a change of behaviour changes the contract first.
   kept `wait` from ever returning.
 - **Waiting follows events.** Screen waits wake on the reader's updates (a condition variable),
   programs on their exit or deadline; nothing sleeps in a loop (LS-EVT-1).
+- **A guest says when it is up.** Its agent, bound to vsock 7000, connects once to the host's
+  vsock 7001 (`vz_ready::READY_PORT`); the runner's listener refuses the connection and marks the
+  machine ready, and `up --wait` waits on that mark through the control socket. A twin is never
+  asked again and again whether it has booted.
 - **Style steps are argv or a put, never a shell string built from profile text** (T28).
 - **Images are ours, from Apple's restore image** (`twin image install`). Images made for another
   tool may refuse to run outside it: a Cirrus Labs base image shuts itself down about 13 s after

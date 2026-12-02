@@ -16,6 +16,9 @@ use twin_core::agent_wire::{Op, Request, answer, error_answer, exec_answer};
 use twin_core::code::{Code, Failure};
 use twin_core::url::AgentUrl;
 
+/// The host's context id, as a guest addresses it over vsock.
+const VMADDR_CID_HOST: u32 = 2;
+
 /// A bound agent, ready to serve.
 pub enum Agent {
     /// On TCP.
@@ -46,9 +49,13 @@ impl Agent {
                     .map(Self::Unix)
                     .map_err(|e| bind_err(listen, &e))
             }
-            AgentUrl::Vsock { port } => twin_vz::vsock::Listener::bind(port)
-                .map(Self::Vsock)
-                .map_err(|e| bind_err(listen, &e)),
+            AgentUrl::Vsock { port } => {
+                let l = twin_vz::vsock::Listener::bind(port).map_err(|e| bind_err(listen, &e))?;
+                // Inside a VM: tell the host the guest is up, once. A host that does not listen
+                // (another tool's VM) refuses, and that changes nothing here.
+                let _ = twin_vz::vsock::connect(VMADDR_CID_HOST, crate::vz_ready::READY_PORT);
+                Ok(Self::Vsock(l))
+            }
         }
     }
 
