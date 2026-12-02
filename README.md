@@ -108,6 +108,32 @@ twin sh t1 --sudo -- 'softwareupdate -l'   # as root
 twin put t1 build.zip /tmp/build.zip       # files in and out
 ```
 
+### Images
+
+`images/macos/` holds the steps from a fresh install to a ready image, run through the agent:
+
+```sh
+twin image install base && twin create prep --from base && twin up prep
+# once by hand, on the screen (twin screenshot, click, type): Setup Assistant with the user
+# twin, password twin, no Apple ID; then images/macos/seed.sh as root, beside a twin binary
+# (shared with --share), which puts the agent in place: from here on, no screen
+twin put prep images/macos/golden.sh /tmp/golden.sh && twin sh prep -- 'sh /tmp/golden.sh'
+twin down prep && twin image make golden --from prep  # no sleep, updates, key repeat; dark
+twin up prep && twin put prep images/macos/dev.sh /tmp/dev.sh
+twin sh prep --timeout 3600000 -- 'sh /tmp/dev.sh'
+twin down prep && twin image make dev --from prep     # Homebrew, git, Node, pnpm, Bun, Python, uv
+```
+
+A script goes in as a file: fed through standard input (`sh -s`), the first program in it that
+reads standard input, as `brew install` does, would eat the rest of the script.
+
+```sh
+twin create work --from dev && twin up work         # about 15 s to a ready shell
+```
+
+The guest's user is `twin` with the password `twin` and sudo without a password: a twin is a
+machine to throw away, not to keep secrets in.
+
 `twin` needs the virtualization entitlement to run VMs: `scripts/sign target/release/twin` after a
 build. Apple allows two macOS VMs at a time on one Mac.
 

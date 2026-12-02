@@ -282,9 +282,10 @@ fn wait(dir: &Path, machine: &Machine, rx: &Receiver<Msg>) -> Result<(), Failure
     r
 }
 
-/// Asks the guest to shut down and waits for it; pulls the plug after `SHUTDOWN`.
+/// Asks the guest to shut down and waits for it; pulls the plug after `SHUTDOWN`. The agent is
+/// asked first; the power button, which a macOS guest answers with a dialog, only without one.
 fn shut_down(machine: &Machine, rx: &Receiver<Msg>) -> Result<(), Failure> {
-    if machine.request_stop().is_err() {
+    if !crate::vz_guest::ask_shutdown(machine) && machine.request_stop().is_err() {
         return machine.stop().map_err(|e| engine(&e));
     }
     loop {

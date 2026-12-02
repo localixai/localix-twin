@@ -20,5 +20,9 @@
 - `twin sh`: a command line in the guest's login shell, its output streamed, standard input
   passed, `--cwd`, `--env`, `--sudo`, `--timeout`; Ctrl+C on the host kills it in the guest.
   About 7 ms a command on a macOS twin.
+- `twin down` asks the guest's agent to shut the system down; the power button, which a macOS
+  guest answers with a dialog, only when there is no agent.
+- `images/macos/golden.sh` and `dev.sh`: the steps from a fresh install to a golden image and to
+  one with Homebrew, git, Node, pnpm, Bun, Python and uv.
 - A plugin for Claude Code and for clients of the Agent Plugins core, with two skills, in
   `plugin/`: a client of `twin`, with no logic of its own.

@@ -1,0 +1,47 @@
+#!/bin/sh
+# localix-twin's golden macOS image: the settings every twin starts with. Runs as the guest's
+# user (sudo without a password, as the image's setup leaves it), through the twin's agent:
+#   twin put <twin> images/macos/golden.sh /tmp/golden.sh && twin sh <twin> -- 'sh /tmp/golden.sh'
+# It can run again: every step sets a value or skips what is there.
+set -u
+say() { echo "golden: $*"; }
+
+# Keys: no auto-repeat and no accent popup, so a key-up that arrives late repeats nothing.
+defaults write -g ApplePressAndHoldEnabled -bool false
+defaults write -g InitialKeyRepeat -int 300
+defaults write -g KeyRepeat -int 300
+say "keys: no auto-repeat"
+
+# The look pictures are taken in: dark, no desktop widgets, no recent apps in the Dock.
+defaults write -g AppleInterfaceStyle Dark
+defaults write com.apple.WindowManager StandardHideWidgets -bool true
+defaults write com.apple.WindowManager StageManagerHideWidgets -bool true
+defaults write com.apple.dock show-recents -bool false
+say "look: dark, no widgets"
+
+# Never asleep, never a screen saver.
+defaults -currentHost write com.apple.screensaver idleTime 0
+sudo -n pmset -a sleep 0 displaysleep 0 disksleep 0 powernap 0 >/dev/null
+say "power: never sleeps"
+
+# No update downloads, checks or installs: a twin changes only when its image does.
+sudo -n softwareupdate --schedule off >/dev/null 2>&1
+for key in AutomaticDownload AutomaticCheckEnabled AutomaticallyInstallMacOSUpdates \
+  CriticalUpdateInstall ConfigDataInstall; do
+  sudo -n defaults write /Library/Preferences/com.apple.SoftwareUpdate "$key" -bool false
+done
+sudo -n defaults write /Library/Preferences/com.apple.commerce AutoUpdate -bool false
+say "updates: off"
+
+# Remote Login, for tools that want ssh (twin itself never needs it).
+if sudo -n launchctl enable system/com.openssh.sshd 2>/dev/null &&
+  sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>/dev/null; then
+  say "ssh: on"
+else
+  sudo -n launchctl print system/com.openssh.sshd >/dev/null 2>&1 && say "ssh: on" || say "ssh: could not be turned on"
+fi
+
+# What the image's own preparation left behind.
+sudo -n rm -f /Library/LaunchDaemons/ai.localix.twin.probe.plist /tmp/twin.new /tmp/twin-probe.txt
+killall Dock WindowManager 2>/dev/null
+say "done"

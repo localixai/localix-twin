@@ -38,7 +38,8 @@ code is wrong; a change of behaviour changes the contract first.
 - `twin bench --json`: the figures of `bench/budgets.json`.
 - `claude plugin validate . --strict` and `claude plugin validate plugin --strict`: the
   marketplace and the plugin.
-- `scripts/sign target/release/twin`: after a build, before running a VM.
+- `scripts/sign target/release/twin`: after a build, before running a VM. `node scripts/score.mjs`
+  builds the release binary too, so sign again after it.
 
 ## Product rules
 

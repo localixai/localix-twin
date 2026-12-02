@@ -20,4 +20,5 @@ pub mod twins_install;
 pub mod twins_vz;
 pub mod vm_store;
 pub mod vz_engine;
+pub mod vz_guest;
 pub mod vz_runner;
