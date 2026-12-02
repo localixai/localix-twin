@@ -26,8 +26,8 @@
   support the project.
 - `--help` ends with a line about who makes it and where to buy us a coffee.
 - The golden image lets twin control System Events (styling needs it), hides the desktop widgets
-  and the click-to-show-desktop tip, and has a black wallpaper; the developer and lean images take
-  it too.
+  and the click-to-show-desktop tip, and has the lab's wallpaper (the LOCALIX wordmark over dark
+  ribbons, 6144×3840); the developer and lean images take it too.
 - A site in `site/` (twin.localix.ai, not published yet): the landing and seven docs pages, made
   from the lab's site template, with a recorded demo and a real screenshot of a twin.
 - `twin image install` removes the restore image it downloaded (about 18 GB) once the image is

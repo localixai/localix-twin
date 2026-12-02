@@ -1,6 +1,7 @@
 #!/bin/sh
 # localix-twin's golden macOS image: the settings every twin starts with. Runs as the guest's
 # user (sudo without a password, as the image's setup leaves it), through the twin's agent:
+#   twin put <twin> images/macos/wallpaper/localix.heic /tmp/localix.heic
 #   twin put <twin> images/macos/golden.sh /tmp/golden.sh && twin sh <twin> -- 'sh /tmp/golden.sh'
 # It can run again: every step sets a value or skips what is there.
 set -u
@@ -21,11 +22,17 @@ defaults write com.apple.dock show-recents -bool false
 # WindowManager keeps its settings in memory and writes them back when it quits: it is stopped so
 # it starts again reading these.
 killall WindowManager 2>/dev/null
-# A dark, plain wallpaper. System Events asks once whether twin may control it; the image's setup
-# allows that, and every clone keeps the answer.
-osascript -e 'tell application "System Events" to tell every desktop to set picture to "/System/Library/Desktop Pictures/Solid Colors/Black.png"' >/dev/null 2>&1 ||
+# The lab's wallpaper, the LOCALIX wordmark over dark ribbons (images/macos/wallpaper/localix.heic,
+# 6144×3840, put in as /tmp/localix.heic beside this script), or black without it. System Events
+# asks once whether twin may control it; the image's setup allows that, and clones keep the answer.
+picture="/System/Library/Desktop Pictures/Solid Colors/Black.png"
+if [ -f /tmp/localix.heic ] && sudo -n mkdir -p "/Library/Desktop Pictures" &&
+  sudo -n install -m 644 /tmp/localix.heic "/Library/Desktop Pictures/Localix.heic"; then
+  picture="/Library/Desktop Pictures/Localix.heic"
+fi
+osascript -e "tell application \"System Events\" to tell every desktop to set picture to \"$picture\"" >/dev/null 2>&1 ||
   say "wallpaper: System Events is not allowed yet; allow twin on the twin's screen, then run again"
-say "look: dark, no widgets, a plain wallpaper"
+say "look: dark, no widgets, the wallpaper ${picture##*/}"
 
 # Never asleep, never a screen saver.
 defaults -currentHost write com.apple.screensaver idleTime 0
