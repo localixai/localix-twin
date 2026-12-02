@@ -2,6 +2,42 @@
 
 ## 0.1.0 — unreleased
 
+- One image for every twin: `twin image install tahoe` downloads macOS and makes it ready with
+  nobody at the screen (T12, T43): the user `twin`, automatic login, Setup Assistant done, the
+  agent at login with Accessibility, Screen Recording and Automation allowed, the golden
+  settings, the developer tools, the services nobody at the screen uses off, a Retina 3024x1964
+  display and 4096 MiB. `--bare` keeps macOS as Apple installs it, and
+  `twin image prepare <name> --from <bare>` makes the ready image from one. The golden, dev and
+  lean images are gone; their scripts are the steps of this one.
+- The ready image is booted once more until its desktop is drawn (the Dock with its icons), so a
+  clone's first boot shows its desktop as soon as its agent answers, not 25 to 40 s later; and the
+  "Software Update Available" notice, with its badge on System Settings, is cleared and the
+  follow-up store locked, since macOS 26 scans for updates two minutes after every boot whatever
+  its settings say.
+- A style profile's `services` turns a service the image turned off back on in one twin
+  (`spotlight`, `siri`, `photos`, `widgets`, `suggestions`, `home`, `calls`, `intelligence`,
+  `timeMachine`), through the image's own `lean.sh on` (T45).
+- The agent's privacy grants name it by its signing identifier, `ai.localix.twin`, so an agent
+  rebuilt and signed the same way keeps them.
+- `twin guest display [--set WxH] [--dry-run]`, inside a macOS guest: the display's modes in
+  points and pixels with their scale, and the HiDPI pick (T44). A style profile's `resolution`
+  goes through it, so a guest needs no developer tools for it; the Swift setter is gone.
+- A style profile's `resolution` takes the HiDPI mode of those points when the display has one,
+  never its blurry 1x twin (T42).
+- `--display <width>x<height>[@ppi]` on `create`, `image make` and `image install` (254 ppi unless
+  told); a new install's display is 3024x1964 (1512x982 points at 2x, a 14-inch laptop's), was
+  1920x1200 at 144 ppi. `image list` shows each image's display.
+- `twin permissions` and the MCP tool `twin_permissions`: whether the guest's agent may use
+  Accessibility, Screen Recording and Automation of System Events and Finder, read without a
+  prompt (T41). `images/macos/permissions.sh` asks for all of them in one go while an image is made.
+- `images/macos/golden.sh` turns off the agent that posts "App Background Activity" banners and
+  clears the ones already shown, which stayed in every screenshot until clicked.
+- Screenshot regions are read in the last full screenshot's pixels, like clicks (`--space screen`
+  for screen pixels), and a region shot no longer becomes the click space. A click answers the
+  space it read (`space`), and a last shot of a screen of another size is refused instead of
+  landing in the wrong place.
+- `twin put` and `twin get` copy a directory whole: modes, links and an app's signature kept,
+  extended attributes such as quarantine left behind.
 - `twin`, one binary: the command line, `twin mcp` and `twin guest serve` (docs/CONTRACT.md).
 - The `attach` engine: twins reached by a VNC screen and an optional agent.
 - Screenshots as PNG with a region, a scale or a longest side, mapped back for clicks.

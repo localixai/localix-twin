@@ -46,6 +46,9 @@ for key in AutomaticDownload AutomaticCheckEnabled AutomaticallyInstallMacOSUpda
   sudo -n defaults write /Library/Preferences/com.apple.SoftwareUpdate "$key" -bool false
 done
 sudo -n defaults write /Library/Preferences/com.apple.commerce AutoUpdate -bool false
+# macOS 26 still scans about two minutes after every boot whatever these keys say, and the
+# daemons ignore `launchctl disable`; `image prepare` locks the follow-up store instead, so a scan
+# cannot badge System Settings (docs/CONTRACT.md T43).
 say "updates: off"
 
 # Remote Login, for tools that want ssh (twin itself never needs it).
@@ -55,6 +58,37 @@ if sudo -n launchctl enable system/com.openssh.sshd 2>/dev/null &&
 else
   sudo -n launchctl print system/com.openssh.sshd >/dev/null 2>&1 && say "ssh: on" || say "ssh: could not be turned on"
 fi
+
+# No "App Background Activity" banner in pictures: macOS posts one whenever it notices a new
+# background item, the agent's LaunchAgent among them (again after each new agent build), and it
+# stays on screen until dismissed. The agent that posts them is off from the next login, and what
+# is on screen is cleared through Accessibility (the agent has it in a prepared image, T43).
+launchctl disable "gui/$(id -u)/com.apple.backgroundtaskmanagement.agent" 2>/dev/null
+osascript >/dev/null 2>&1 <<'APPLESCRIPT' && say "notifications: cleared, no background-item banners" ||
+on clear(e)
+  tell application "System Events"
+    repeat with a in (actions of e)
+      if name of a contains "Clear All" or name of a contains "Close" then
+        perform a
+        return
+      end if
+    end repeat
+    repeat with k in (UI elements of e)
+      try
+        my clear(k)
+      end try
+    end repeat
+  end tell
+end clear
+tell application "System Events" to tell process "NotificationCenter"
+  repeat with w in (get windows)
+    try
+      my clear(w)
+    end try
+  end repeat
+end tell
+APPLESCRIPT
+  say "notifications: not cleared (the agent has no Accessibility); dismiss them on the screen"
 
 # What the image's own preparation left behind.
 sudo -n rm -f /Library/LaunchDaemons/ai.localix.twin.probe.plist /tmp/twin.new /tmp/twin-probe.txt

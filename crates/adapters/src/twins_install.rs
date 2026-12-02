@@ -10,7 +10,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::mpsc::channel;
-use twin_core::bundle::Bundle;
+use twin_core::bundle::{Bundle, DisplaySize};
 use twin_core::code::{Code, Failure};
 use twin_core::name::TwinName;
 
@@ -25,6 +25,8 @@ pub struct Install {
     pub cpus: u32,
     /// Memory in MiB, raised to what the image needs.
     pub memory_mib: u64,
+    /// The display; a 14-inch laptop's when none (T12).
+    pub display: Option<DisplaySize>,
     /// Keep a restore image this install downloaded (about 18 GB) in the cache for the next one.
     /// One named with `ipsw` is the person's and always stays.
     pub keep_ipsw: bool,
@@ -113,7 +115,7 @@ impl Twins {
             STANDARD.encode(&model),
             STANDARD.encode(twin_vz::new_machine_id()),
             vm_store::random_mac()?,
-            (how.cpus, how.memory_mib),
+            (how.cpus, how.memory_mib, how.display),
             (image.min_cpus, image.min_memory),
         );
         let tmp = self.store.images().join(format!(".installing-{name}"));

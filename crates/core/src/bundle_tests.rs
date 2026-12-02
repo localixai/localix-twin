@@ -1,6 +1,6 @@
 //! vm.json, run.json and Tart's config.json.
 
-use super::{Bundle, RunRecord, Size};
+use super::{Bundle, DisplaySize, RunRecord, Size};
 use crate::code::Code;
 
 const TART: &str = r#"{"arch":"arm64","cpuCount":4,"cpuCountMin":2,"diskFormat":"raw",
@@ -66,7 +66,7 @@ fn an_install_takes_what_is_asked_raised_to_what_the_image_needs() {
         "hw".into(),
         "id".into(),
         "m".into(),
-        (2, 2048),
+        (2, 2048, None),
         (4, 4 << 30),
     );
     assert_eq!((b.cpus, b.memory_mib), (4, 4096));
@@ -74,7 +74,7 @@ fn an_install_takes_what_is_asked_raised_to_what_the_image_needs() {
         "hw".into(),
         "id".into(),
         "m".into(),
-        (8, 16384),
+        (8, 16384, None),
         (4, 4 << 30),
     );
     assert_eq!((b.cpus, b.memory_mib), (8, 16384));
@@ -83,13 +83,20 @@ fn an_install_takes_what_is_asked_raised_to_what_the_image_needs() {
 
 #[test]
 fn sized_keeps_what_it_does_not_name_and_refuses_too_small() {
-    let b = Bundle::for_install("hw".into(), "id".into(), "m".into(), (4, 8192), (2, 0));
+    let b = Bundle::for_install(
+        "hw".into(),
+        "id".into(),
+        "m".into(),
+        (4, 8192, None),
+        (2, 0),
+    );
     let same = b.sized(Size::default()).unwrap();
     assert_eq!((same.cpus, same.memory_mib), (4, 8192));
     let less = b
         .sized(Size {
             cpus: None,
             memory_mib: Some(4096),
+            display: None,
         })
         .unwrap();
     assert_eq!(
@@ -100,13 +107,15 @@ fn sized_keeps_what_it_does_not_name_and_refuses_too_small() {
         .sized(Size {
             cpus: Some(6),
             memory_mib: None,
+            display: None,
         })
         .unwrap();
     assert_eq!((more.cpus, more.memory_mib), (6, 8192));
     assert_eq!(
         b.sized(Size {
             cpus: Some(1),
-            memory_mib: None
+            memory_mib: None,
+            display: None,
         })
         .unwrap_err()
         .code,
@@ -115,10 +124,69 @@ fn sized_keeps_what_it_does_not_name_and_refuses_too_small() {
     assert_eq!(
         b.sized(Size {
             cpus: None,
-            memory_mib: Some(1024)
+            memory_mib: Some(1024),
+            display: None,
         })
         .unwrap_err()
         .code,
         Code::Usage
     );
+}
+
+#[test]
+fn an_install_has_a_laptop_display_unless_told() {
+    let b = Bundle::for_install(
+        "hw".into(),
+        "id".into(),
+        "m".into(),
+        (4, 8192, None),
+        (2, 0),
+    );
+    assert_eq!(b.display, DisplaySize::INSTALL);
+    let small = DisplaySize::parse("1920x1200@144").unwrap();
+    let b = Bundle::for_install(
+        "h".into(),
+        "i".into(),
+        "m".into(),
+        (4, 8192, Some(small)),
+        (2, 0),
+    );
+    assert_eq!(
+        (b.display.width, b.display.height, b.display.ppi),
+        (1920, 1200, 144)
+    );
+}
+
+#[test]
+fn a_display_reads_width_height_and_ppi_at_254_by_default() {
+    let d = DisplaySize::parse("3024x1964").unwrap();
+    assert_eq!((d.width, d.height, d.ppi), (3024, 1964, 254));
+    assert_eq!(DisplaySize::parse("2048x1280@220").unwrap().ppi, 220);
+    for bad in [
+        "", "3024", "3024x", "x1964", "0x10", "10x0", "10x10@0", "10x10@", "a×b", "10x10x10",
+    ] {
+        assert_eq!(
+            DisplaySize::parse(bad).unwrap_err().code,
+            Code::Usage,
+            "{bad}"
+        );
+    }
+}
+
+#[test]
+fn sized_changes_the_display_and_keeps_it_unasked() {
+    let b = Bundle::for_install(
+        "hw".into(),
+        "id".into(),
+        "m".into(),
+        (4, 8192, None),
+        (2, 0),
+    );
+    let d = DisplaySize::parse("1920x1200").unwrap();
+    let to = Size {
+        display: Some(d),
+        ..Size::default()
+    };
+    assert_eq!(b.sized(to).unwrap().display, d);
+    assert_eq!(b.sized(Size::default()).unwrap().display, b.display);
 }

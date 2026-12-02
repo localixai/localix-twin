@@ -1,45 +1,63 @@
 # Images
 
-An image is a macOS installed from Apple's restore image; a twin is a copy-on-write clone of one. This page is how the images are made and kept small.
+An image is a macOS installed from Apple's restore image and made ready; a twin is a copy-on-write clone of it. This page is how the image is made, and what is in it.
 
-## The four images
-
-- `tahoe`: macOS from Apple, at the setup assistant. Made by `twin image install tahoe`.
-- `tahoe-golden`: a user `twin` with automatic login, sudo without a password, twin's agent
-  started at boot, twin allowed to control System Events, no sleep, no automatic updates, no key
-  repeat, dark mode, a black wallpaper, no widgets, SSH on. Made by the setup assistant, then
-  `seed.sh` and `golden.sh`.
-- `tahoe-dev`: the golden image, and Xcode's command line tools, Homebrew, git, Node with npm and
-  pnpm, Bun, Python with uv, jq, ripgrep, fd, gh. Made by `dev.sh`.
-- `tahoe-lean`: the developer image with Spotlight indexing, Siri, widgets, photo and media
-  analysis, suggestions and Time Machine off, at 4 GB. Made by `lean.sh`.
-
-The scripts are in the repository, in `images/macos/`. Each image is saved with
-`twin image make <name> --from <twin>` from a stopped twin, so they share their blocks on disk:
-`tahoe-dev` holds about 3 GB more than `tahoe-golden`.
-
-## Making the golden image
-
-1. `twin create prep --from tahoe` and `twin up prep`.
-2. Go through the setup assistant on its screen, with `twin screenshot` and `twin click`: English,
-   the region, a new user `twin` with the password `twin`, no Apple Account, no location, no
-   analytics, no FileVault.
-3. Run `seed.sh` once as root in the guest: it puts the agent in place and turns on automatic
-   login. From then on nothing is typed on the screen.
-4. Let twin control System Events: run any `osascript` that talks to it through `twin sh`, and
-   click **Allow** in the dialog macOS shows. Style steps need it, and every clone keeps the
-   answer. The first click on a fresh screen can be taken as focus: look, and click again.
-5. Everything else goes through the agent:
+## The one image
 
 ```sh
-twin put prep images/macos/golden.sh /tmp/golden.sh
-twin sh prep --sudo -- 'sh /tmp/golden.sh'
-twin down prep
-twin image make tahoe-golden --from prep
+twin image install tahoe                  # macOS from Apple, made ready with nobody at the screen
+twin create work --from tahoe             # every twin starts from it
 ```
 
-A script goes in as a file, not through standard input: a program in it that reads its own input,
-such as `brew install`, would read the rest of the script and the script would end there.
+`twin image install` downloads macOS from Apple, installs it, and makes it ready with nobody at
+the screen, in one command (about 8 minutes after the download):
+
+1. While the install is stopped it writes onto its disk the agent (this `twin`, signed as
+   `ai.localix.twin`), `seed.sh`, `lean.sh` and a step that runs `seed.sh` once as root at the
+   first boot. Setup Assistant is marked done.
+2. It starts the machine. `seed.sh` makes the user `twin` with the password `twin`, sudo without a
+   password and automatic login, puts the agent in place to start at login, turns off sleep and
+   automatic updates, and restarts into the user's session.
+3. It stops the machine and writes the agent's privacy grants: Accessibility, Screen Recording,
+   and Automation of System Events and Finder. A grant names the agent by its signing identifier,
+   so a newer `twin` signed the same way keeps them.
+4. It starts the machine and runs, through the agent, `dev.sh` (Xcode's command line tools,
+   Homebrew, git, Node with npm and pnpm, Bun, Python with uv, jq, ripgrep, fd, gh), `golden.sh`
+   (dark mode, the lab's wallpaper, no widgets, no key repeat, SSH on, no banners, no automatic
+   updates) and `lean.sh` (Siri, Spotlight indexing, widgets, Home, calls, photo
+   and media analysis, suggestions, Apple Intelligence and Time Machine off).
+5. It stops the machine, clears the "Software Update Available" notice the tools' install
+   leaves, with the badge it puts on System Settings, and locks the follow-up store: macOS scans
+   for updates two minutes after every boot whatever its settings say, and no twin's scan can
+   badge System Settings again.
+6. It starts the machine once more and stops it only once the desktop is drawn, so a clone's
+   first boot shows its desktop as soon as its agent answers. If a step fails, nothing is left
+   but the install, kept to prepare again.
+
+The display is 3024x1964 at 254 ppi, a 14-inch laptop's Retina screen, which the agent shows as
+1512x982 points at twice the pixels; the memory is 4096 MiB. The scripts are in the repository,
+in `images/macos/`, and carried inside `twin`.
+
+### A service back on
+
+A twin that needs something `lean.sh` turned off gets it back with a style profile, not a second
+image:
+
+```json
+{ "services": ["spotlight"] }
+```
+
+The names are `spotlight`, `siri`, `photos`, `widgets`, `suggestions`, `home`, `calls`,
+`intelligence` and `timeMachine`. Indexing comes back at once, the rest from the next login.
+
+### Bare macOS
+
+`twin image install tahoe --bare` keeps macOS as Apple installs it, at Setup Assistant.
+`twin image prepare <name> --from <bare>` makes the ready image from it and leaves it unchanged,
+so the 18 GB download is needed once. An image made by hand through Setup Assistant takes the
+same scripts through the agent, and `images/macos/permissions.sh` asks for each privacy
+permission on its screen. A script goes in as a file, not through standard input: a program in it
+that reads its own input, such as `brew install`, would read the rest of the script.
 
 ## Sizes
 

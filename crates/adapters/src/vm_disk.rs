@@ -1,0 +1,222 @@
+//! A stopped macOS twin's Data volume, opened on the host (docs/CONTRACT.md T43): the disk image
+//! attached without mounting, its APFS container found, the volume with the Data role mounted at a
+//! folder of ours, then unmounted and detached. Nothing here needs root: the volume mounts with
+//! owners ignored, so a file made here belongs to uid 501 in the guest, and a file rewritten in
+//! place keeps the owner it had.
+
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use twin_core::code::{Code, Failure};
+
+fn engine(what: &str, why: impl std::fmt::Display) -> Failure {
+    Failure::new(Code::Engine, format!("{what}: {why}"))
+}
+
+/// Runs a host tool and returns its standard output.
+fn run(tool: &str, args: &[&std::ffi::OsStr]) -> Result<String, Failure> {
+    let out = Command::new(tool)
+        .args(args)
+        .output()
+        .map_err(|e| engine(&format!("cannot run {tool}"), e))?;
+    if !out.status.success() {
+        return Err(engine(
+            &format!("{tool} failed ({})", out.status),
+            String::from_utf8_lossy(&out.stderr).trim(),
+        ));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+fn os(s: &str) -> &std::ffi::OsStr {
+    std::ffi::OsStr::new(s)
+}
+
+/// The Data volume of the APFS container whose store is on `disk` (`diskN`).
+fn data_volume(disk: &str) -> Result<String, Failure> {
+    let plist = run("diskutil", &[os("apfs"), os("list"), os("-plist")])?;
+    let json = Command::new("plutil")
+        .args(["-convert", "json", "-o", "-", "-"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .and_then(|mut c| {
+            use std::io::Write as _;
+            if let Some(mut i) = c.stdin.take() {
+                i.write_all(plist.as_bytes())?;
+            }
+            c.wait_with_output()
+        })
+        .map_err(|e| engine("cannot read diskutil's answer", e))?;
+    let v: Value = serde_json::from_slice(&json.stdout)
+        .map_err(|e| engine("diskutil's answer is not a plist", e))?;
+    let prefix = format!("{disk}s");
+    let on_disk = |c: &&Value| {
+        c.get("PhysicalStores")
+            .unwrap_or(&Value::Null)
+            .as_array()
+            .is_some_and(|s| {
+                s.iter().any(|p| {
+                    p.get("DeviceIdentifier")
+                        .unwrap_or(&Value::Null)
+                        .as_str()
+                        .is_some_and(|d| d.starts_with(&prefix))
+                })
+            })
+    };
+    v.get("Containers")
+        .unwrap_or(&Value::Null)
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(on_disk)
+        .flat_map(|c| {
+            c.get("Volumes")
+                .unwrap_or(&Value::Null)
+                .as_array()
+                .into_iter()
+                .flatten()
+        })
+        .find(|v| {
+            v.get("Roles")
+                .unwrap_or(&Value::Null)
+                .as_array()
+                .is_some_and(|r| r.iter().any(|x| x == "Data"))
+        })
+        .and_then(|v| {
+            v.get("DeviceIdentifier")
+                .unwrap_or(&Value::Null)
+                .as_str()
+                .map(str::to_owned)
+        })
+        .ok_or_else(|| engine("no Data volume on the disk", "is it a macOS install?"))
+}
+
+/// A Data volume mounted at a folder; unmounted and detached by `close`, or when dropped.
+pub struct Mounted {
+    disk: String,
+    at: PathBuf,
+    open: bool,
+}
+
+impl Mounted {
+    /// Attaches `image` and mounts its Data volume at `at`, made when missing.
+    ///
+    /// # Errors
+    /// `engine` when the image cannot be attached (a running twin holds it) or has no Data volume.
+    pub fn open(image: &Path, at: &Path) -> Result<Self, Failure> {
+        std::fs::create_dir_all(at).map_err(|e| engine("cannot make the mount point", e))?;
+        let attach = [
+            os("attach"),
+            os("-nomount"),
+            os("-imagekey"),
+            os("diskimage-class=CRawDiskImage"),
+            image.as_os_str(),
+        ];
+        let out = run("hdiutil", &attach)?;
+        let disk = out
+            .split_whitespace()
+            .next()
+            .and_then(|d| d.strip_prefix("/dev/"))
+            .ok_or_else(|| engine("hdiutil named no disk", out.trim()))?
+            .to_owned();
+        let mut m = Self {
+            disk,
+            at: at.to_owned(),
+            open: true,
+        };
+        let vol = data_volume(&m.disk)?;
+        run(
+            "diskutil",
+            &[os("mount"), os("-mountPoint"), at.as_os_str(), os(&vol)],
+        )
+        .inspect_err(|_| m.detach())?;
+        Ok(m)
+    }
+
+    /// The volume's root.
+    #[must_use]
+    pub fn root(&self) -> &Path {
+        &self.at
+    }
+
+    fn detach(&mut self) {
+        let _ = run("diskutil", &[os("unmount"), self.at.as_os_str()]);
+        let _ = run("hdiutil", &[os("detach"), os(&self.disk)]);
+        self.open = false;
+    }
+
+    /// Unmounts and detaches, saying when it could not.
+    ///
+    /// # Errors
+    /// `engine` when the disk stays attached.
+    pub fn close(mut self) -> Result<(), Failure> {
+        let _ = run("diskutil", &[os("unmount"), self.at.as_os_str()]);
+        let done = run("hdiutil", &[os("detach"), os(&self.disk)]).map(|_| ());
+        self.open = false;
+        done
+    }
+}
+
+impl Drop for Mounted {
+    fn drop(&mut self) {
+        if self.open {
+            self.detach();
+        }
+    }
+}
+
+/// Runs SQL on a database file in place, so the file keeps its owner.
+///
+/// # Errors
+/// `engine` when `sqlite3` fails.
+pub fn sql(db: &Path, statements: &str) -> Result<(), Failure> {
+    run("sqlite3", &[db.as_os_str(), os(statements)]).map(|_| ())
+}
+
+/// Writes `bytes` into an existing file in place (the same file, so its owner stays).
+///
+/// # Errors
+/// `engine` when it cannot be written.
+pub fn rewrite(path: &Path, bytes: &[u8]) -> Result<(), Failure> {
+    use std::io::Write as _;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .truncate(true)
+        .open(path)
+        .and_then(|mut f| f.write_all(bytes))
+        .map_err(|e| engine(&format!("cannot rewrite {}", path.display()), e))
+}
+
+/// Removes `key` from the property list at `path` in place (so the file keeps its owner); a
+/// missing file or key is already done.
+///
+/// # Errors
+/// `engine` when `plutil` cannot read or write it.
+pub fn remove_key(path: &Path, key: &str) -> Result<(), Failure> {
+    if !path.is_file() {
+        return Ok(());
+    }
+    let out = Command::new("plutil")
+        .args(["-remove", key, "-o", "-"])
+        .arg(path)
+        .output()
+        .map_err(|e| engine("cannot run plutil", e))?;
+    if out.status.success() {
+        return rewrite(path, &out.stdout);
+    }
+    let why = String::from_utf8_lossy(&out.stderr);
+    if why.contains("No value to remove") {
+        Ok(())
+    } else {
+        Err(engine(&format!("plutil cannot remove {key}"), why.trim()))
+    }
+}
+
+/// Makes the file at `path` immutable (`chflags uchg`), so nothing in the guest writes it.
+///
+/// # Errors
+/// `engine` when `chflags` fails.
+pub fn lock(path: &Path) -> Result<(), Failure> {
+    run("chflags", &[os("uchg"), path.as_os_str()]).map(|_| ())
+}

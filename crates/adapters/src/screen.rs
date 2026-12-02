@@ -224,6 +224,20 @@ impl Session {
         Ok(f(&st.frame))
     }
 
+    /// Waits, on the screen's updates, until a whole frame makes `drawn` true.
+    ///
+    /// # Errors
+    /// `timeout` at `deadline`, or the connection's failure.
+    pub fn wait_for(
+        &self,
+        deadline: Instant,
+        drawn: impl Fn(&Frame) -> bool,
+    ) -> Result<(), Failure> {
+        self.want_frames()?;
+        self.wait_until(deadline, |st| st.ready && drawn(&st.frame))
+            .map(drop)
+    }
+
     /// Waits until the screen has not changed for `idle` (after its first whole frame).
     ///
     /// # Errors

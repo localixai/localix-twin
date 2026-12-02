@@ -72,7 +72,22 @@ struct Wire {
     packages: Option<Vec<String>>,
     files: Option<Vec<FileCopy>>,
     run: Option<Vec<Vec<String>>>,
+    services: Option<Vec<String>>,
 }
+
+/// The services the ready image turned off, by the names a profile turns them back on with
+/// (T45); `images/macos/lean.sh` knows the same groups.
+pub const SERVICES: [&str; 9] = [
+    "siri",
+    "spotlight",
+    "widgets",
+    "home",
+    "calls",
+    "photos",
+    "suggestions",
+    "intelligence",
+    "timeMachine",
+];
 
 /// A valid profile.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -95,6 +110,8 @@ pub struct Profile {
     pub packages: Vec<String>,
     /// Files to copy in.
     pub files: Vec<FileCopy>,
+    /// Services the ready image turned off, turned back on (T45), each one of `SERVICES`.
+    pub services: Vec<String>,
     /// Programs to run last, each an argv.
     pub run: Vec<Vec<String>>,
 }
@@ -151,6 +168,13 @@ impl Profile {
                 "packages: {bad:?} is not a package name"
             )));
         }
+        let services = w.services.unwrap_or_default();
+        if let Some(bad) = services.iter().find(|s| !SERVICES.contains(&s.as_str())) {
+            return Err(Failure::usage(format!(
+                "services: {bad:?} is not one of {}",
+                SERVICES.join(", ")
+            )));
+        }
         let run = w.run.unwrap_or_default();
         if run.iter().any(Vec::is_empty) {
             return Err(Failure::usage("run: every entry is a non-empty argv"));
@@ -165,6 +189,7 @@ impl Profile {
             resolution: w.resolution,
             packages,
             files: w.files.unwrap_or_default(),
+            services,
             run,
         })
     }

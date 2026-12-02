@@ -209,6 +209,7 @@ fn perform(op: &Op) -> Result<Value, Failure> {
             std::fs::write(path, bytes).map_err(|e| guest(path, &e))?;
             Ok(json!({ "ok": true }))
         }
+        Op::Permissions => crate::access::local().map(|p| p.to_json()),
         Op::Sh { .. } => Err(Failure::usage(
             "sh takes a connection of its own: send it first on a new one",
         )),

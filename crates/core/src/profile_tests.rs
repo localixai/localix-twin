@@ -23,3 +23,19 @@ fn wrong_fields_are_usage_naming_them() {
         assert!(Profile::from_json(bad).is_err(), "{bad}");
     }
 }
+
+#[test]
+fn services_are_the_lean_groups_and_lean_sh_knows_each() {
+    let lean = include_str!("../../../images/macos/lean.sh");
+    for name in super::SERVICES {
+        assert!(
+            lean.contains(&format!("    {name})")),
+            "lean.sh has no group {name}"
+        );
+    }
+    let e = Profile::from_json(r#"{"services":["spotlight","bluetooth"]}"#).unwrap_err();
+    assert!(
+        e.message.contains("bluetooth") && e.message.contains("spotlight"),
+        "{e}"
+    );
+}

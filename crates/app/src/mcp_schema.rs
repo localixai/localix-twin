@@ -17,7 +17,7 @@ fn name() -> Value {
     s("The twin's name.")
 }
 fn space_prop() -> Value {
-    json!({ "type": "string", "enum": ["shot", "screen"], "description": "Coordinates in the last screenshot's pixels (shot, the default) or in screen pixels." })
+    json!({ "type": "string", "enum": ["shot", "screen"], "description": "Coordinates in the last full screenshot's pixels (shot, the default; screen pixels before any) or in screen pixels." })
 }
 
 /// The tools that make, start, stop, describe and remove twins.
@@ -82,7 +82,7 @@ pub(crate) fn tools() -> Vec<Value> {
         tool(
             "twin_screenshot",
             "See the twin's screen: a PNG, at most 1568 pixels on its longer side by default. Later clicks take coordinates in this image's pixels.",
-            json!({ "name": name(), "scale": n("Fixed scale in (0, 1]; wins over max."), "max": n("The longer side at most this many pixels (1568)."), "region": s("x,y,w,h in screen pixels, cut before scaling.") }),
+            json!({ "name": name(), "scale": n("Fixed scale in (0, 1]; wins over max."), "max": n("The longer side at most this many pixels (1568)."), "region": s("x,y,w,h in the last full screenshot's pixels (screen pixels with space screen), cut before scaling; a region shot never becomes the click space."), "space": space_prop() }),
             &["name"],
         ),
         tool(
@@ -129,20 +129,26 @@ pub(crate) fn tools() -> Vec<Value> {
         ),
         tool(
             "twin_put",
-            "Copy a host file into the twin.",
+            "Copy a host file, or a directory whole (modes, links and an app's signature kept), into the twin.",
             json!({ "name": name(), "local": s("Host path."), "remote": s("Twin path.") }),
             &["name", "local", "remote"],
         ),
         tool(
             "twin_get",
-            "Copy a file out of the twin.",
+            "Copy a file, or a directory whole (modes, links and an app's signature kept), out of the twin.",
             json!({ "name": name(), "remote": s("Twin path."), "local": s("Host path.") }),
             &["name", "remote", "local"],
         ),
         tool(
+            "twin_permissions",
+            "What the twin's agent may do on its screen (Accessibility, Screen Recording, Automation of System Events and Finder), read without a prompt: check before driving apps by script or capturing the screen from inside.",
+            json!({ "name": name() }),
+            &["name"],
+        ),
+        tool(
             "twin_style",
             "Style a twin for clean screenshots: appearance, accent, wallpaper, dock, desktop icons, clock, packages, files, programs. With apply false, only show the plan.",
-            json!({ "name": name(), "profile": json!({ "type": "object", "description": "A style profile (appearance, accent, wallpaper {color|path}, dock {autohide, size}, desktopIcons, menuBarClock, resolution, packages, files, run)." }), "os": json!({ "type": "string", "enum": ["macos", "linux"] }), "apply": json!({ "type": "boolean", "description": "Run the steps (default true when name is given)." }) }),
+            json!({ "name": name(), "profile": json!({ "type": "object", "description": "A style profile (appearance, accent, wallpaper {color|path}, dock {autohide, size}, desktopIcons, menuBarClock, resolution {width, height} in points (the HiDPI mode wins), services the image turned off to turn back on ([\"spotlight\", …]), packages, files, run)." }), "os": json!({ "type": "string", "enum": ["macos", "linux"] }), "apply": json!({ "type": "boolean", "description": "Run the steps (default true when name is given)." }) }),
             &["name", "profile"],
         ),
     ]);
@@ -155,7 +161,8 @@ fn create_props() -> Value {
         "name": name(),
         "from": s("an image name, a twin name, or a Tart VM folder"),
         "cpus": json!({ "type": "integer", "minimum": 2, "description": "processors; the source's when left out" }),
-        "memoryMib": json!({ "type": "integer", "minimum": 2048, "description": "memory in MiB; the source's when left out" })
+        "memoryMib": json!({ "type": "integer", "minimum": 2048, "description": "memory in MiB; the source's when left out" }),
+        "display": s("the display in pixels, <width>x<height>[@ppi] (254 ppi by default), e.g. 3024x1964 for 1512x982 points at 2x; the source's when left out")
     })
 }
 

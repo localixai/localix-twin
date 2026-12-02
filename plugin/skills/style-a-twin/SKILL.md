@@ -1,6 +1,6 @@
 ---
 name: style-a-twin
-description: Prepare a twin for clean screenshots and demos with twin_style - dark or light appearance, accent colour, a solid or image wallpaper, dock, desktop icons, menu bar clock, display resolution, packages, files and setup programs. Use before taking pictures for a README, a site or a launch post, or to give a twin the tools a task needs.
+description: Prepare a twin for clean screenshots and demos with twin_style - dark or light appearance, accent colour, a solid or image wallpaper, dock, desktop icons, menu bar clock, display resolution, services the image turned off, packages, files and setup programs. Use before taking pictures for a README, a site or a launch post, or to give a twin the tools a task needs.
 ---
 
 # Style a twin
@@ -18,7 +18,8 @@ field is optional:
   "menuBarClock": false,
   "resolution": { "width": 1920, "height": 1080 },
   "packages": ["jq"],
-  "files": [{ "from": "/host/path/demo.txt", "to": "/Users/admin/Desktop/demo.txt" }],
+  "files": [{ "from": "/host/path/demo.txt", "to": "/Users/twin/Desktop/demo.txt" }],
+  "services": ["spotlight"],
   "run": [["defaults", "write", "com.apple.finder", "AppleShowAllFiles", "-bool", "true"]]
 }
 ```
@@ -32,5 +33,9 @@ field is optional:
 
 For pictures: a dark appearance, a calm solid wallpaper, the dock hidden and no desktop icons
 make a screen that reads at a glance. A wallpaper `path` is a file on this machine, copied in.
+The image turns off what nobody at the screen uses; `services` turns one back on in this twin
+when a task needs it: `spotlight` (indexing and search), `siri`, `photos`, `widgets`,
+`suggestions`, `home`, `calls`, `intelligence`, `timeMachine`. Indexing comes back at once, the
+rest from the next login (`twin_down`, then `twin_up`).
 Linux twins support packages, files, run, appearance and wallpaper (GNOME); the rest says
 `unsupported` and names the field.

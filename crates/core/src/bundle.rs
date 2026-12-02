@@ -12,6 +12,10 @@ pub const MIN_CPUS: u32 = 2;
 /// The least memory a twin may have, in MiB.
 pub const MIN_MEMORY_MIB: u64 = 2048;
 
+/// Pixels per inch when `--display` names none: a Retina laptop's, so macOS shows the display at
+/// 2x.
+pub const DEFAULT_PPI: u32 = 254;
+
 /// A size asked for a twin: what is `None` stays as the source has it.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Size {
@@ -19,9 +23,11 @@ pub struct Size {
     pub cpus: Option<u32>,
     /// Memory in MiB.
     pub memory_mib: Option<u64>,
+    /// The display.
+    pub display: Option<DisplaySize>,
 }
 
-/// The display in pixels; 144 pixels per inch makes a Retina guest.
+/// The display in pixels; at 144 pixels per inch and more macOS treats it as Retina.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DisplaySize {
@@ -31,6 +37,39 @@ pub struct DisplaySize {
     pub height: u32,
     /// Pixels per inch.
     pub ppi: u32,
+}
+
+impl DisplaySize {
+    /// A new install's display (T12): a 14-inch laptop's, 1512x982 points at 2x, room for an app
+    /// window and its margin.
+    pub const INSTALL: Self = Self {
+        width: 3024,
+        height: 1964,
+        ppi: DEFAULT_PPI,
+    };
+
+    /// Reads `<width>x<height>[@<ppi>]`, at [`DEFAULT_PPI`] without `@`.
+    ///
+    /// # Errors
+    /// `usage` for anything else, or a zero.
+    pub fn parse(text: &str) -> Result<Self, Failure> {
+        let bad = || {
+            Failure::usage(format!(
+                "display {text:?}: expected <width>x<height>[@ppi] in pixels, e.g. 3024x1964"
+            ))
+        };
+        let (size, ppi) = match text.split_once('@') {
+            Some((size, ppi)) => (size, Some(ppi)),
+            None => (text, None),
+        };
+        let (w, h) = size.split_once('x').ok_or_else(bad)?;
+        let n = |t: &str| t.parse::<u32>().ok().filter(|&v| v > 0).ok_or_else(bad);
+        Ok(Self {
+            width: n(w)?,
+            height: n(h)?,
+            ppi: ppi.map_or(Ok(DEFAULT_PPI), n)?,
+        })
+    }
 }
 
 /// What a machine is: `vm.json`.
@@ -62,13 +101,14 @@ fn bad(what: &str, why: impl std::fmt::Display) -> Failure {
 
 impl Bundle {
     /// A new macOS machine to install onto: `cpus` and `memory_mib` as asked, raised to what
-    /// the restore image needs (`min_cpus`, `min_memory` in bytes); a 1920×1200 Retina display.
+    /// the restore image needs (`min_cpus`, `min_memory` in bytes); `display`, or
+    /// [`DisplaySize::INSTALL`].
     #[must_use]
     pub fn for_install(
         hardware_model: String,
         machine_id: String,
         mac: String,
-        (cpus, memory_mib): (u32, u64),
+        (cpus, memory_mib, display): (u32, u64, Option<DisplaySize>),
         (min_cpus, min_memory): (u32, u64),
     ) -> Self {
         let min_mib = min_memory.div_ceil(1024 * 1024);
@@ -77,11 +117,7 @@ impl Bundle {
             os: "macos".into(),
             cpus: cpus.max(min_cpus).max(1),
             memory_mib: memory_mib.max(min_mib),
-            display: DisplaySize {
-                width: 1920,
-                height: 1200,
-                ppi: 144,
-            },
+            display: display.unwrap_or(DisplaySize::INSTALL),
             hardware_model,
             machine_id,
             mac,
@@ -109,7 +145,7 @@ impl Bundle {
         serde_json::to_string_pretty(self).unwrap_or_default()
     }
 
-    /// The same machine with `size`'s processors and memory where it names them.
+    /// The same machine with `size`'s processors, memory and display where it names them.
     ///
     /// # Errors
     /// `usage` below [`MIN_CPUS`] or [`MIN_MEMORY_MIB`].
@@ -127,6 +163,7 @@ impl Bundle {
         Ok(Self {
             cpus: size.cpus.unwrap_or(self.cpus),
             memory_mib: size.memory_mib.unwrap_or(self.memory_mib),
+            display: size.display.unwrap_or(self.display),
             ..self.clone()
         })
     }

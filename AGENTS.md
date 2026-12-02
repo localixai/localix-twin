@@ -16,17 +16,16 @@ code is wrong; a change of behaviour changes the contract first.
 
 | Path | What it is |
 | --- | --- |
-| `crates/core` (`twin-core`) | The rules, no I/O: records and names, endpoints, the RFB protocol as a streaming state machine (`rfb_wire`, `rfb_reader`), keys and pointer input, the frame and its area-averaged rendering, style profiles and plans with one strategy per guest OS (`style_macos`, `style_linux`, picked in `styling`), the agent's protocol |
-| `crates/vz` (`twin-vz`) | The edge of the OS, the one crate with `unsafe`: Apple's Virtualization framework behind a safe interface (`config`, `machine`, `install`, `vnc`, `mainloop`), vsock sockets; a stub elsewhere than macOS |
-| `crates/adapters` (`twin-adapters`) | What the core decides, performed: the store (`store`), screen sessions with a reader thread holding the live frame (`screen`, `screen_reader`), the agent server and client, programs with timeouts (`program`), engines as strategies (`engine`: `attach`, `vz`), VM bundles on disk (`vm_store`), the `vz` runner (`vz_runner`), its control socket (`vz_control`) and the guest's readiness (`vz_ready`), PNG, the operations both front ends call (`twins`, `twins_agent`, `twins_vz`, `twins_install`), the bench |
-| `crates/app` (`twin`) | The binary: the command grammar (`cli`), the commands (`commands`), the help (`help`, which carries the cup), the MCP server (`mcp`, `mcp_tools`); the one place failures become exit codes |
-| `crates/adapters/assets/` | Files `twin` carries into a twin (the macOS display mode setter) |
+| `crates/core` (`twin-core`) | The rules, no I/O: records and names, endpoints, the RFB protocol as a streaming state machine (`rfb_wire`, `rfb_reader`), keys and pointer input, the frame and its area-averaged rendering, style profiles and plans with one strategy per guest OS (`style_macos`, `style_linux`, picked in `styling`), the agent's protocol, its screen permissions (`access`), display modes and the HiDPI pick (`display`), what `image prepare` writes onto a stopped disk (`prepare`), whether a screen shows its desktop (`desktop`) |
+| `crates/vz` (`twin-vz`) | The edge of the OS, the one crate with `unsafe`: Apple's Virtualization framework behind a safe interface (`config`, `machine`, `install`, `vnc`, `mainloop`), vsock sockets, what a process may do on its screen (`access`), the guest's display modes (`display`); a stub elsewhere than macOS |
+| `crates/adapters` (`twin-adapters`) | What the core decides, performed: the store (`store`), screen sessions with a reader thread holding the live frame (`screen`, `screen_reader`), the agent server and client, programs with timeouts (`program`), engines as strategies (`engine`: `attach`, `vz`), VM bundles on disk (`vm_store`), the `vz` runner (`vz_runner`), its control socket (`vz_control`) and the guest's readiness (`vz_ready`), PNG, the operations both front ends call (`twins`, `twins_agent`, `twins_tree` for directories, `twins_vz`, `twins_install`, `twins_prepare` for `image prepare`, `access`, `guest_display`), a stopped disk's Data volume opened on the host (`vm_disk`), the bench |
+| `crates/app` (`twin`) | The binary: the command grammar (`cli`), the commands (`commands`, `commands_vz`, `commands_guest`), the help (`help`, which carries the cup), the MCP server (`mcp`, `mcp_tools`); the one place failures become exit codes |
 | `tests/repo.rs` | The repository's rules as tests (`twin-rules`) |
 | `tests/acceptance/` | The contract's exam: Node, no dependencies, run by `node scripts/score.mjs` |
 | `bench/budgets.json` | What `twin bench` holds the release build to (T37) |
 | `.claude-plugin/marketplace.json` | The marketplace at the root: one entry, `./plugin` |
 | `plugin/` | The plugin: its two forms (`.claude-plugin/plugin.json`, `plugin.json`, `.mcp.json`, `mcp.json`, kept equal), `bin/twin-mcp` (starts `twin mcp`: `$TWIN_BIN`, `twin` on PATH, then `target/release/twin`), `skills/` (driving a twin, styling one) |
-| `images/macos/` | The scripts that make images: `seed.sh` (once, as root), `golden.sh`, `dev.sh`, `lean.sh` |
+| `images/macos/` | The steps of the one ready image, carried in `twin` and run by `image install` and `image prepare` (T43): `seed.sh` (as root at the first boot: the user, autologin, the agent, `lean.sh` kept in the guest), `golden.sh`, `lean.sh` (also `lean.sh on <group>`, a profile's `services`, T45), `dev.sh`, the wallpaper; `permissions.sh` asks for the agent's permissions on the screen of an image made otherwise (T41) |
 | `site/` | twin.localix.ai, from the lab's site template; its own `AGENTS.md` and `README.md` hold there |
 | `twin.entitlements`, `scripts/sign` | The virtualization entitlement and the ad hoc signing a `twin` that runs VMs needs |
 | `scripts/check` | The one entry point for the Rust checks; `scripts/setup` wires the hooks |
@@ -66,8 +65,13 @@ code is wrong; a change of behaviour changes the contract first.
   vsock 7001 (`vz_ready::READY_PORT`); the runner's listener refuses the connection and marks the
   machine ready, and `up --wait` waits on that mark through the control socket. A twin is never
   asked again and again whether it has booted.
+- **The ready image is saved settled** (T43): booted once more and stopped only once its desktop
+  is drawn (`desktop::drawn`, the Dock's coloured icons, awaited on the screen's updates). An
+  image stopped before that made every clone's first boot show the Apple logo and then a grey
+  desktop for 25 to 40 s after its agent was up; a still screen is no signal, as both are still.
 - **Style steps are argv or a put, never a shell string built from profile text** (T28).
-- **Images are ours, from Apple's restore image** (`twin image install`). Images made for another
+- **One image, ours, from Apple's restore image** (`twin image install`): a need one twin has is a
+  style profile's field, never a second image (T45). Images made for another
   tool may refuse to run outside it: a Cirrus Labs base image shuts itself down about 13 s after
   every boot unless the host has a console port named `tart-version-*`. We never imitate another
   tool to get past such a check; `image make --from <tart-vm>` stays for images that do not do it.

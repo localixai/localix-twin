@@ -53,3 +53,40 @@ fn a_region_outside_the_screen_is_refused() {
     };
     assert!(Shot::plan(800, 600, &spec).is_err());
 }
+
+#[test]
+fn a_region_in_a_full_shots_pixels_is_cut_from_the_screen_pixels_under_it() {
+    // A 3024x1964 Retina screen shot at --max 1512: half scale, shot pixels are points.
+    let full = Shot::plan(
+        3024,
+        1964,
+        &ShotSpec {
+            max: 1512,
+            ..ShotSpec::default()
+        },
+    )
+    .unwrap();
+    let r = full.region_to_screen(Region {
+        x: 100,
+        y: 50,
+        w: 200,
+        h: 120,
+    });
+    assert_eq!(
+        r,
+        Region {
+            x: 200,
+            y: 100,
+            w: 400,
+            h: 240
+        }
+    );
+    assert_eq!(Shot::identity(800, 600).region_to_screen(r), r);
+}
+
+#[test]
+fn a_shot_fits_only_the_screen_size_it_was_taken_of() {
+    let s = Shot::identity(1920, 1200);
+    assert!(s.fits(1920, 1200));
+    assert!(!s.fits(3024, 1964));
+}

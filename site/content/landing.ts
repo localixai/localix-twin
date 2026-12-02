@@ -19,15 +19,15 @@ const CARDS: Card[] = [
     media: terminal(
       [
         ui(
-          [['dim', '$ '], ['', 'twin create work --from tahoe-lean']],
-          [['', 'created work from tahoe-lean']],
+          [['dim', '$ '], ['', 'twin create work --from tahoe']],
+          [['', 'created work from tahoe']],
           [['dim', '$ '], ['', 'twin up work --wait']],
           [['ok', 'work is up and ready in 15.7 s']],
           [['dim', '$ '], ['', 'twin down work']],
           [['', 'work is down']],
         ),
       ],
-      'twin create makes a twin from the tahoe-lean image, twin up --wait reports it ready in 15.7 seconds, twin down stops it',
+      'twin create makes a twin from the tahoe image, twin up --wait reports it ready in 15.7 seconds, twin down stops it',
     ),
   },
   {
@@ -40,14 +40,14 @@ const CARDS: Card[] = [
         ui(
           [['dim', '$ '], ['', 'twin show work']],
           [['', 'work  vz · macos · '], ['ok', 'running, ready']],
-          [['dim', 'image     '], ['', 'tahoe-lean, made 2026-12-02 12:19 UTC']],
-          [['dim', 'machine   '], ['', '4 cpus, 4 GiB, display 1920x1200 at 144 ppi']],
+          [['dim', 'image     '], ['', 'tahoe, made 2026-12-02 12:19 UTC']],
+          [['dim', 'machine   '], ['', '4 cpus, 4 GiB, display 3024x1964 at 254 ppi']],
           [['dim', 'disk      '], ['', '64 GiB, 27.8 GiB allocated']],
           [['dim', 'network   '], ['', '32:e7:e5:3a:d6:3c, 192.168.64.51']],
           [['dim', 'process   '], ['', 'pid 54087, up 19s, can suspend']],
         ),
       ],
-      'twin show work: running and ready, made from tahoe-lean, 4 CPUs and 4 GiB, its disk, MAC and IP address, process and uptime',
+      'twin show work: running and ready, made from tahoe, 4 CPUs and 4 GiB, its disk, MAC and IP address, process and uptime',
     ),
   },
   {
@@ -86,20 +86,20 @@ const CARDS: Card[] = [
   },
   {
     tag: 'Images',
-    title: 'Your own images, from Apple',
-    text: '`twin image install` downloads macOS from Apple and installs it. Scripts in the repository turn that into a golden image (an agent, automatic login, no sleep, no updates) and a developer one with Xcode’s command line tools, Homebrew, Node, Bun and Python.',
+    title: 'Your own image, from Apple',
+    text: '`twin image install` downloads macOS from Apple and makes it the one image every twin starts from, with nobody at the screen: an agent with its permissions, automatic login, Xcode’s command line tools, Homebrew, Node, Bun and Python, no sleep, no updates, no banners, and the services nobody at the screen uses off. A style profile turns one back on for a twin that needs it.',
     links: [{ href: `${DOCS}/images`, label: 'Images' }],
     media: terminal(
       [
         ui(
-          [['dim', '$ '], ['', 'twin image list']],
-          [['', 'tahoe         '], ['dim', '4 cpus, 8192 MiB  '], ['', 'macOS from Apple']],
-          [['', 'tahoe-golden  '], ['dim', '4 cpus, 8192 MiB  '], ['', 'ready for an agent']],
-          [['', 'tahoe-dev     '], ['dim', '4 cpus, 8192 MiB  '], ['', 'and the tools']],
-          [['', 'tahoe-lean    '], ['dim', '4 cpus, 4096 MiB  '], ['', 'and quieter']],
+          [['dim', '$ '], ['', 'twin image install tahoe']],
+          [['dim', 'prepare: '], ['', 'first boot: the user twin, autologin and the agent']],
+          [['dim', 'prepare: '], ['', 'golden settings, services off, the developer tools']],
+          [['dim', 'prepare: '], ['', 'desktop drawn, stopping']],
+          [['ok', 'image tahoe installed and made ready']],
         ),
       ],
-      'twin image list shows four images: tahoe from Apple, tahoe-golden, tahoe-dev with the tools, and tahoe-lean at 4 GB',
+      'twin image install tahoe: macOS from Apple made ready in one command, its steps printed as they run',
     ),
   },
   {
@@ -131,7 +131,7 @@ const CARDS: Card[] = [
   {
     tag: 'Honest',
     title: 'What it needs, and what it doesn’t do yet',
-    text: 'A Mac with Apple silicon. Apple allows two macOS guests at a time on one Mac. A running twin holds its memory plus about 1.5 GB on the host. Saving a running twin to resume it in a second does not work yet, and the first step of an image, Apple’s setup assistant, is still done by hand.',
+    text: 'A Mac with Apple silicon. Apple allows two macOS guests at a time on one Mac. A running twin holds its memory plus about 1.5 GB on the host. Saving a running twin to resume it in a second does not work yet.',
     links: [{ href: `${DOCS}/limits`, label: 'Limits' }],
   },
 ];
@@ -162,7 +162,7 @@ const landing: LandingContent = {
     aside: 'Free · MIT license',
     steps: [
       { title: 'Build twin', text: '`cargo build --release`, then `scripts/sign target/release/twin` to give it the right to run virtual machines.' },
-      { title: 'Install macOS', text: '`twin image install tahoe` downloads macOS from Apple and installs it, about 17 minutes once.' },
+      { title: 'Install macOS', text: '`twin image install tahoe` downloads macOS from Apple, installs it and makes it ready, about 25 minutes once.' },
       { title: 'Make a twin', text: '`twin create work --from tahoe` and `twin up work --wait`; add the plugin to drive it from Claude Code.' },
     ],
     links: [

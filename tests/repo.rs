@@ -19,8 +19,8 @@ const CRATES: &[(&str, &[&str])] = &[
 #[rustfmt::skip]
 const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("lib", &[
-        "agent_wire", "bundle", "code", "details", "flicker", "frame", "geometry", "keys", "name", "pixels",
-        "plan", "pointer", "profile", "record", "render", "rfb_reader", "rfb_wire", "shell",
+        "access", "agent_wire", "bundle", "code", "details", "display", "flicker", "frame", "geometry", "keys", "name", "pixels",
+        "plan", "pointer", "prepare", "profile", "record", "render", "rfb_reader", "rfb_wire", "shell",
         "style_linux", "style_macos", "styling", "url",
     ]),
     ("code", &[]),
@@ -33,16 +33,20 @@ const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("flicker", &[]),
     ("record", &["code", "name", "url"]),
     ("details", &["name", "record", "url"]),
+    ("access", &["code"]),
+    ("display", &["code"]),
     ("agent_wire", &["code"]),
     ("shell", &["agent_wire", "code", "record"]),
     ("bundle", &["code"]),
     ("frame", &["code", "pixels"]),
+    ("desktop", &["frame"]),
     ("render", &["frame", "geometry", "pixels"]),
     ("rfb_wire", &["code", "pixels"]),
     ("rfb_reader", &["code", "rfb_wire"]),
     ("profile", &["code"]),
     ("plan", &["code", "profile", "record"]),
     ("style_macos", &["code", "plan", "profile", "record"]),
+    ("prepare", &["access", "style_macos"]),
     ("style_linux", &["code", "plan", "profile", "record"]),
     (
         "styling",

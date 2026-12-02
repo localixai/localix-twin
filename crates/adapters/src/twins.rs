@@ -27,10 +27,21 @@ const FRAME: Duration = Duration::from_secs(10);
 /// Which pixels coordinates are in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Space {
-    /// The last screenshot's pixels.
+    /// The last full screenshot's pixels.
     Shot,
     /// Screen pixels.
     Screen,
+}
+
+impl Space {
+    /// Its name in answers (T10).
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Shot => "shot",
+            Self::Screen => "screen",
+        }
+    }
 }
 
 /// A screenshot taken.
@@ -135,7 +146,7 @@ impl Twins {
         self.sessions.remove(name);
     }
 
-    fn session(&mut self, rec: &Record) -> Result<&Session, Failure> {
+    pub(crate) fn session(&mut self, rec: &Record) -> Result<&Session, Failure> {
         let key = rec.name.as_str().to_owned();
         if self.sessions.get(&key).is_none_or(|s| !s.alive()) {
             let fresh = Session::connect(&rec.screen)?;
@@ -146,32 +157,62 @@ impl Twins {
             .ok_or_else(|| Failure::new(Code::Engine, "the session vanished"))
     }
 
-    /// One frame as PNG, written to `out` or into the twin's directory.
+    /// One frame as PNG, written to `out` or into the twin's directory. Its region is read in
+    /// `space` (T9); only a full shot becomes the space later clicks are read in.
     ///
     /// # Errors
-    /// `not_found`, `unreachable`, `auth`, `usage` for a region outside the screen, `timeout`.
+    /// `not_found`, `unreachable`, `auth`, `usage` for a region outside the screen or a last shot
+    /// of another screen size, `timeout`.
     pub fn screenshot(
         &mut self,
         name: &str,
         spec: &ShotSpec,
+        space: Space,
         out: Option<PathBuf>,
     ) -> Result<ShotOut, Failure> {
         let start = now();
         let rec = self.record(name)?;
+        let spec = match spec.region {
+            Some(r) => ShotSpec {
+                region: Some(self.space_map(&rec, space)?.0.region_to_screen(r)),
+                ..*spec
+            },
+            None => *spec,
+        };
         let session = self.session(&rec)?;
         let (shot, rgb) = session.with_frame(start + FRAME, |f| {
-            Shot::plan(f.width(), f.height(), spec).map(|shot| (shot, render(f, &shot)))
+            Shot::plan(f.width(), f.height(), &spec).map(|shot| (shot, render(f, &shot)))
         })??;
         let png = png_file::encode(shot.width, shot.height, &rgb)?;
         let path = out.unwrap_or_else(|| self.store.dir(&rec.name).join("screenshot.png"));
         write_atomic(&path, &png)?;
-        self.store.save_shot(&rec.name, &shot)?;
+        if spec.region.is_none() {
+            self.store.save_shot(&rec.name, &shot)?;
+        }
         Ok(ShotOut {
             path,
             png,
             shot,
             ms: ms_since(start),
         })
+    }
+
+    /// How coordinates in `space` map to the screen, and the space they are really read in:
+    /// `screen` when no full shot was taken yet.
+    fn space_map(&mut self, rec: &Record, space: Space) -> Result<(Shot, Space), Failure> {
+        let (w, h) = self.session(rec)?.size();
+        let last = match space {
+            Space::Shot => self.store.last_shot(&rec.name),
+            Space::Screen => None,
+        };
+        match last {
+            Some(s) if s.fits(w, h) => Ok((s, Space::Shot)),
+            Some(s) => Err(Failure::usage(format!(
+                "the last screenshot was of a {}x{} screen and it is {w}x{h} now: take a new screenshot, or pass --space screen",
+                s.screen_width, s.screen_height
+            ))),
+            None => Ok((Shot::identity(w, h), Space::Screen)),
+        }
     }
 
     /// Screen pixels for coordinates in `space`.
@@ -182,15 +223,7 @@ impl Twins {
         x: f64,
         y: f64,
     ) -> Result<(u16, u16), Failure> {
-        let (w, h) = self.session(rec)?.size();
-        let map = match space {
-            Space::Shot => self
-                .store
-                .last_shot(&rec.name)
-                .unwrap_or_else(|| Shot::identity(w, h)),
-            Space::Screen => Shot::identity(w, h),
-        };
-        Ok(map.to_screen(x, y))
+        Ok(self.space_map(rec, space)?.0.to_screen(x, y))
     }
 
     fn pointer(&mut self, rec: &Record, events: &[PointerEvent]) -> Result<(), Failure> {
@@ -201,10 +234,10 @@ impl Twins {
         self.session(rec)?.send(&bytes)
     }
 
-    /// Clicks at a point.
+    /// Clicks at a point; answers the screen pixel pressed and the space `at` was read in.
     ///
     /// # Errors
-    /// `not_found`, `unreachable`, `auth`.
+    /// `not_found`, `unreachable`, `auth`, `usage` for a last shot of another screen size.
     pub fn click(
         &mut self,
         name: &str,
@@ -212,11 +245,12 @@ impl Twins {
         button: Button,
         double: bool,
         space: Space,
-    ) -> Result<(u16, u16), Failure> {
+    ) -> Result<((u16, u16), Space), Failure> {
         let rec = self.record(name)?;
-        let (x, y) = self.screen_point(&rec, space, at.0, at.1)?;
+        let (map, used) = self.space_map(&rec, space)?;
+        let (x, y) = map.to_screen(at.0, at.1);
         self.pointer(&rec, &pointer::click(x, y, button, double))?;
-        Ok((x, y))
+        Ok(((x, y), used))
     }
 
     /// Scrolls at a point.

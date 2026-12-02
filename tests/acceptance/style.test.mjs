@@ -7,7 +7,7 @@ import { attach, closedPort, failsWith, json, ok, scope, twin } from './lib/proc
 import { startGuest } from './lib/guest.mjs'
 
 const T = { timeout: 30000 }
-const ORDER = ['files', 'packages', 'appearance', 'accent', 'wallpaper', 'dock', 'desktopIcons', 'menuBarClock', 'resolution', 'run']
+const ORDER = ['files', 'packages', 'appearance', 'accent', 'wallpaper', 'dock', 'desktopIcons', 'menuBarClock', 'resolution', 'services', 'run']
 const SHELLS = ['sh', 'bash', 'zsh', 'dash', 'ksh', 'fish', 'osascript']
 
 async function plan(s, home, profile, os) {
@@ -59,6 +59,7 @@ const MAC_FIELDS = {
   desktopIcons: false,
   menuBarClock: false,
   resolution: { width: 1920, height: 1080 },
+  services: ['spotlight'],
   run: [['defaults', 'write', 'com.apple.finder', 'AppleShowAllFiles', '-bool', 'true'], ['/usr/bin/true', 'twin-probe-arg']],
 }
 
@@ -100,7 +101,7 @@ test('style-plan: the order of keys in the profile does not change the output', 
   assert.equal(a.raw, b.raw)
 })
 
-test('style-plan: steps follow the fixed order files, packages, appearance, accent, wallpaper, dock, desktop, clock, resolution, run', T, async (t) => {
+test('style-plan: steps follow the fixed order files, packages, appearance, accent, wallpaper, dock, desktop, clock, resolution, services, run', T, async (t) => {
   const s = scope(t)
   const home = s.tmp()
   const blocks = []
@@ -192,7 +193,7 @@ test('style-plan: a bad appearance or colour is usage, exit 2', T, async (t) => 
 test('style-plan: macOS does every field of the documented profile but resolution', T, async (t) => {
   const s = scope(t)
   const home = s.tmp()
-  for (const field of ['packages', 'appearance', 'accent', 'wallpaper', 'dock', 'desktopIcons', 'menuBarClock', 'run']) {
+  for (const field of ['packages', 'appearance', 'accent', 'wallpaper', 'dock', 'desktopIcons', 'menuBarClock', 'services', 'run']) {
     const { out } = await planOk(s, home, { [field]: MAC_FIELDS[field] }, 'macos')
     assert.ok(out.steps.length > 0, `${field} gives steps on macOS`)
   }
@@ -201,7 +202,7 @@ test('style-plan: macOS does every field of the documented profile but resolutio
 test('style-plan: a field Linux cannot do is unsupported and names it', T, async (t) => {
   const s = scope(t)
   const home = s.tmp()
-  for (const field of ['appearance', 'accent', 'wallpaper', 'dock', 'desktopIcons', 'menuBarClock', 'resolution']) {
+  for (const field of ['appearance', 'accent', 'wallpaper', 'dock', 'desktopIcons', 'menuBarClock', 'resolution', 'services']) {
     const r = await plan(s, home, { [field]: MAC_FIELDS[field] }, 'linux')
     if (r.code === 0) {
       assert.ok(json(r).steps.length > 0, `${field} on Linux: steps or unsupported`)
@@ -212,6 +213,19 @@ test('style-plan: a field Linux cannot do is unsupported and names it', T, async
   }
   const { out } = await planOk(s, home, { run: [['/bin/true']] }, 'linux')
   assert.deepEqual(out.steps.map((x) => x.argv), [['/bin/true']])
+})
+
+// T45: services the ready image turned off come back through the image's own lean.sh.
+test('style-plan: services go back on as one argv of the guest lean.sh; an unknown one is usage', T, async (t) => {
+  const s = scope(t)
+  const home = s.tmp()
+  const { out } = await planOk(s, home, { services: ['spotlight', 'siri'], run: [['/usr/bin/true']] }, 'macos')
+  assert.deepEqual(out.steps.map((x) => x.argv), [
+    ['/usr/local/share/localix-twin/lean.sh', 'on', 'spotlight', 'siri'],
+    ['/usr/bin/true'],
+  ])
+  const e = failsWith(await plan(s, home, { services: ['bluetooth'] }, 'macos'), 'usage', 2)
+  assert.match(e.message, /bluetooth/)
 })
 
 async function applyTwin(t) {
@@ -247,4 +261,43 @@ test('style-apply: stops at the first failing step and names it', T, async (t) =
   assert.ok(e.message.includes(failing.id) || e.message.includes(failing.what), `the message names step ${failing.id}: ${e.message}`)
   assert.ok(existsSync(join(dir, 'a')), 'the first step ran')
   assert.ok(!existsSync(join(dir, 'c')), 'the step after the failure did not run')
+})
+
+// T42, T44: `twin guest display` against this Mac's own display, changing nothing (--dry-run):
+// of the modes of the asked points the HiDPI one wins. Skipped where there is no display to ask.
+test('guest-display: lists the modes and the current one, each with its scale', T, async (t) => {
+  const r = await twin(['guest', 'display', '--json'])
+  if (process.platform !== 'darwin') return failsWith(r, 'unsupported', 1)
+  if (r.code !== 0 && /unsupported/.test(r.stdout)) return t.skip('no display here')
+  const out = json(ok(r))
+  assert.ok(out.modes.length > 0)
+  for (const m of [out.current, ...out.modes]) {
+    assert.deepEqual(Object.keys(m).sort(), ['height', 'pixelHeight', 'pixelWidth', 'scale', 'width'])
+    assert.equal(m.scale, m.pixelWidth / m.width)
+  }
+  assert.ok(out.modes.some((m) => m.width === out.current.width && m.pixelWidth === out.current.pixelWidth), 'the current mode is one of them')
+})
+
+test('guest-display: --set --dry-run picks the HiDPI mode of the asked points and changes nothing', T, async (t) => {
+  const listed = await twin(['guest', 'display', '--json'])
+  if (listed.code !== 0) return t.skip('no display here')
+  const { current, modes } = json(listed)
+  const byPoints = new Map()
+  for (const m of modes) byPoints.set(`${m.width}x${m.height}`, [...(byPoints.get(`${m.width}x${m.height}`) ?? []), m])
+  for (const [size, of] of [...byPoints].slice(0, 6)) {
+    const { set } = json(ok(await twin(['guest', 'display', '--set', size, '--dry-run', '--json'])))
+    assert.equal(`${set.width}x${set.height}`, size)
+    const two = of.find((m) => m.pixelWidth === 2 * m.width && m.pixelHeight === 2 * m.height)
+    const best = two ?? of.reduce((a, b) => (b.pixelWidth > a.pixelWidth ? b : a))
+    assert.equal(set.pixelWidth, best.pixelWidth, `${size}: ${JSON.stringify(of)}`)
+  }
+  failsWith(await twin(['guest', 'display', '--set', '7x5', '--dry-run', '--json']), 'usage', 2)
+  failsWith(await twin(['guest', 'display', '--set', 'wide', '--json']), 'usage', 2)
+  assert.deepEqual(json(ok(await twin(['guest', 'display', '--json']))).current, current, 'nothing changed')
+})
+
+test('style-plan: resolution is one step, the guest agent setting the HiDPI mode', T, async (t) => {
+  const s = scope(t)
+  const { out } = await planOk(s, s.tmp(), { resolution: { width: 1512, height: 982 } }, 'macos')
+  assert.deepEqual(out.steps.map((x) => x.argv), [['/usr/local/bin/twin', 'guest', 'display', '--set', '1512x982']])
 })

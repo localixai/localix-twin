@@ -13,7 +13,9 @@ are `twin_*` from the `twin` server of this plugin, and the same as the `twin` c
 1. `twin_list` to find the twin: each with its state (`running, ready`, `running, booting`,
    `stopped`), image, size, IP address and uptime; `twin_show` gives one twin in full. If there
    is none, make one: `twin_images`, then `twin_create` from an image and `twin_up` with
-   `wait: true`. A machine somebody else runs is recorded with `twin_attach`
+   `wait: true`. With no image at all, ask the person to run, once, in a terminal:
+   `twin image install tahoe` (Apple's download, then about eight minutes with nobody at the
+   screen), and create twins `--from tahoe`. A machine somebody else runs is recorded with `twin_attach`
    (`vnc://:password@host:port`, and `agent` if it runs `twin guest serve`).
 2. `twin_screenshot` first, always. Read the picture before acting: it is the only truth about
    what is on the screen. It is at most 1568 pixels on its longer side.
@@ -23,8 +25,11 @@ are `twin_*` from the `twin` server of this plugin, and the same as the `twin` c
    for `idle` ms, so there is no guessing how long to sleep.
 5. `twin_screenshot` again to check the result. Never report a step done that you have not seen.
 
-Use `region` to look closely at a small part (screen pixels, cut before scaling); later clicks
-still map correctly. Use `space: "screen"` only when you have screen pixels from elsewhere.
+Use `region` to look closely at a small part: give it in the last full screenshot's pixels, the
+same numbers you would click. A region shot is only for looking; clicks stay in the last full
+screenshot's pixels, and each click says which space it read. After the resolution changes, take
+a full screenshot again before clicking. Use `space: "screen"` only when you have screen pixels
+from elsewhere.
 
 ## When you are done
 
@@ -36,7 +41,9 @@ which of yours run.
 ## Commands inside
 
 When the twin has an agent, `twin_exec` runs a program (an argv, never a shell string unless you
-mean one), `twin_put` and `twin_get` move files. Prefer them over typing into a terminal: they
+mean one), `twin_put` and `twin_get` move files or whole directories (an app bundle keeps its signature).
+Before scripting other apps or capturing the screen from inside, `twin_permissions` says whether
+the agent may: Accessibility, Screen Recording, Automation of System Events and Finder. Prefer them over typing into a terminal: they
 return the output and the exit code.
 
 ## Opening apps and reading text

@@ -52,6 +52,8 @@ pub enum Op {
     },
     /// Says what the agent runs on.
     Ping,
+    /// Says what the agent may do on its own screen (T41), asking no one.
+    Permissions,
 }
 
 #[derive(Deserialize)]
@@ -118,6 +120,7 @@ impl Request {
                 timeout_ms: w.timeout_ms,
             },
             "ping" => Op::Ping,
+            "permissions" => Op::Permissions,
             other => return Err((id, Failure::usage(format!("unknown op {other:?}")))),
         };
         Ok(Self { id, op })

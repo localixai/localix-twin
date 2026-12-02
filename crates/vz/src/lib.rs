@@ -1,13 +1,16 @@
 //! The edge of the OS: Apple's Virtualization framework behind a safe interface (describe a macOS
 //! machine as a [`MachineSpec`], start or restore it as a [`Machine`], give it a VNC screen,
 //! connect to its vsock ports, stop or suspend it), install macOS on it from Apple's restore image,
-//! and [`vsock`] sockets for hosts and guests.
+//! [`vsock`] sockets for hosts and guests, and what a guest's agent may do on its screen
+//! ([`access`]) and its display's modes ([`display`]).
 //! Elsewhere than macOS every framework call says it cannot.
 #![allow(
     unsafe_code,
     reason = "the one crate that calls the OS directly (LS-SEC-3)"
 )]
 
+pub mod access;
+pub mod display;
 pub mod vsock;
 
 mod spec;

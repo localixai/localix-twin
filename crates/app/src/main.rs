@@ -4,11 +4,13 @@
 
 mod cli;
 mod commands;
+mod commands_guest;
 mod commands_sh;
 mod commands_vz;
 mod help;
 mod mcp;
 mod mcp_schema;
+mod mcp_screen;
 mod mcp_tools;
 
 use commands::Done;
@@ -84,7 +86,7 @@ fn main() -> ExitCode {
                 reason = "the app is where the environment is read (LS-CORE-3)"
             )]
             let user_home = std::env::var("HOME").ok().map(PathBuf::from);
-            return commands::guest(&args, user_home, announce)
+            return commands_guest::guest(&args, user_home, announce)
                 .map_or_else(|f| fail(&f, args.json), |()| ExitCode::SUCCESS);
         }
         _ => {}

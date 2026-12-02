@@ -27,3 +27,26 @@ fn linux_refuses_the_dock_naming_it() {
     let p = Profile::from_json(r#"{"dock":{"autohide":true}}"#).unwrap();
     assert!(plan(Os::Linux, &p).unwrap_err().message.contains("dock"));
 }
+
+#[test]
+fn services_go_back_on_through_the_guests_lean_step_before_run() {
+    let p = Profile::from_json(r#"{"run":[["true"]],"services":["spotlight","siri"]}"#).unwrap();
+    let steps = to_json(Os::Macos, &plan(Os::Macos, &p).unwrap());
+    assert_eq!(steps["steps"][0]["id"], "services");
+    assert_eq!(
+        steps["steps"][0]["argv"],
+        serde_json::json!([
+            "/usr/local/share/localix-twin/lean.sh",
+            "on",
+            "spotlight",
+            "siri"
+        ])
+    );
+    assert_eq!(steps["steps"][1]["id"], "run-1");
+    assert!(
+        plan(Os::Linux, &p)
+            .unwrap_err()
+            .message
+            .contains("services")
+    );
+}

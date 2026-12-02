@@ -1,8 +1,8 @@
 // T10 click, T11 type, T13 key, T14 scroll, T15 drag: what reaches the screen as RFB events.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { attach, failsWith, ok, scope, twin } from './lib/proc.mjs'
-import { pointerPresses, startRfb } from './lib/rfb.mjs'
+import { attach, failsWith, json, ok, scope, twin } from './lib/proc.mjs'
+import { gradient, pointerPresses, startRfb } from './lib/rfb.mjs'
 import { KEYSYM, assertChord, assertTyped } from './lib/keys.mjs'
 
 const T = { timeout: 30000 }
@@ -66,10 +66,33 @@ test('click: the default space maps the last screenshot\'s pixels through its sc
   assertClick(await run(['click', 'demo', '100', '50'], 'pointer'), LEFT, 200, 100)
 })
 
-test('click: the default space maps through the last screenshot\'s region and scale', T, async (t) => {
+test('click: a region shot never becomes the click space; the last full shot stays it', T, async (t) => {
   const { run } = await screen(t)
-  await run(['screenshot', 'demo', '--region', '100,100,400,300', '--scale', '0.5'], 'pointer')
-  assertClick(await run(['click', 'demo', '10', '20'], 'pointer'), LEFT, 120, 140)
+  await run(['screenshot', 'demo', '--max', '400'], 'pointer')
+  await run(['screenshot', 'demo', '--region', '10,20,100,50', '--scale', '0.5'], 'pointer')
+  assertClick(await run(['click', 'demo', '100', '50'], 'pointer'), LEFT, 200, 100)
+})
+
+test('click: answers the screen pixel and the space it read the point in', T, async (t) => {
+  const { home, rfb } = await screen(t)
+  const before = json(ok(await twin(['click', 'demo', '30', '40', '--json'], { home })))
+  assert.deepEqual(before, { x: 30, y: 40, space: 'screen' }, 'no shot yet: screen pixels')
+  ok(await twin(['screenshot', 'demo', '--max', '400', '--json'], { home }))
+  const after = json(ok(await twin(['click', 'demo', '30', '40', '--json'], { home })))
+  assert.deepEqual(after, { x: 60, y: 80, space: 'shot' })
+  await rfb.allClosed()
+})
+
+test('click: a last shot of a screen of another size is usage, exit 2, and presses nothing', T, async (t) => {
+  const { home, rfb, run } = await screen(t)
+  await run(['screenshot', 'demo', '--max', '400'], 'pointer')
+  rfb.resize(1024, 768, gradient(2))
+  const before = rfb.conns.length
+  failsWith(await twin(['click', 'demo', '10', '10', '--json'], { home }), 'usage', 2)
+  await rfb.allClosed()
+  const presses = rfb.conns.slice(before).flatMap((c) => c.messages.filter((m) => m.type === 'pointer'))
+  assert.deepEqual(presses, [], 'no pointer event sent')
+  assertClick(await run(['click', 'demo', '10', '10', '--space', 'screen'], 'pointer'), LEFT, 10, 10)
 })
 
 test('type: lowercase, digits and unshifted punctuation are sent without Shift', T, async (t) => {

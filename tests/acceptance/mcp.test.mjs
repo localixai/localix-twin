@@ -11,7 +11,7 @@ import { assertChord, assertTyped } from './lib/keys.mjs'
 import { startGuest } from './lib/guest.mjs'
 
 const T = { timeout: 30000 }
-const TOOLS = ['twin_list', 'twin_show', 'twin_attach', 'twin_create', 'twin_up', 'twin_down', 'twin_rm', 'twin_images', 'twin_screenshot', 'twin_click', 'twin_type', 'twin_key', 'twin_scroll', 'twin_drag', 'twin_wait', 'twin_exec', 'twin_put', 'twin_get', 'twin_style']
+const TOOLS = ['twin_list', 'twin_show', 'twin_attach', 'twin_create', 'twin_up', 'twin_down', 'twin_rm', 'twin_images', 'twin_screenshot', 'twin_click', 'twin_type', 'twin_key', 'twin_scroll', 'twin_drag', 'twin_wait', 'twin_exec', 'twin_put', 'twin_get', 'twin_style', 'twin_permissions']
 
 // Starts `twin mcp` on a fresh home, after `setup(s, home)` has recorded what the case needs.
 async function server(t, setup) {
@@ -93,7 +93,9 @@ test('mcp: tool arguments are the commands\' arguments in camelCase', T, async (
   const tools = Object.fromEntries(((await mcp.request('tools/list', {})).result?.tools ?? []).map((x) => [x.name, x]))
   const want = {
     twin_attach: ['name', 'screen', 'agent', 'os'],
-    twin_screenshot: ['name', 'scale', 'max', 'region'],
+    twin_screenshot: ['name', 'scale', 'max', 'region', 'space'],
+    twin_create: ['name', 'from', 'cpus', 'memoryMib', 'display'],
+    twin_permissions: ['name'],
     twin_click: ['name', 'x', 'y', 'button', 'double', 'space'],
     twin_type: ['name', 'text'],
     twin_key: ['name', 'combo'],

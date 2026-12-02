@@ -22,7 +22,7 @@ The error's `code` says more: `usage`, `not_found`, `exists`, `invalid_name`, `u
 
 ## Twins
 
-- `twin create <name> --from <image> [--cpus n] [--memory MiB]`: a new twin, a clone of the image, with a new network address.
+- `twin create <name> --from <image> [--cpus n] [--memory MiB] [--display WxH[@ppi]]`: a new twin, a clone of the image, with a new network address. `--display` gives the clone another display, in pixels at 254 ppi unless `@ppi` says otherwise.
 - `twin up <name> [--wait] [--timeout ms] [--share name=path[:ro],…] [--fresh]`: starts it. With `--wait`, returns once the guest's agent is up (default limit 120 s). `--share` gives the guest a folder of the host.
 - `twin down <name> [--suspend|--force]`: asks the guest to shut down; after 90 s without an answer, stops it. `--force` stops it at once, and the next boot is slower for it.
 - `twin list`: a table of every twin: its state (`running, ready`, `running, booting`, `stopped`, `unknown`), engine, OS, image, CPUs, memory, disk size, IP address and uptime.
@@ -32,16 +32,19 @@ The error's `code` says more: `usage`, `not_found`, `exists`, `invalid_name`, `u
 
 ## Images
 
-- `twin image install <name> [--ipsw file] [--disk GiB] [--cpus n] [--memory MiB] [--keep-ipsw]`: installs macOS from Apple's restore image: the newest for this Mac, or the file given. The download is removed afterwards unless `--keep-ipsw`.
+- `twin image install <name> [--bare] [--ipsw file] [--disk GiB] [--cpus n] [--memory MiB] [--display WxH[@ppi]] [--keep-ipsw]`: installs macOS from Apple's restore image (the newest for this Mac, or the file given) and makes it the ready image every twin starts from, with nobody at the screen; see [Images](images.md). `--bare` keeps it as Apple installs it. The display is 3024x1964 at 254 ppi (a 14-inch laptop's Retina) unless told. The download is removed afterwards unless `--keep-ipsw`.
+- `twin image prepare <name> --from <bare image> [--memory MiB] [--display WxH[@ppi]] [--timeout ms]`: makes the ready image from a bare install, which stays as it was.
 - `twin image make <name> --from <twin|image|tart-vm-folder> [--cpus n] [--memory MiB]`: saves a stopped twin as an image.
 - `twin image list`, `twin image rm <name>`: the images, and removing one.
 
 ## Screen
 
-Coordinates are in the screenshot's pixels by default (`--space shot`), so an agent clicks where
-it saw a thing; `--space screen` takes the screen's own pixels.
+Coordinates are in the last full screenshot's pixels by default (`--space shot`), so an agent
+clicks where it saw a thing; `--space screen` takes the screen's own pixels. A shot with
+`--region` is a close-up to look at and never changes that space; a click answers the screen
+pixel it pressed and the space it read.
 
-- `twin screenshot <name> [-o file] [--max n] [--scale f] [--region x,y,w,h]`: one frame as PNG, scaled down to `--max` pixels on its long side (1568 by default).
+- `twin screenshot <name> [-o file] [--max n] [--scale f] [--region x,y,w,h] [--space shot|screen]`: one frame as PNG, scaled down to `--max` pixels on its long side (1568 by default). `--region` is read in the same space as a click.
 - `twin click <name> <x> <y> [--button left|right|middle] [--double]`: moves the pointer and clicks.
 - `twin type <name> <text>`: types text, Unicode included; a character that needs Shift is sent with Shift held.
 - `twin key <name> <combo>`: a key or a chord, such as `return`, `escape`, `cmd+t`, `cmd+shift+4`, `ctrl+c`.
@@ -56,9 +59,10 @@ terminal window.
 
 - `twin sh <name> [--cwd dir] [--env K=V,…] [--sudo] [--timeout ms] -- <command>`: runs the command in the guest's login shell, as your shell would: output as it comes, the command's exit code, your standard input passed in. Ctrl+C stops it and everything it started.
 - `twin exec <name> [--cwd dir] [--timeout ms] -- <program> <args…>`: runs one program with its arguments, no shell.
-- `twin put <name> <local> <remote>`, `twin get <name> <remote> <local>`: copies a file in or out, byte for byte.
+- `twin put <name> <local> <remote>`, `twin get <name> <remote> <local>`: copies a file in or out, byte for byte. A directory goes whole, with its modes and symbolic links, so an app's code signature still holds; extended attributes such as quarantine stay behind.
+- `twin permissions <name>`: what the guest's agent may do on its own screen (Accessibility, Screen Recording, Automation of System Events and Finder), read without a prompt.
 
-Measured on a twin of `tahoe-dev`: `twin sh work -- true` takes 6.6 ms, `twin exec` 4.2 ms,
+Measured on a twin of `tahoe`: `twin sh work -- true` takes 6.6 ms, `twin exec` 4.2 ms,
 `twin sh --sudo` 12.9 ms, and 5 MB through standard input and back 40 ms.
 
 ## Style
@@ -74,5 +78,6 @@ image), `dock` (`autohide`, `size`), `desktopIcons`, `menuBarClock`, `resolution
 
 - `twin mcp`: the MCP server on standard input and output. See [Agents](agents.md).
 - `twin guest serve --listen <url>`: the agent inside a twin: `vsock:7000`, `tcp://host:port` or `unix:path`.
+- `twin guest display [--set WxH] [--dry-run]`: inside a macOS guest, the display's mode and every mode it offers, in points and pixels with the scale; `--set` picks the mode of those points, a Retina one first.
 - `twin bench [--json]`: the release build's own figures.
 - `twin version`: the name and version.

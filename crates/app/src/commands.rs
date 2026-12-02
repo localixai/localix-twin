@@ -5,10 +5,10 @@ use crate::cli::Args;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use twin_adapters::agent_server::Agent;
 use twin_adapters::clock;
 use twin_adapters::engine::TwinState;
 use twin_adapters::twins::{Space, Twins};
+use twin_adapters::twins_tree::Copied;
 use twin_core::agent_wire::ExecResult;
 use twin_core::code::Failure;
 use twin_core::details;
@@ -112,8 +112,11 @@ pub(crate) fn run(a: &Args, home: PathBuf) -> Result<Done, Failure> {
         ["screenshot" | "click" | "type" | "key" | "scroll" | "drag" | "wait"] => {
             screen(&mut twins, a)
         }
-        ["exec" | "put" | "get" | "style"] | ["style", _] => through_agent(&twins, a),
+        ["exec" | "put" | "get" | "permissions" | "style"] | ["style", _] => {
+            through_agent(&twins, a)
+        }
         ["sh"] => crate::commands_sh::run(&twins, a),
+        ["guest", "display"] => crate::commands_guest::display(a),
         ["run"] => crate::commands_vz::run_machine(home, a),
         ["image", "install"] => crate::commands_vz::install_image(home, a),
         ["create" | "up" | "down"] | ["image", _] => crate::commands_vz::run(&mut twins, a),
@@ -139,14 +142,20 @@ fn screen(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
                 .map_or(Some(Button::Left), Button::parse)
                 .ok_or_else(|| Failure::usage("--button: left, right or middle"))?;
             let at = (num("x", a.at(1))?, num("y", a.at(2))?);
-            let (x, y) = twins.click(
+            let ((x, y), used) = twins.click(
                 name,
                 at,
                 button,
                 a.has("--double"),
                 space(a.value("--space"))?,
             )?;
-            out(json!({ "x": x, "y": y }), format!("clicked at {x},{y}"))
+            out(
+                json!({ "x": x, "y": y, "space": used.as_str() }),
+                format!(
+                    "clicked at screen {x},{y} (read in {} pixels)",
+                    used.as_str()
+                ),
+            )
         }
         ["type"] => {
             twins.type_text(name, a.at(1))?;
@@ -199,14 +208,12 @@ fn through_agent(twins: &Twins, a: &Args) -> Result<Done, Failure> {
                 Ok(Done::Exec(r))
             }
         }
-        ["put"] => {
-            twins.put(name, a.at(1), a.at(2))?;
-            out(json!({ "put": a.at(2) }), format!("copied to {}", a.at(2)))
+        ["permissions"] => {
+            let p = twins.permissions(name)?;
+            out(p.to_json(), p.lines())
         }
-        ["get"] => {
-            twins.get(name, a.at(1), a.at(2))?;
-            out(json!({ "got": a.at(2) }), format!("copied to {}", a.at(2)))
-        }
+        ["put"] => copied("put", twins.put(name, a.at(1), a.at(2))?, a.at(2)),
+        ["get"] => copied("got", twins.get(name, a.at(1), a.at(2))?, a.at(2)),
         ["style", "plan"] => {
             let os = os_flag(a)?;
             let steps = Twins::style_plan(Path::new(name), os)?;
@@ -224,6 +231,17 @@ fn through_agent(twins: &Twins, a: &Args) -> Result<Done, Failure> {
             )
         }
         other => Err(Failure::usage(format!("no command {}", other.join(" ")))),
+    }
+}
+
+/// A copy's answer: the path, and `dir` for a directory (T18).
+fn copied(key: &str, what: Copied, to: &str) -> Result<Done, Failure> {
+    match what {
+        Copied::File => out(json!({ key: to }), format!("copied to {to}")),
+        Copied::Dir => out(
+            json!({ key: to, "dir": true }),
+            format!("copied the directory to {to}"),
+        ),
     }
 }
 
@@ -245,7 +263,8 @@ fn screenshot(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
         scale: opt_num(a, "--scale")?,
         max: opt_num(a, "--max")?.unwrap_or(DEFAULT_MAX),
     };
-    let shot = twins.screenshot(a.at(0), &spec, a.value("-o").map(PathBuf::from))?;
+    let sp = space(a.value("--space"))?;
+    let shot = twins.screenshot(a.at(0), &spec, sp, a.value("-o").map(PathBuf::from))?;
     let path = shot.path.display().to_string();
     out(shot_json(&path, &shot.shot, shot.ms), path)
 }
@@ -253,24 +272,5 @@ fn screenshot(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
 /// A screenshot's description.
 #[must_use]
 pub(crate) fn shot_json(path: &str, s: &twin_core::geometry::Shot, ms: u64) -> Value {
-    json!({ "path": path, "width": s.width, "height": s.height, "screenWidth": s.screen_width, "screenHeight": s.screen_height, "scale": s.scale, "ms": ms })
-}
-
-/// Serves the agent: prints where, then answers until killed; `home` is where shell commands
-/// start by default.
-///
-/// # Errors
-/// `usage` without `--listen`, or binding's failure.
-pub(crate) fn guest(
-    a: &Args,
-    home: Option<PathBuf>,
-    announce: impl FnOnce(&str),
-) -> Result<(), Failure> {
-    let listen = a
-        .value("--listen")
-        .ok_or_else(|| Failure::usage("guest serve needs --listen <url>"))?;
-    let agent = Agent::bind(listen)?;
-    announce(&agent.url());
-    agent.serve(home);
-    Ok(())
+    json!({ "path": path, "width": s.width, "height": s.height, "screenWidth": s.screen_width, "screenHeight": s.screen_height, "scale": s.scale, "region": s.region, "ms": ms })
 }

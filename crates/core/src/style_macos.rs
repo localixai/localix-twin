@@ -1,6 +1,7 @@
 //! The macOS strategy for styling (docs/CONTRACT.md §5): Homebrew, `defaults`, and AppleScript
-//! scripts that are fixed text, never built from the profile. The resolution is set by a small
-//! Swift program `twin` carries, on CoreGraphics' public display API, its size given as arguments.
+//! scripts that are fixed text, never built from the profile. The resolution is set by the guest's
+//! own agent (`twin guest display --set`, T44), its size given as an argument; services go back on
+//! through the image's own `lean.sh` (T45).
 
 use crate::code::{Code, Failure};
 use crate::plan::{Action, OsStyle, Source, Step, image_extension};
@@ -11,8 +12,10 @@ use crate::record::Os;
 const BREW: &str = "/opt/homebrew/bin/brew";
 /// Where a wallpaper is put in.
 const WALLPAPER_DIR: &str = "/Users/Shared/localix-twin";
-/// The display mode setter `twin` carries.
-pub const RESOLUTION_ASSET: &str = "set-resolution.swift";
+/// The guest's agent, where the images put it (`images/macos/seed.sh`).
+pub const GUEST_TWIN: &str = "/usr/local/bin/twin";
+/// The lean step, kept in a ready image so its groups can be turned back on (T45).
+pub const GUEST_LEAN: &str = "/usr/local/share/localix-twin/lean.sh";
 const SET_DARK: &str =
     "tell application \"System Events\" to tell appearance preferences to set dark mode to true";
 const SET_LIGHT: &str =
@@ -167,27 +170,22 @@ impl OsStyle for Macos {
     }
 
     fn resolution(&self, r: Resolution) -> Result<Vec<Step>, Failure> {
-        let to = format!("{WALLPAPER_DIR}/{RESOLUTION_ASSET}");
-        Ok(vec![
-            Step {
-                id: "resolution-tool".into(),
-                what: "put the display mode setter in".into(),
-                action: Action::Put {
-                    source: Source::Asset(RESOLUTION_ASSET),
-                    to: to.clone(),
-                },
-            },
-            Step::run(
-                "resolution",
-                &format!("{}x{} display", r.width, r.height),
-                &[
-                    "/usr/bin/swift",
-                    &to,
-                    &r.width.to_string(),
-                    &r.height.to_string(),
-                ],
-            ),
-        ])
+        let size = format!("{}x{}", r.width, r.height);
+        Ok(vec![Step::run(
+            "resolution",
+            &format!("{size} display, HiDPI where it has one"),
+            &[GUEST_TWIN, "guest", "display", "--set", &size],
+        )])
+    }
+
+    fn services(&self, names: &[String]) -> Result<Vec<Step>, Failure> {
+        let mut argv = vec![GUEST_LEAN.to_owned(), "on".to_owned()];
+        argv.extend(names.iter().cloned());
+        Ok(vec![Step {
+            id: "services".into(),
+            what: format!("turn {} back on", names.join(", ")),
+            action: Action::Argv(argv),
+        }])
     }
 
     /// macOS cannot take the clock out of the menu bar; `false` makes it the small analog face.

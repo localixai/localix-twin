@@ -25,7 +25,10 @@ objc2-virtualization = "0.3"
 block2 = "0.6"
 dispatch2 = "0.3"
 # The main thread's run loop, which serves the main queue the machine lives on.
-objc2-core-foundation = { version = "0.3", features = ["CFRunLoop"] }
+# CFArray, CFDictionary, CFString and CFBoolean carry the display modes' list and its options.
+objc2-core-foundation = { version = "0.3", features = ["CFRunLoop", "CFArray", "CFDictionary", "CFString", "CFNumber"] }
+# The guest display's modes, read and set by the agent inside a macOS guest (T44).
+objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGDirectDisplay", "CGDisplayConfiguration", "CGError"] }
 # The process is an application (with no Dock icon and no windows), as the framework expects of
 # a host whose macOS guest has a display.
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSRunningApplication"] }

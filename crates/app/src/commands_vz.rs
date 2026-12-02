@@ -9,9 +9,10 @@ use std::path::PathBuf;
 use twin_adapters::engine::{Down, Up};
 use twin_adapters::twins::Twins;
 use twin_adapters::twins_install::Install;
+use twin_adapters::twins_prepare::Prepare;
 use twin_adapters::vz_runner::Options;
-use twin_core::bundle::Size;
-use twin_core::code::Failure;
+use twin_core::bundle::{DisplaySize, Size};
+use twin_core::code::{Code, Failure};
 
 fn shares(a: &Args) -> Vec<String> {
     a.value("--share")
@@ -52,13 +53,14 @@ pub(crate) fn run_machine(home: PathBuf, a: &Args) -> Result<Done, Failure> {
     out(json!({ "stopped": name }), format!("{name} stopped"))
 }
 
-/// `twin image install`: macOS from Apple's restore image into a new image. Progress goes to
-/// stderr, a line at a time; the answer to stdout when the image is made.
+/// `twin image install`: macOS from Apple's restore image, made into the one ready image (T12,
+/// T43) unless `--bare`. Progress goes to stderr, a line at a time; the answer to stdout.
 ///
 /// # Errors
-/// A bad number, or the install's failure.
+/// A bad number, or the install's or the prepare's failure.
 pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
     let name = a.at(0).to_owned();
+    let bare = a.has("--bare");
     let n = |flag: &str, default: u64| {
         a.value(flag)
             .map_or(Ok(default), |t| crate::commands::num(flag, t))
@@ -68,19 +70,70 @@ pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
         disk_gib: n("--disk", 64)?,
         cpus: u32::try_from(n("--cpus", 4)?).map_err(|e| Failure::usage(format!("--cpus: {e}")))?,
         memory_mib: n("--memory", 4096)?,
+        display: display(a)?,
         keep_ipsw: a.has("--keep-ipsw"),
     };
-    let b = Twins::image_install_from_main(home, &name, how, |line| {
+    let ready = prepare_how(a)?;
+    let mut twins = Twins::new(home.clone());
+    let into = if bare {
+        name.clone()
+    } else {
+        if twins.images().iter().any(|(n, _)| *n == name) {
+            return Err(Failure::new(Code::Exists, format!("image {name} exists")));
+        }
+        format!("{name}-bare")
+    };
+    let b = Twins::image_install_from_main(home, &into, how, |line| {
         let mut e = std::io::stderr();
         let _ = writeln!(e, "{line}");
     })?;
+    if bare {
+        return out(
+            json!({ "image": name, "cpus": b.cpus, "memoryMiB": b.memory_mib, "bare": true }),
+            format!(
+                "bare image {name} installed: {} cpus, {} MiB",
+                b.cpus, b.memory_mib
+            ),
+        );
+    }
+    let ms = run_prepare(&mut twins, &name, &into, &ready).map_err(|e| {
+        Failure::new(
+            e.code,
+            format!(
+                "{}; the install stays as {into}: `twin image prepare {name} --from {into}`",
+                e.message
+            ),
+        )
+    })?;
+    twins.image_remove(&into)?;
     out(
-        json!({ "image": name, "cpus": b.cpus, "memoryMiB": b.memory_mib }),
-        format!(
-            "image {name} installed: {} cpus, {} MiB",
-            b.cpus, b.memory_mib
-        ),
+        json!({ "image": name, "ms": ms }),
+        format!("image {name} installed and made ready; {into} removed"),
     )
+}
+
+/// How `image prepare` (and `image install`) make the ready image: `--memory`, `--display`,
+/// `--timeout`.
+fn prepare_how(a: &Args) -> Result<Prepare, Failure> {
+    let num = |flag: &str, default: u64| {
+        a.value(flag)
+            .map_or(Ok(default), |t| crate::commands::num::<u64>(flag, t))
+    };
+    Ok(Prepare {
+        memory_mib: num("--memory", 4096)?,
+        display: display(a)?.unwrap_or(DisplaySize::INSTALL),
+        timeout: std::time::Duration::from_millis(num("--timeout", 2_700_000)?),
+    })
+}
+
+/// Prepares `name` from `from`, each step said on stderr; answers the milliseconds it took.
+fn run_prepare(twins: &mut Twins, name: &str, from: &str, how: &Prepare) -> Result<u128, Failure> {
+    let start = twin_adapters::clock::now();
+    twins.image_prepare(name, from, how, &mut |line| {
+        let mut e = std::io::stderr();
+        let _ = writeln!(e, "prepare: {line}");
+    })?;
+    Ok(start.elapsed().as_millis())
 }
 
 /// Runs one of the commands.
@@ -147,11 +200,18 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
                 format!("image {name} made from {from}"),
             )
         }
+        ["image", "prepare"] => prepare(twins, a),
         ["image", "list"] => {
             let list = twins.images();
             let text = list
                 .iter()
-                .map(|(n, b)| format!("{n}  {} cpus, {} MiB", b.cpus, b.memory_mib))
+                .map(|(n, b)| {
+                    let d = b.display;
+                    format!(
+                        "{n}  {} cpus, {} MiB, display {}x{} at {} ppi",
+                        b.cpus, b.memory_mib, d.width, d.height, d.ppi
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("\n");
             out(images_json(twins), text)
@@ -164,7 +224,20 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
     }
 }
 
-/// `--cpus` and `--memory` (MiB), where given.
+/// `twin image prepare`: a bare install made into the one ready image (T43).
+fn prepare(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
+    let name = a.at(0);
+    let from = a.value("--from").ok_or_else(|| {
+        Failure::usage("image prepare needs --from <image>, one `twin image install --bare` made")
+    })?;
+    let ms = run_prepare(twins, name, from, &prepare_how(a)?)?;
+    out(
+        json!({ "image": name, "ms": ms }),
+        format!("image {name} prepared from {from} in {} s", ms / 1000),
+    )
+}
+
+/// `--cpus`, `--memory` (MiB) and `--display`, where given.
 fn size(a: &Args) -> Result<Size, Failure> {
     let cpus = a
         .value("--cpus")
@@ -176,7 +249,16 @@ fn size(a: &Args) -> Result<Size, Failure> {
         .value("--memory")
         .map(|t| crate::commands::num::<u64>("--memory", t))
         .transpose()?;
-    Ok(Size { cpus, memory_mib })
+    Ok(Size {
+        cpus,
+        memory_mib,
+        display: display(a)?,
+    })
+}
+
+/// `--display <width>x<height>[@ppi]`, where given.
+fn display(a: &Args) -> Result<Option<DisplaySize>, Failure> {
+    a.value("--display").map(DisplaySize::parse).transpose()
 }
 
 /// The images as `image list` and the `twin_images` tool give them.

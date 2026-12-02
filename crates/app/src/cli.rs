@@ -38,7 +38,7 @@ const SPECS: &[Spec] = &[
     spec(
         &["screenshot"],
         1,
-        &["-o", "--scale", "--max", "--region"],
+        &["-o", "--scale", "--max", "--region", "--space"],
         &[],
     ),
     spec(&["click"], 3, &["--button", "--space"], &["--double"]),
@@ -63,12 +63,19 @@ const SPECS: &[Spec] = &[
     },
     spec(&["put"], 3, &[], &[]),
     spec(&["get"], 3, &[], &[]),
+    spec(&["permissions"], 1, &[], &[]),
     spec(&["style", "plan"], 1, &["--os"], &[]),
     spec(&["style", "apply"], 2, &[], &[]),
     spec(&["guest", "serve"], 0, &["--listen"], &[]),
+    spec(&["guest", "display"], 0, &["--set"], &["--dry-run"]),
     spec(&["mcp"], 0, &[], &[]),
     spec(&["bench"], 0, &[], &[]),
-    spec(&["create"], 1, &["--from", "--cpus", "--memory"], &[]),
+    spec(
+        &["create"],
+        1,
+        &["--from", "--cpus", "--memory", "--display"],
+        &[],
+    ),
     spec(
         &["up"],
         1,
@@ -80,14 +87,27 @@ const SPECS: &[Spec] = &[
     spec(
         &["image", "make"],
         1,
-        &["--from", "--cpus", "--memory"],
+        &["--from", "--cpus", "--memory", "--display"],
         &[],
     ),
     spec(
         &["image", "install"],
         1,
-        &["--ipsw", "--disk", "--cpus", "--memory"],
-        &["--keep-ipsw"],
+        &[
+            "--ipsw",
+            "--disk",
+            "--cpus",
+            "--memory",
+            "--display",
+            "--timeout",
+        ],
+        &["--keep-ipsw", "--bare"],
+    ),
+    spec(
+        &["image", "prepare"],
+        1,
+        &["--from", "--memory", "--display", "--timeout"],
+        &[],
     ),
     spec(&["image", "list"], 0, &[], &[]),
     spec(&["image", "rm"], 1, &[], &[]),
@@ -165,7 +185,7 @@ pub(crate) fn parse(argv: &[String]) -> Result<Args, (Failure, bool)> {
         let what = words.first().copied().unwrap_or("");
         return Err((
             Failure::usage(format!(
-                "unknown command {what:?}: twin version, attach, list, show, rm, screenshot, click, type, key, scroll, drag, wait, exec, put, get, style plan|apply, guest serve, mcp, bench, create, up, down"
+                "unknown command {what:?}: twin version, attach, list, show, rm, screenshot, click, type, key, scroll, drag, wait, exec, put, get, permissions, style plan|apply, guest serve|display, mcp, bench, create, up, down"
             )),
             json,
         ));

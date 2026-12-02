@@ -31,17 +31,16 @@ twin image install tahoe
 ```
 
 This asks Apple for the newest macOS this Mac can run, downloads it (resuming if the download is
-cut), installs it into a new image, and prints its progress. On a 24 GB Mac it took 17 minutes:
-about 14 to download and 3 to install. The image is about 21 GB on disk.
-
-A fresh image starts at Apple's setup assistant. The steps that make it ready for an agent are in
+cut), installs it, and makes it ready for an agent with nobody at the screen: the user `twin`
+logged in, twin's agent with its permissions, the developer tools, a Retina display. On a 24 GB
+Mac the download took 14 minutes, the install 3 and making it ready about 8. What it does is in
 [Images](images.md).
 
 ## Make a twin
 
 ```sh
-twin create work --from tahoe-dev     # a clone: a hundredth of a second, almost no disk
-twin up work --wait                   # back once the guest's agent answers, about 16 s
+twin create work --from tahoe         # a clone: a hundredth of a second, almost no disk
+twin up work --wait                   # back once the guest's agent answers, about 17 s
 twin sh work -- 'node -v && bun -v'
 twin screenshot work -o work.png
 twin down work                        # about 6 s

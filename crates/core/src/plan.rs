@@ -14,8 +14,6 @@ pub enum Source {
     Color(String),
     /// A file on the host.
     Path(String),
-    /// A file `twin` carries, by name.
-    Asset(&'static str),
 }
 
 /// What one step does.
@@ -70,12 +68,6 @@ impl Step {
                 to,
             } => {
                 json!({ "id": self.id, "what": self.what, "put": { "from": p, "to": to } })
-            }
-            Action::Put {
-                source: Source::Asset(a),
-                to,
-            } => {
-                json!({ "id": self.id, "what": self.what, "put": { "asset": a, "to": to } })
             }
         }
     }
@@ -148,6 +140,13 @@ pub trait OsStyle {
     fn resolution(&self, _: Resolution) -> Result<Vec<Step>, Failure> {
         Err(unsupported(self.os(), "resolution"))
     }
+    /// Services the ready image turned off, turned back on (T45).
+    ///
+    /// # Errors
+    /// `unsupported` when the OS cannot.
+    fn services(&self, _: &[String]) -> Result<Vec<Step>, Failure> {
+        Err(unsupported(self.os(), "services"))
+    }
 }
 
 /// The plan of `profile` for the OS of `style`.
@@ -189,6 +188,9 @@ pub fn build(style: &dyn OsStyle, p: &Profile) -> Result<Vec<Step>, Failure> {
     }
     if let Some(r) = p.resolution {
         steps.extend(style.resolution(r)?);
+    }
+    if !p.services.is_empty() {
+        steps.extend(style.services(&p.services)?);
     }
     for (i, argv) in p.run.iter().enumerate() {
         steps.push(Step {

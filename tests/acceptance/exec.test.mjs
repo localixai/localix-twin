@@ -1,9 +1,9 @@
 // T17 exec, T18 put and get: the command line through a twin's agent (`twin guest serve` here).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, cpSync, lstatSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { attach, closedPort, failsWith, json, ok, scope, twin } from './lib/proc.mjs'
+import { attach, closedPort, failsWith, json, ok, runProcess, scope, twin } from './lib/proc.mjs'
 import { startGuest } from './lib/guest.mjs'
 
 const T = { timeout: 30000 }
@@ -92,4 +92,70 @@ test('files: get of a missing remote file is guest, exit 1', T, async (t) => {
   const { s, home } = await withAgent(t)
   const dir = s.tmp()
   failsWith(await twin(['get', 'demo', join(dir, 'absent.bin'), join(dir, 'local.bin'), '--json'], { home }), 'guest', 1)
+})
+
+// A small tree: nested files, an executable, a symbolic link, an empty folder.
+function tree(root) {
+  mkdirSync(join(root, 'a', 'b'), { recursive: true })
+  mkdirSync(join(root, 'empty'))
+  writeFileSync(join(root, 'a', 'b', 'data.bin'), bytes(70000, 3))
+  writeFileSync(join(root, 'run.sh'), '#!/bin/sh\necho hi\n')
+  chmodSync(join(root, 'run.sh'), 0o750)
+  symlinkSync('a/b/data.bin', join(root, 'link'))
+}
+
+function sameTree(from, to) {
+  assert.ok(readFileSync(join(to, 'a', 'b', 'data.bin')).equals(readFileSync(join(from, 'a', 'b', 'data.bin'))), 'bytes exact')
+  assert.equal(statSync(join(to, 'run.sh')).mode & 0o777, 0o750, 'the mode kept')
+  assert.ok(lstatSync(join(to, 'link')).isSymbolicLink(), 'the link is a link')
+  assert.equal(readlinkSync(join(to, 'link')), 'a/b/data.bin')
+  assert.ok(statSync(join(to, 'empty')).isDirectory(), 'an empty folder too')
+}
+
+test('files: put copies a directory in whole, made where missing, and says dir', T, async (t) => {
+  const { s, home } = await withAgent(t)
+  const local = s.tmp('tree-')
+  tree(local)
+  const remote = join(s.tmp(), 'deep', 'copy')
+  const out = json(await twin(['put', 'demo', local, remote, '--json'], { home }))
+  assert.deepEqual(out, { put: remote, dir: true })
+  sameTree(local, remote)
+})
+
+test('files: get copies a directory out whole', T, async (t) => {
+  const { s, home } = await withAgent(t)
+  const remote = s.tmp('there-')
+  tree(remote)
+  const local = join(s.tmp(), 'here')
+  assert.deepEqual(json(await twin(['get', 'demo', remote, local, '--json'], { home })), { got: local, dir: true })
+  sameTree(remote, local)
+})
+
+test('files: an app copied in and out keeps its code signature and leaves quarantine behind', T, async (t) => {
+  if (process.platform !== 'darwin') return t.skip('codesign is macOS\'s')
+  const { s, home } = await withAgent(t)
+  const app = join(s.tmp('app-'), 'Probe.app')
+  mkdirSync(join(app, 'Contents', 'MacOS'), { recursive: true })
+  cpSync('/usr/bin/true', join(app, 'Contents', 'MacOS', 'Probe'))
+  writeFileSync(join(app, 'Contents', 'Info.plist'), '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>ai.localix.probe</string><key>CFBundleExecutable</key><string>Probe</string></dict></plist>')
+  assert.equal((await runProcess('codesign', ['--force', '--sign', '-', app])).code, 0)
+  assert.equal((await runProcess('xattr', ['-w', 'com.apple.quarantine', '0081;0;twin;', join(app, 'Contents', 'Info.plist')])).code, 0)
+  const inside = join(s.tmp(), 'Applications', 'Probe.app')
+  ok(await twin(['put', 'demo', app, inside, '--json'], { home }))
+  const back = join(s.tmp(), 'Probe.app')
+  ok(await twin(['get', 'demo', inside, back, '--json'], { home }))
+  for (const copy of [inside, back]) {
+    const v = await runProcess('codesign', ['--verify', '--strict', '--deep', copy])
+    assert.equal(v.code, 0, `${copy}: ${v.stderr}`)
+    const x = await runProcess('xattr', [join(copy, 'Contents', 'Info.plist')])
+    assert.ok(!x.stdout.includes('com.apple.quarantine'), `${copy}: no quarantine`)
+  }
+})
+
+test('files: get of a file still copies the file, without dir', T, async (t) => {
+  const { s, home } = await withAgent(t)
+  const remote = join(s.tmp(), 'one.bin')
+  writeFileSync(remote, bytes(10))
+  const local = join(s.tmp(), 'one.bin')
+  assert.deepEqual(json(await twin(['get', 'demo', remote, local, '--json'], { home })), { got: local })
 })

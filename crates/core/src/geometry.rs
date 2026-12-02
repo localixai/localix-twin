@@ -1,6 +1,7 @@
 //! What a screenshot covers and how its pixels map back to the screen (docs/CONTRACT.md T9, T10):
 //! a region in screen pixels, cut first, then a scale, from `--scale` or from `--max` (the longer
-//! side at most that many pixels, never enlarged).
+//! side at most that many pixels, never enlarged). The last full shot is the one space clicks and
+//! regions are read in, so a point picked in it means the same place to every command.
 
 use crate::code::Failure;
 use serde::{Deserialize, Serialize};
@@ -27,11 +28,7 @@ impl Region {
     /// # Errors
     /// `usage` for anything else or an empty rectangle.
     pub fn parse(text: &str) -> Result<Self, Failure> {
-        let bad = || {
-            Failure::usage(format!(
-                "bad region {text:?}: expected x,y,w,h in screen pixels"
-            ))
-        };
+        let bad = || Failure::usage(format!("bad region {text:?}: expected x,y,w,h"));
         let parts: Vec<u32> = text
             .split(',')
             .map(|p| {
@@ -144,6 +141,29 @@ impl Shot {
             width,
             height,
         }
+    }
+
+    /// The screen pixels a region given in this shot's pixels covers; not clipped, so a region
+    /// past the edge stays past it and the plan refuses it.
+    #[must_use]
+    pub fn region_to_screen(&self, r: Region) -> Region {
+        let at = |base: u32, v: u32| to_u32(f64::from(base) + (f64::from(v) / self.scale).round());
+        let (x, y) = (at(self.region.x, r.x), at(self.region.y, r.y));
+        let right = at(self.region.x, r.x.saturating_add(r.w));
+        let bottom = at(self.region.y, r.y.saturating_add(r.h));
+        Region {
+            x,
+            y,
+            w: right.saturating_sub(x).max(1),
+            h: bottom.saturating_sub(y).max(1),
+        }
+    }
+
+    /// Whether this shot was taken of a screen of `width` x `height`: one of another size (the
+    /// resolution changed since) maps to the wrong places.
+    #[must_use]
+    pub const fn fits(&self, width: u32, height: u32) -> bool {
+        self.screen_width == width && self.screen_height == height
     }
 
     /// The screen pixel under shot pixel `(x, y)`, kept on the screen.

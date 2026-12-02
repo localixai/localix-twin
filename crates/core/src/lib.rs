@@ -2,10 +2,13 @@
 //! a streaming state machine, keys and pointer input, frames and their scaling, style plans per
 //! guest OS, the agent's protocol. Everything here is a value in, a value out.
 
+pub mod access;
 pub mod agent_wire;
 pub mod bundle;
 pub mod code;
+pub mod desktop;
 pub mod details;
+pub mod display;
 pub mod flicker;
 pub mod frame;
 pub mod geometry;
@@ -14,6 +17,7 @@ pub mod name;
 pub mod pixels;
 pub mod plan;
 pub mod pointer;
+pub mod prepare;
 pub mod profile;
 pub mod record;
 pub mod render;

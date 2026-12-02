@@ -43,29 +43,41 @@ keep working while it clicks.
 
 ## Install
 
-Build it (Rust, Apple silicon or Linux):
+On a Mac with Apple silicon, with Rust:
 
 ```bash
 git clone https://github.com/localixai/localix-twin
 cd localix-twin
 cargo build --release
-cp target/release/twin ~/.local/bin/   # or anywhere on PATH
+scripts/sign target/release/twin          # the virtualization entitlement: without it no VM starts
+install -d ~/.local/bin && install target/release/twin ~/.local/bin/   # anywhere on PATH
+twin version
+```
+
+Then the image, once (about 30 minutes, most of it Apple's download), and a twin of it:
+
+```bash
+twin image install tahoe                  # macOS from Apple, made ready with nobody at the screen
+twin create work --from tahoe && twin up work --wait
+twin screenshot work                      # prints the PNG's path
 ```
 
 In Claude Code:
 
 ```bash
-/plugin install localix-twin --marketplace localixai/localix-twin
+claude plugin marketplace add localixai/localix-twin
+claude plugin install localix-twin@localix-twin
 ```
 
-Any MCP client starts the server with `twin mcp`. A client of the Agent Plugins core reads
-`plugin.json` and `mcp.json` from this folder.
+The plugin starts `twin mcp` from `$TWIN_BIN`, `twin` on PATH, or the checkout's
+`target/release/twin`. Any MCP client starts the server with `twin mcp`; a client of the Agent
+Plugins core reads `plugin.json` and `mcp.json` from `plugin/`.
 
 ## What it does
 
 - **Sees.** `twin screenshot` takes one frame as a PNG, at most 1568 pixels on its longer side by
-  default, or a region of it. Clicks then go in that picture's pixels, so an agent never converts
-  coordinates.
+  default, or a region of it to look closer. Clicks, and regions, go in the last full picture's
+  pixels, so an agent never converts coordinates; each click says which space it read.
 - **Steers.** Clicks, double clicks, right clicks, wheel, drags, text typed as a US keyboard types
   it (Shift held where it is needed), chords like `cmd+shift+4`.
 - **Waits for the screen, not for a timer.** `twin wait` returns once nothing on the screen has
@@ -75,9 +87,13 @@ Any MCP client starts the server with `twin mcp`. A client of the Agent Plugins 
   state. An agent gets the same through `twin_list` and `twin_show`, and makes, starts, stops and
   removes twins with the other tools.
 - **Runs things inside.** With `twin guest serve` running in the twin, `twin exec`, `put` and `get`
-  run programs and move files, with exit codes and timeouts.
+  run programs and move files or whole directories (an app keeps its signature), with exit codes
+  and timeouts. `twin permissions` says what the agent may do on the twin's screen before a script
+  finds out the hard way.
 - **Styles it.** A profile sets dark or light, the accent, a solid or image wallpaper, the dock,
-  desktop icons, the menu bar clock, the display mode, packages, files and setup programs.
+  desktop icons, the menu bar clock, the display mode (in points, at 2x where the display has it),
+  packages, files and setup programs. `twin create --display 3024x1964` gives a twin a laptop's
+  Retina display.
   `twin style plan` shows the steps first; every step is a program and its arguments, never a
   shell string built from the profile.
 - **Stays fast.** A screenshot of a held 2048x1536 frame encodes in well under 60 ms; a click
@@ -86,7 +102,7 @@ Any MCP client starts the server with `twin mcp`. A client of the Agent Plugins 
 ## The command line
 
 ```bash
-twin create work --from tahoe-dev       # an instant copy-on-write clone of an image
+twin create work --from tahoe           # an instant copy-on-write clone of the image
 twin up work --wait                     # answers once macOS inside is up
 twin list                               # every twin: state, image, size, IP, uptime
 twin show work                          # one twin in full
@@ -118,8 +134,8 @@ A twin's engine is a strategy. `vz` runs macOS VMs on this Mac with Apple's Virt
 framework, no other tool needed:
 
 ```sh
-twin image install base        # the newest macOS for this Mac, from Apple (an 18 GB download, removed after)
-twin create t1 --from base     # a copy-on-write clone: instant, takes no space until it changes
+twin image install tahoe       # the newest macOS for this Mac, from Apple, made ready (see Images)
+twin create t1 --from tahoe    # a copy-on-write clone: instant, takes no space until it changes
 twin up t1                     # headless; its screen and agent are ready for the commands above
 twin down t1 --suspend         # saved, to resume where it was
 ```
@@ -130,44 +146,59 @@ sh` runs a command line in the guest's shell and streams its output back, in a f
 ```sh
 twin sh t1 -- 'cd ~/app && npm test'      # output as it comes, the command's exit code
 cat data.csv | twin sh t1 -- 'wc -l'       # standard input goes through
-twin sh t1 --sudo -- 'softwareupdate -l'   # as root
+twin sh t1 --sudo -- 'pmset -g'          # as root
 twin put t1 build.zip /tmp/build.zip       # files in and out
 ```
 
 ### Images
 
-`images/macos/` holds the steps from a fresh install to a ready image, run through the agent:
+There is one image, and every twin starts from it. `twin image install tahoe` downloads macOS from
+Apple and makes it ready with nobody at the screen:
+
+- the user `twin` (password `twin`, sudo without one), logged in by itself, Setup Assistant done;
+- twin's agent starting at login, allowed Accessibility, Screen Recording and Automation;
+- dark, the lab's wallpaper, no sleep, no automatic updates, no banners or badges, a Retina 3024x1964
+  display (1512x982 points at 2x), 4096 MiB;
+- Xcode's command line tools, Homebrew, git, Node with npm and pnpm, Bun, Python with uv, jq,
+  ripgrep, fd and gh;
+- off: Siri, Spotlight indexing, widgets, Home, calls, photo and media analysis, suggestions,
+  Apple Intelligence and Time Machine, which nobody at the screen uses.
+
+Before it is kept, the machine boots once more until its desktop is drawn, so a clone's first boot
+shows the desktop as soon as its agent answers. A twin that needs one of the services back turns it
+on with a style profile, `{"services": ["spotlight"]}` (also `siri`, `photos`, `widgets`,
+`suggestions`, `home`, `calls`, `intelligence`, `timeMachine`), not with a second image.
 
 ```sh
-twin image install base && twin create prep --from base && twin up prep
-# once by hand, on the screen (twin screenshot, click, type): Setup Assistant with the user
-# twin, password twin, no Apple ID; then images/macos/seed.sh as root, beside a twin binary
-# (shared with --share), which puts the agent in place: from here on, no screen
-twin put prep images/macos/golden.sh /tmp/golden.sh && twin sh prep -- 'sh /tmp/golden.sh'
-twin down prep && twin image make golden --from prep  # no sleep, updates, key repeat; dark
-twin up prep && twin put prep images/macos/dev.sh /tmp/dev.sh
-twin sh prep --timeout 3600000 -- 'sh /tmp/dev.sh'
-twin down prep && twin image make dev --from prep     # Homebrew, git, Node, pnpm, Bun, Python, uv
-twin up prep && twin put prep images/macos/lean.sh /tmp/lean.sh && twin sh prep -- 'sh /tmp/lean.sh'
-twin down prep && twin image make lean --from prep    # nothing nobody at the screen uses
+twin create work --from tahoe && twin up work --wait  # back once its shell runs, about 17 s
+twin create big --from tahoe --cpus 6 --memory 8192   # another size, same disk
 ```
 
-A script goes in as a file: fed through standard input (`sh -s`), the first program in it that
-reads standard input, as `brew install` does, would eat the rest of the script.
-
-```sh
-twin create work --from dev && twin up work --wait  # back once its shell runs, about 20 s
-twin create big --from dev --cpus 6 --memory 8192   # another size, same disk
-```
+`twin image install tahoe --bare` keeps macOS as Apple installs it, at Setup Assistant;
+`twin image prepare <name> --from <bare>` makes the ready image from such a one (about 8 minutes)
+and leaves it as it was, so the 18 GB download is needed once. The steps are the scripts in
+`images/macos/` (`seed.sh` as root at the first boot, then `golden.sh`, `lean.sh`, `dev.sh`),
+carried inside `twin`; they also run by hand through the agent on a machine set up some other
+way. A script goes in as a file: fed through standard input (`sh -s`), the first program in it
+that reads standard input, as `brew install` does, would eat the rest of the script.
 
 A twin takes about its memory plus 1.5 GB of the host for as long as it runs, and gives none
-back: 4096 MiB (the default) is enough for most work. `images/macos/lean.sh`, after `golden.sh`,
-turns off what a machine with nobody at it never uses (Siri, Spotlight indexing, widgets, photo
-analysis, suggestions); `mdfind` finds nothing in such a guest. Stop a twin with `twin down`:
+back: 4096 MiB (the default) is enough for most work. Spotlight indexing is off, so `mdfind`
+finds nothing until a profile turns it on. Stop a twin with `twin down`:
 `--force` pulls the plug, and a macOS guest stopped so boots several times slower the next time.
 
 The guest's user is `twin` with the password `twin` and sudo without a password: a twin is a
 machine to throw away, not to keep secrets in.
+
+What needs the guest's own permissions, and what does not: `twin screenshot`, `click`, `type`,
+`key`, `scroll`, `drag` and `wait` go through the machine's screen from the host and need none.
+Inside the guest, AppleScript that drives other apps needs Automation (System Events, Finder),
+keystrokes and clicks sent by such scripts need Accessibility, and a picture taken inside
+(`screencapture`) needs Screen Recording. The image allows all of them for any agent
+signed as `ai.localix.twin`, so a new build of the agent keeps them; `twin permissions <twin>`
+says what the agent has. A newer agent goes into a guest signed so
+(`codesign --force -s - -i ai.localix.twin twin`, then `twin put` to `/usr/local/bin/twin`); signed
+any other way, it starts with none of them.
 
 `twin` needs the virtualization entitlement to run VMs: `scripts/sign target/release/twin` after a
 build. Apple allows two macOS VMs at a time on one Mac.

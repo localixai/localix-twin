@@ -141,6 +141,25 @@ test('screenshot: --region is cut before scaling', T, async (t) => {
   assertBlocks(img, pattern, { scale: 0.5, rx: 200, ry: 100 })
 })
 
+test('screenshot: --region is read in the last full shot\'s pixels and answered in screen pixels', T, async (t) => {
+  const pattern = gradient(5)
+  const { home } = await screen(t, { width: 800, height: 600, pattern })
+  ok(await twin(['screenshot', 'demo', '--max', '400', '--json'], { home }))
+  const { out, img } = await shot(home, '--region', '50,25,100,60', '--scale', '1')
+  assert.deepEqual(out.region, { x: 100, y: 50, w: 200, h: 120 })
+  assert.deepEqual([img.width, img.height], [200, 120])
+  assertPixels(img, (x, y) => pattern(x + 100, y + 50))
+})
+
+test('screenshot: --region with --space screen is in screen pixels whatever the last shot', T, async (t) => {
+  const pattern = gradient(5)
+  const { home } = await screen(t, { width: 800, height: 600, pattern })
+  ok(await twin(['screenshot', 'demo', '--max', '400', '--json'], { home }))
+  const { out, img } = await shot(home, '--region', '100,50,200,120', '--space', 'screen')
+  assert.deepEqual(out.region, { x: 100, y: 50, w: 200, h: 120 })
+  assertPixels(img, (x, y) => pattern(x + 100, y + 50))
+})
+
 test('screenshot: a screen that does not answer is unreachable, exit 1', T, async (t) => {
   const home = scope(t).tmp()
   const port = await closedPort()

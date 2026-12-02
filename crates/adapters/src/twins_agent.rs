@@ -1,9 +1,11 @@
 //! The operations that go through a twin's agent (docs/CONTRACT.md T17, T18, T20): running a
-//! program, copying files, and applying a style plan step by step.
+//! program, copying files (directories through `twins_tree`), and applying a style plan step by
+//! step.
 
 use crate::agent_client::call;
 use crate::png_file;
 use crate::twins::Twins;
+use crate::twins_tree::Copied;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
@@ -131,28 +133,48 @@ impl Twins {
         crate::agent_client::sh(agent(&rec)?, Value::Object(m), input, on)
     }
 
-    /// Copies a host file into the twin.
+    /// Copies a host file, or a directory whole, into the twin.
     ///
     /// # Errors
-    /// `usage` for a host file that cannot be read, then as `exec`.
-    pub fn put(&self, name: &str, local: &str, remote: &str) -> Result<(), Failure> {
+    /// `usage` for a host file that cannot be read, then as `exec` or `put_tree`.
+    pub fn put(&self, name: &str, local: &str, remote: &str) -> Result<Copied, Failure> {
         let rec = self.record(name)?;
-        put_bytes(agent(&rec)?, &read_host(local)?, remote)
+        if Path::new(local).is_dir() {
+            return self
+                .put_tree(name, Path::new(local), remote)
+                .map(|()| Copied::Dir);
+        }
+        put_bytes(agent(&rec)?, &read_host(local)?, remote).map(|()| Copied::File)
     }
 
-    /// Copies a file out of the twin.
+    /// Writes `bytes` to the twin's file `remote`.
+    ///
+    /// # Errors
+    /// As `exec`.
+    pub(crate) fn put_data(&self, name: &str, bytes: &[u8], remote: &str) -> Result<(), Failure> {
+        let rec = self.record(name)?;
+        put_bytes(agent(&rec)?, bytes, remote)
+    }
+
+    /// Copies a file, or a directory whole, out of the twin.
     ///
     /// # Errors
     /// `guest` for a remote file that cannot be read, `engine` when the host refuses, then as `exec`.
-    pub fn get(&self, name: &str, remote: &str, local: &str) -> Result<(), Failure> {
+    pub fn get(&self, name: &str, remote: &str, local: &str) -> Result<Copied, Failure> {
         let rec = self.record(name)?;
+        if self.is_remote_dir(name, remote)? {
+            return self
+                .get_tree(name, remote, Path::new(local))
+                .map(|()| Copied::Dir);
+        }
         let v = call(agent(&rec)?, json!({ "op": "get", "path": remote }))?;
         let data = v.get("data").and_then(Value::as_str).unwrap_or_default();
         let bytes = STANDARD
             .decode(data)
             .map_err(|e| Failure::new(Code::Guest, format!("the agent sent bad base64: {e}")))?;
         std::fs::write(local, bytes)
-            .map_err(|e| Failure::new(Code::Engine, format!("{local}: {e}")))
+            .map_err(|e| Failure::new(Code::Engine, format!("{local}: {e}")))?;
+        Ok(Copied::File)
     }
 
     /// The style plan of a profile file for an OS.
@@ -188,19 +210,6 @@ impl Twins {
             })?;
         }
         Ok(steps)
-    }
-}
-
-/// A file `twin` carries.
-fn asset(name: &str) -> Result<&'static str, Failure> {
-    match name {
-        twin_core::style_macos::RESOLUTION_ASSET => {
-            Ok(include_str!("../assets/set-resolution.swift"))
-        }
-        other => Err(Failure::new(
-            Code::Engine,
-            format!("twin carries no file {other}"),
-        )),
     }
 }
 
@@ -243,7 +252,6 @@ fn apply_step(url: &AgentUrl, step: &Step) -> Result<(), Failure> {
             let bytes = match source {
                 Source::Color(c) => png_file::solid(rgb(c), WALLPAPER_SIDE, WALLPAPER_SIDE)?,
                 Source::Path(p) => read_host(p)?,
-                Source::Asset(name) => asset(name)?.as_bytes().to_vec(),
             };
             put_bytes(url, &bytes, to)
         }
