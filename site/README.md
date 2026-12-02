@@ -36,12 +36,14 @@ npm run check        # the layers, the types, the build, the docs' standard
 ```sh
 cp ../target/release/twin /tmp/twin-demo/bin/twin    # a signed release build
 asciinema rec --headless --window-size 96x26 -c "expect scripts/record-demo.exp /tmp/twin-demo/bin" raw.cast
-python3 scripts/polish-cast.py raw.cast public/demo.cast
+node scripts/cast-pace.mjs raw.cast public/demo.cast content/demo.pace.json
 ```
 
-The run needs the `tahoe-dev` image and no twin named `work`. The polish keeps every line and
-every time `twin` printed; it sets the pace (keys, a beat before Enter, a pause to read each
-result, the boot and the shutdown as short waits) and cuts the window to 16 rows.
+The run needs the `tahoe-dev` image and no twin named `work`. The template's `cast-pace.mjs`
+keeps every line and every time `twin` printed and sets the pace: keys typed one by one, a beat
+before Enter, a pause to read each result, the boot and the shutdown as short waits.
+`content/demo.pace.json` names the four chapters and the command whose lines arrive a second
+apart. It ends by naming the frame's shape; `--film-aspect` in `content/theme.css` is that value.
 
 ## Publishing
 

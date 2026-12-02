@@ -1,0 +1,11 @@
+{
+  "title": "twin on a Mac",
+  "chapters": [
+    ["twin create", "Make a twin"],
+    ["twin sh work -- 'sw_vers", "Run commands"],
+    ["twin screenshot", "See its screen"],
+    ["twin down", "Throw it away"]
+  ],
+  "stream": ["twin sh work -- 'for i in"],
+  "drop": ["spawn "]
+}

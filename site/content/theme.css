@@ -9,8 +9,8 @@
 }
 */
 
-/* The demo is a short shell session, about twenty lines at its end: a wider, lower frame than
-   the template's (made for a full-screen agent) holds it without a half-empty window. */
-.hero .film {
-  aspect-ratio: 1.52;
+/* The demo is a short shell session, 73 columns by 18 rows at its end (scripts/cast-pace.mjs
+   reports it): a wider, lower frame than the template's, made for a full-screen program. */
+:root {
+  --film-aspect: 1.52;
 }
