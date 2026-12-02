@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 use std::time::Duration;
 use twin_adapters::engine::{Down, Up};
 use twin_adapters::twins::Twins;
+use twin_core::bundle::Size;
 use twin_core::code::Failure;
 use twin_core::geometry::{DEFAULT_MAX, Region, ShotSpec};
 use twin_core::plan::to_json;
@@ -82,9 +83,18 @@ fn dispatch(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fail
             )?;
             Ok(vec![text(format!("attached {}", r.name))])
         }
-        "twin_create" => twins
-            .create(arg(a, "name")?, arg(a, "from")?)
-            .map(|r| vec![text(format!("created {}", r.name))]),
+        "twin_create" => {
+            let size = Size {
+                cpus: a
+                    .get("cpus")
+                    .and_then(Value::as_u64)
+                    .map(|c| u32::try_from(c).unwrap_or(u32::MAX)),
+                memory_mib: a.get("memoryMib").and_then(Value::as_u64),
+            };
+            twins
+                .create(arg(a, "name")?, arg(a, "from")?, size)
+                .map(|r| vec![text(format!("created {}", r.name))])
+        }
         "twin_up" => {
             let fresh = a.get("fresh").and_then(Value::as_bool).unwrap_or(false);
             let name = arg(a, "name")?;

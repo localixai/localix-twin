@@ -122,6 +122,8 @@ twin down prep && twin image make golden --from prep  # no sleep, updates, key r
 twin up prep && twin put prep images/macos/dev.sh /tmp/dev.sh
 twin sh prep --timeout 3600000 -- 'sh /tmp/dev.sh'
 twin down prep && twin image make dev --from prep     # Homebrew, git, Node, pnpm, Bun, Python, uv
+twin up prep && twin put prep images/macos/lean.sh /tmp/lean.sh && twin sh prep -- 'sh /tmp/lean.sh'
+twin down prep && twin image make lean --from prep    # nothing nobody at the screen uses
 ```
 
 A script goes in as a file: fed through standard input (`sh -s`), the first program in it that
@@ -129,7 +131,14 @@ reads standard input, as `brew install` does, would eat the rest of the script.
 
 ```sh
 twin create work --from dev && twin up work         # about 15 s to a ready shell
+twin create big --from dev --cpus 6 --memory 8192   # another size, same disk
 ```
+
+A twin takes about its memory plus 1.5 GB of the host for as long as it runs, and gives none
+back: 4096 MiB (the default) is enough for most work. `images/macos/lean.sh`, after `golden.sh`,
+turns off what a machine with nobody at it never uses (Siri, Spotlight indexing, widgets, photo
+analysis, suggestions); `mdfind` finds nothing in such a guest. Stop a twin with `twin down`:
+`--force` pulls the plug, and a macOS guest stopped so boots several times slower the next time.
 
 The guest's user is `twin` with the password `twin` and sudo without a password: a twin is a
 machine to throw away, not to keep secrets in.

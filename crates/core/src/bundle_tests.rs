@@ -1,6 +1,7 @@
 //! vm.json, run.json and Tart's config.json.
 
-use super::{Bundle, RunRecord};
+use super::{Bundle, RunRecord, Size};
+use crate::code::Code;
 
 const TART: &str = r#"{"arch":"arm64","cpuCount":4,"cpuCountMin":2,"diskFormat":"raw",
 "display":{"height":768,"width":1024},"ecid":"SUQ=","hardwareModel":"SFc=","macAddress":"2e:f5:12:3a:bf:bb",
@@ -78,4 +79,46 @@ fn an_install_takes_what_is_asked_raised_to_what_the_image_needs() {
     );
     assert_eq!((b.cpus, b.memory_mib), (8, 16384));
     assert_eq!(Bundle::from_json(&b.to_json()), Ok(b));
+}
+
+#[test]
+fn sized_keeps_what_it_does_not_name_and_refuses_too_small() {
+    let b = Bundle::for_install("hw".into(), "id".into(), "m".into(), (4, 8192), (2, 0));
+    let same = b.sized(Size::default()).unwrap();
+    assert_eq!((same.cpus, same.memory_mib), (4, 8192));
+    let less = b
+        .sized(Size {
+            cpus: None,
+            memory_mib: Some(4096),
+        })
+        .unwrap();
+    assert_eq!(
+        (less.cpus, less.memory_mib, less.machine_id.as_str()),
+        (4, 4096, "id")
+    );
+    let more = b
+        .sized(Size {
+            cpus: Some(6),
+            memory_mib: None,
+        })
+        .unwrap();
+    assert_eq!((more.cpus, more.memory_mib), (6, 8192));
+    assert_eq!(
+        b.sized(Size {
+            cpus: Some(1),
+            memory_mib: None
+        })
+        .unwrap_err()
+        .code,
+        Code::Usage
+    );
+    assert_eq!(
+        b.sized(Size {
+            cpus: None,
+            memory_mib: Some(1024)
+        })
+        .unwrap_err()
+        .code,
+        Code::Usage
+    );
 }

@@ -39,7 +39,7 @@ pub(crate) fn tools() -> Vec<Value> {
         tool(
             "twin_create",
             "Make a vz twin (a macOS VM of this Mac) from an image, another twin or a Tart VM folder: an instant copy-on-write clone.",
-            json!({ "name": name(), "from": s("an image name, a twin name, or a Tart VM folder") }),
+            create_props(),
             &["name", "from"],
         ),
         tool(
@@ -121,4 +121,14 @@ pub(crate) fn tools() -> Vec<Value> {
             &["name", "profile"],
         ),
     ]
+}
+
+/// `twin_create`'s properties: the source and, optionally, the clone's size.
+fn create_props() -> Value {
+    json!({
+        "name": name(),
+        "from": s("an image name, a twin name, or a Tart VM folder"),
+        "cpus": json!({ "type": "integer", "minimum": 2, "description": "processors; the source's when left out" }),
+        "memoryMib": json!({ "type": "integer", "minimum": 2048, "description": "memory in MiB; the source's when left out" })
+    })
 }

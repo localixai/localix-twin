@@ -68,11 +68,16 @@ const SPECS: &[Spec] = &[
     spec(&["guest", "serve"], 0, &["--listen"], &[]),
     spec(&["mcp"], 0, &[], &[]),
     spec(&["bench"], 0, &[], &[]),
-    spec(&["create"], 1, &["--from"], &[]),
+    spec(&["create"], 1, &["--from", "--cpus", "--memory"], &[]),
     spec(&["up"], 1, &["--share"], &["--fresh"]),
     spec(&["down"], 1, &[], &["--suspend", "--force"]),
     spec(&["run"], 1, &["--share"], &["--fresh"]),
-    spec(&["image", "make"], 1, &["--from"], &[]),
+    spec(
+        &["image", "make"],
+        1,
+        &["--from", "--cpus", "--memory"],
+        &[],
+    ),
     spec(
         &["image", "install"],
         1,

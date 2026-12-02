@@ -10,6 +10,7 @@ use twin_adapters::engine::{Down, Up};
 use twin_adapters::twins::Twins;
 use twin_adapters::twins_install::Install;
 use twin_adapters::vz_runner::Options;
+use twin_core::bundle::Size;
 use twin_core::code::Failure;
 
 fn shares(a: &Args) -> Vec<String> {
@@ -66,7 +67,7 @@ pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
         ipsw: a.value("--ipsw").map(PathBuf::from),
         disk_gib: n("--disk", 64)?,
         cpus: u32::try_from(n("--cpus", 4)?).map_err(|e| Failure::usage(format!("--cpus: {e}")))?,
-        memory_mib: n("--memory", 8192)?,
+        memory_mib: n("--memory", 4096)?,
     };
     let b = Twins::image_install_from_main(home, &name, how, |line| {
         let mut e = std::io::stderr();
@@ -92,7 +93,7 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
             let from = a
                 .value("--from")
                 .ok_or_else(|| Failure::usage("create needs --from <image|twin|tart-vm-folder>"))?;
-            let r = twins.create(name, from)?;
+            let r = twins.create(name, from, size(a)?)?;
             out(
                 json!({ "created": r.name.as_str() }),
                 format!("created {name} from {from}"),
@@ -125,7 +126,7 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
             let from = a
                 .value("--from")
                 .ok_or_else(|| Failure::usage("image make needs --from"))?;
-            twins.image_make(name, from)?;
+            twins.image_make(name, from, size(a)?)?;
             out(
                 json!({ "image": name }),
                 format!("image {name} made from {from}"),
@@ -150,4 +151,19 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
         }
         other => Err(Failure::usage(format!("no command {}", other.join(" ")))),
     }
+}
+
+/// `--cpus` and `--memory` (MiB), where given.
+fn size(a: &Args) -> Result<Size, Failure> {
+    let cpus = a
+        .value("--cpus")
+        .map(|t| crate::commands::num::<u64>("--cpus", t))
+        .transpose()?
+        .map(|c| u32::try_from(c).map_err(|e| Failure::usage(format!("--cpus: {e}"))))
+        .transpose()?;
+    let memory_mib = a
+        .value("--memory")
+        .map(|t| crate::commands::num::<u64>("--memory", t))
+        .transpose()?;
+    Ok(Size { cpus, memory_mib })
 }

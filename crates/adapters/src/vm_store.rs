@@ -13,7 +13,7 @@ use nix::unistd::Pid;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use twin_core::bundle::{Bundle, RunRecord};
+use twin_core::bundle::{Bundle, RunRecord, Size};
 use twin_core::code::{Code, Failure};
 
 /// The bundle's description.
@@ -123,11 +123,12 @@ pub fn make(dir: &Path, bundle: &Bundle, files: &[(PathBuf, &str)]) -> Result<()
     made
 }
 
-/// Clones the bundle at `from` to `to` with a new identity.
+/// Clones the bundle at `from` to `to` with a new identity, at `size` where it names one.
 ///
 /// # Errors
-/// `not_found`, `engine` while `from` runs or when cloning fails, `exists`.
-pub fn clone(from: &Path, to: &Path) -> Result<Bundle, Failure> {
+/// `not_found`, `engine` while `from` runs or when cloning fails, `exists`, `usage` for a size
+/// below the least.
+pub fn clone(from: &Path, to: &Path, size: Size) -> Result<Bundle, Failure> {
     let b = read(from)?;
     if running(from).is_some() {
         return Err(Failure::new(
@@ -136,7 +137,7 @@ pub fn clone(from: &Path, to: &Path) -> Result<Bundle, Failure> {
         ));
     }
     // The machine identifier stays: the guest's macOS is bound to it. Only the MAC is new.
-    let b = b.with_mac(random_mac()?);
+    let b = b.with_mac(random_mac()?).sized(size)?;
     make(to, &b, &[(from.join(DISK), DISK), (from.join(AUX), AUX)])?;
     Ok(b)
 }
@@ -145,7 +146,7 @@ pub fn clone(from: &Path, to: &Path) -> Result<Bundle, Failure> {
 ///
 /// # Errors
 /// `engine` for a folder that is no Tart VM, `unsupported` for a Linux one, then as `make`.
-pub fn import_tart(from: &Path, to: &Path) -> Result<Bundle, Failure> {
+pub fn import_tart(from: &Path, to: &Path, size: Size) -> Result<Bundle, Failure> {
     let missing: Vec<&str> = ["config.json", "disk.img", "nvram.bin"]
         .into_iter()
         .filter(|f| !from.join(f).is_file())
@@ -162,7 +163,7 @@ pub fn import_tart(from: &Path, to: &Path) -> Result<Bundle, Failure> {
     }
     let config = from.join("config.json");
     let text = fs::read_to_string(&config).map_err(|e| io("cannot read", &config, &e))?;
-    let b = Bundle::from_tart(&text, random_mac()?)?;
+    let b = Bundle::from_tart(&text, random_mac()?)?.sized(size)?;
     make(
         to,
         &b,

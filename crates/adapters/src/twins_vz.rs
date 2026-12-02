@@ -7,7 +7,7 @@ use crate::vm_store::{self, AGENT};
 use crate::vz_runner::{self, Options};
 use std::fs;
 use std::path::PathBuf;
-use twin_core::bundle::{Bundle, RunRecord};
+use twin_core::bundle::{Bundle, RunRecord, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::name::TwinName;
 use twin_core::record::{EngineKind, Os, Record};
@@ -21,12 +21,13 @@ impl Twins {
         source(from, &self.store.images(), &self.store.twins())
     }
 
-    /// Makes a `vz` twin from `from`: an image, a twin, or a Tart VM folder. Nothing is recorded
-    /// when it fails.
+    /// Makes a `vz` twin from `from`: an image, a twin, or a Tart VM folder, at `size` where it
+    /// names one. Nothing is recorded when it fails.
     ///
     /// # Errors
-    /// `invalid_name`, `exists`, `not_found`, `engine` for a folder that is no VM image.
-    pub fn create(&self, name: &str, from: &str) -> Result<Record, Failure> {
+    /// `invalid_name`, `exists`, `not_found`, `engine` for a folder that is no VM image, `usage`
+    /// for a size below the least.
+    pub fn create(&self, name: &str, from: &str, size: Size) -> Result<Record, Failure> {
         let name = TwinName::parse(name)?;
         let src = self.bundle_of(from)?;
         let dir = self.store.dir(&name);
@@ -40,8 +41,8 @@ impl Twins {
         };
         self.store.create(&rec)?;
         let made = match src {
-            Source::Bundle(p) => vm_store::clone(&p, &dir.join("vm")),
-            Source::Tart(p) => vm_store::import_tart(&p, &dir.join("vm")),
+            Source::Bundle(p) => vm_store::clone(&p, &dir.join("vm"), size),
+            Source::Tart(p) => vm_store::import_tart(&p, &dir.join("vm"), size),
         };
         if let Err(e) = made {
             let _ = fs::remove_dir_all(&dir);
@@ -119,18 +120,19 @@ impl Twins {
         Ok(self.store.images().join(TwinName::parse(name)?.as_str()))
     }
 
-    /// Makes image `name` from an image, a stopped twin, or a Tart VM folder.
+    /// Makes image `name` from an image, a stopped twin, or a Tart VM folder, at `size` where it
+    /// names one: an image of another size costs no disk.
     ///
     /// # Errors
-    /// `invalid_name`, `exists`, `not_found`, `engine`.
-    pub fn image_make(&self, name: &str, from: &str) -> Result<Bundle, Failure> {
+    /// `invalid_name`, `exists`, `not_found`, `engine`, `usage` for a size below the least.
+    pub fn image_make(&self, name: &str, from: &str, size: Size) -> Result<Bundle, Failure> {
         let to = self.image_dir(name)?;
         fs::create_dir_all(self.store.images()).map_err(|e| {
             Failure::new(Code::Engine, format!("cannot make the images' folder: {e}"))
         })?;
         match self.bundle_of(from)? {
-            Source::Bundle(p) => vm_store::clone(&p, &to),
-            Source::Tart(p) => vm_store::import_tart(&p, &to),
+            Source::Bundle(p) => vm_store::clone(&p, &to, size),
+            Source::Tart(p) => vm_store::import_tart(&p, &to, size),
         }
     }
 

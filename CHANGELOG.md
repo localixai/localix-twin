@@ -22,6 +22,12 @@
   About 7 ms a command on a macOS twin.
 - `twin down` asks the guest's agent to shut the system down; the power button, which a macOS
   guest answers with a dialog, only when there is no agent.
+- `twin create` and `twin image make` take `--cpus` and `--memory`: a clone or an image of
+  another size from the same disk. `twin image install` defaults to 4096 MiB (was 8192): a twin
+  holds its memory plus about 1.5 GB of the host while it runs.
+- `images/macos/lean.sh`: Siri, Spotlight indexing, widgets, photo and media analysis,
+  suggestions and Time Machine off; the host's processor in the first minute of idle went from
+  about 10% to 2–6%.
 - `images/macos/golden.sh` and `dev.sh`: the steps from a fresh install to a golden image and to
   one with Homebrew, git, Node, pnpm, Bun, Python and uv.
 - A plugin for Claude Code and for clients of the Agent Plugins core, with two skills, in

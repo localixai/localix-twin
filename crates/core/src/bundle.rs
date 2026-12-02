@@ -7,6 +7,19 @@ use serde::{Deserialize, Serialize};
 
 /// The format version of `vm.json`.
 pub const BUNDLE_VERSION: u32 = 1;
+/// The fewest processors a twin may have.
+pub const MIN_CPUS: u32 = 2;
+/// The least memory a twin may have, in MiB.
+pub const MIN_MEMORY_MIB: u64 = 2048;
+
+/// A size asked for a twin: what is `None` stays as the source has it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Size {
+    /// Processors.
+    pub cpus: Option<u32>,
+    /// Memory in MiB.
+    pub memory_mib: Option<u64>,
+}
 
 /// The display in pixels; 144 pixels per inch makes a Retina guest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -94,6 +107,28 @@ impl Bundle {
     #[must_use]
     pub fn to_json(&self) -> String {
         serde_json::to_string_pretty(self).unwrap_or_default()
+    }
+
+    /// The same machine with `size`'s processors and memory where it names them.
+    ///
+    /// # Errors
+    /// `usage` below [`MIN_CPUS`] or [`MIN_MEMORY_MIB`].
+    pub fn sized(&self, size: Size) -> Result<Self, Failure> {
+        if let Some(c) = size.cpus.filter(|&c| c < MIN_CPUS) {
+            return Err(Failure::usage(format!(
+                "{c} processors: a twin needs at least {MIN_CPUS}"
+            )));
+        }
+        if let Some(m) = size.memory_mib.filter(|&m| m < MIN_MEMORY_MIB) {
+            return Err(Failure::usage(format!(
+                "{m} MiB: a twin needs at least {MIN_MEMORY_MIB} MiB"
+            )));
+        }
+        Ok(Self {
+            cpus: size.cpus.unwrap_or(self.cpus),
+            memory_mib: size.memory_mib.unwrap_or(self.memory_mib),
+            ..self.clone()
+        })
     }
 
     /// The same machine on another network card: a clone's. The machine identifier stays.
