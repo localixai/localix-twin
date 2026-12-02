@@ -22,16 +22,27 @@ fn pointer_at(acts: &[Act], t: f64) -> Option<(f64, f64)> {
         .map(|(_, x, y)| (x, y))
 }
 
-/// Gives each typing act the area its text appeared in, from a frame of the video just before
-/// it and one just after: the camera then films the line, not the pointer. A video whose frames
-/// cannot be read leaves the acts as they were, and the camera falls back on the pointer.
+/// Typing shorter than this is a key (Return, a shortcut) or a paste: what it changes is not a
+/// line of text, so the camera stays with the pointer.
+const MIN_TYPING_MS: f64 = 100.0;
+
+/// When the frame "a moment into" a typing is taken: after its first keys, well before its end.
+fn early(t: f64, until: f64) -> f64 {
+    t + ((until - t) * 0.3).max(150.0).min((until - t) * 0.6)
+}
+
+/// Gives each typing act the line its text appeared in, from frames of the video just before it,
+/// a moment into it and just after it (`typed_area::line`): the camera then films the line, not
+/// the pointer. A video whose frames cannot be read leaves the acts as they were, and the camera
+/// falls back on the pointer.
 pub(crate) fn with_typed_areas(video: &Path, acts: &mut Acts) {
     let typing: Vec<(usize, f64, f64)> = acts
         .acts
         .iter()
         .enumerate()
         .filter_map(|(i, a)| match *a {
-            Act::Type { t, until, .. } => Some((i, t, until)),
+            Act::Type { t, until, .. } if until - t >= MIN_TYPING_MS => Some((i, t, until)),
+            Act::Type { .. } => None,
             Act::Point { .. } | Act::Press { .. } => None,
         })
         .collect();
@@ -40,14 +51,16 @@ pub(crate) fn with_typed_areas(video: &Path, acts: &mut Acts) {
     }
     let times: Vec<f64> = typing
         .iter()
-        .flat_map(|&(_, t, until)| [(t - 120.0).max(0.0), until + 400.0])
+        .flat_map(|&(_, t, until)| [(t - 120.0).max(0.0), early(t, until), until + 400.0])
         .collect();
     let Ok(stills) = twin_vz::stills(video, &times, STILL_WIDTH) else {
         return;
     };
     let mut stills = stills.into_iter();
     for (i, t, _) in typing {
-        let (Some(Some(before)), Some(Some(after))) = (stills.next(), stills.next()) else {
+        let (Some(Some(before)), Some(Some(mid)), Some(Some(after))) =
+            (stills.next(), stills.next(), stills.next())
+        else {
             continue;
         };
         #[expect(clippy::cast_precision_loss, reason = "a frame's size, far below 2^52")]
@@ -70,7 +83,13 @@ pub(crate) fn with_typed_areas(video: &Path, acts: &mut Acts) {
                 })
                 .collect(),
         };
-        let found = typed_area::changed(&luma(before), &luma(after), pointer, POINTER_RADIUS / kx);
+        let found = typed_area::line(
+            &luma(before),
+            &luma(mid),
+            &luma(after),
+            pointer,
+            POINTER_RADIUS / kx,
+        );
         if let (Some(area), Some(Act::Type { area: slot, .. })) = (found, acts.acts.get_mut(i)) {
             *slot = Some(area.scaled(kx, ky));
         }

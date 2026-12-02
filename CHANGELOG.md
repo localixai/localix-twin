@@ -19,7 +19,8 @@
   `twin_record_camera`, `camera`, `zoom`, `aspect`, `clicks` on `twin_record_start`.
 - The live camera, smoother and sharper (T51): the zoom eases in on a two-stage spring so it
   starts without a jolt and is in by the press; while text is typed it frames the line that
-  appeared (found from the video's frames before and after) instead of the pointer; the picture
+  grew (found from the video's frames before, during and after; a title, a results list or an icon
+  beside it left out) instead of the pointer, and a single key no longer moves it; the picture
   is scaled with a Lanczos filter and sharpened as much as it is enlarged. `--preset short|demo|
   square|screen` names a lens, `--from` and `--to` film a part, `--out` names the file. MCP:
   `preset`, `from`, `to`, `out` on `twin_record_camera`.

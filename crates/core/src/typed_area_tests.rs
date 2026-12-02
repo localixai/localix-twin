@@ -48,3 +48,42 @@ fn nothing_changed_or_different_sizes_give_none() {
     assert_eq!(changed(&before, &blank(100, 100, 30), None, 0.0), None);
     assert_eq!(changed(&blank(0, 0, 0), &blank(0, 0, 0), None, 0.0), None);
 }
+
+#[test]
+fn the_line_is_what_grew_not_the_results_below_or_an_icon_at_its_end() {
+    // A search field: the query grows, results appear and change below it, an icon at the far
+    // end of the field changes with them.
+    let before = blank(200, 100, 30);
+    let mut early = before.clone();
+    paint(&mut early, 40, 20, 52, 28, 220);
+    paint(&mut early, 30, 40, 170, 90, 90);
+    paint(&mut early, 180, 20, 188, 28, 120);
+    let mut after = early.clone();
+    paint(&mut after, 52, 20, 100, 28, 220);
+    paint(&mut after, 30, 40, 170, 60, 150);
+    paint(&mut after, 180, 20, 188, 28, 200);
+    let a = line(&before, &early, &after, None, 0.0).unwrap();
+    assert_eq!((a.x0, a.y0, a.x1, a.y1), (40.0, 20.0, 100.0, 28.0));
+}
+
+#[test]
+fn a_title_that_changed_with_the_first_key_is_left_out() {
+    // A document: "Edited" appears in the title with the first key, the text grows below.
+    let before = blank(200, 100, 30);
+    let mut early = before.clone();
+    paint(&mut early, 90, 8, 130, 14, 200);
+    paint(&mut early, 20, 50, 30, 58, 220);
+    let mut after = early.clone();
+    paint(&mut after, 30, 50, 140, 58, 220);
+    paint(&mut after, 20, 61, 60, 69, 220);
+    let a = line(&before, &early, &after, None, 0.0).unwrap();
+    assert_eq!((a.x0, a.y0, a.x1, a.y1), (20.0, 50.0, 140.0, 69.0));
+}
+
+#[test]
+fn nothing_that_grew_gives_no_line() {
+    let before = blank(200, 100, 30);
+    let mut after = before.clone();
+    paint(&mut after, 40, 50, 120, 58, 220);
+    assert_eq!(line(&before, &after, &after, None, 0.0), None);
+}
