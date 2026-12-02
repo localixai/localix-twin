@@ -1,41 +1,82 @@
 import type { SiteConfig } from '@/shared/config';
 
-// What the site knows about itself. Replace every value: the name, where it is published, the
-// repository, how the product is installed.
-const GITHUB = 'https://github.com/rsaryev/llx-sitekit';
+// What the site knows about itself: the product's name, where the site is to be published, the
+// repository, how twin is installed.
+const GITHUB = 'https://github.com/localixai/localix-twin';
+const URL = 'https://twin.localix.ai';
 const DESCRIPTION =
-  'llx-sitekit is the landing page and documentation site every llx project starts from: write the content, keep the design, and take each improvement of the template with one merge.';
+  'A second computer for your agent, or for you: macOS virtual machines on your Mac that an agent can see, click, type into and run commands in, while you keep your own screen.';
 
 const site: SiteConfig = {
-  name: 'sitekit',
-  title: 'llx-sitekit — the landing and docs template',
+  name: 'localix-twin',
+  // The family's pattern, "<Product>: <its line>".
+  title: 'localix-twin: a second computer for your agent',
   description: DESCRIPTION,
-  url: 'https://sitekit.llx.sh',
+  url: URL,
   github: GITHUB,
+  // The binary first (the engine), then the plugin, its first client.
   install: [
-    ['git', 'git clone https://github.com/rsaryev/llx-sitekit my-site'],
-    ['GitHub CLI', 'gh repo create my-site --template rsaryev/llx-sitekit --clone'],
+    [
+      'Build twin',
+      'git clone https://github.com/localixai/localix-twin && cd localix-twin\ncargo build --release && scripts/sign target/release/twin',
+    ],
+    [
+      'Claude Code',
+      'claude plugin marketplace add localixai/localix-twin\nclaude plugin install localix-twin@localix-twin',
+    ],
   ],
-  image: { path: '/og.png', alt: 'llx-sitekit: the landing and docs template, with a site made from it in three commands' },
+  image: {
+    path: '/og.png',
+    alt: 'localix-twin: a macOS twin started from a terminal, ready for commands in about 16 seconds',
+  },
   bar: {
     links: [
       { label: 'Docs', href: '/docs' },
-      { label: 'UI kit', href: '/kit' },
       { label: 'Changelog', href: `${GITHUB}/blob/main/CHANGELOG.md` },
       { label: 'GitHub', href: GITHUB },
     ],
-    action: { label: 'Start a site', href: '/#start' },
+    action: { label: 'Install', href: '/#start' },
   },
+  maker: { label: 'Localix Lab', href: 'https://localix.ai' },
+  support: { label: 'Buy us a coffee', href: 'https://buymeacoffee.com/localix' },
   footer: {
-    note: 'llx-sitekit is MIT-licensed and open source.',
+    note: 'localix-twin is MIT-licensed.',
     links: [
       { label: 'Docs', href: '/docs' },
-      { label: 'UI kit', href: '/kit' },
       { label: 'GitHub', href: GITHUB },
       { label: 'Changelog', href: `${GITHUB}/blob/main/CHANGELOG.md` },
     ],
   },
-  llms: '> llx-sitekit is a template for a product site: a landing page and docs, static, built with Vite and React.',
+  // The landing's WebSite gets these: what it is, beyond a page about it.
+  jsonLd: {
+    mainEntity: {
+      '@type': 'SoftwareApplication',
+      '@id': `${URL}/#app`,
+      name: 'localix-twin',
+      applicationCategory: 'DeveloperApplication',
+      applicationSubCategory: 'Virtual machines for agents',
+      operatingSystem: 'macOS on Apple silicon',
+      url: `${URL}/`,
+      description: DESCRIPTION,
+      image: `${URL}/og.png`,
+      license: 'https://opensource.org/licenses/MIT',
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      codeRepository: GITHUB,
+      sameAs: [GITHUB],
+      author: { '@type': 'Organization', name: 'Localix Lab', url: 'https://localix.ai' },
+    },
+    inLanguage: 'en',
+  },
+  // Usage statistics: Google Analytics 4, only after a visitor's yes (the lab's one property).
+  analytics: {
+    ga4: 'G-Q8WCW7ZLDD',
+    notice: 'We count visits with Google Analytics, only with your yes, to see which pages help.',
+    privacy: 'https://localix.ai/privacy',
+  },
+  // IndexNow: the lab's one key, on every site (lab-seo indexnow announces their pages).
+  indexnow: '11254c49281269eef603b4537b75fb4c',
+  llms: `> ${DESCRIPTION}`,
 };
 
 export default site;

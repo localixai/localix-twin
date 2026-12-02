@@ -6,6 +6,7 @@ mod cli;
 mod commands;
 mod commands_sh;
 mod commands_vz;
+mod help;
 mod mcp;
 mod mcp_schema;
 mod mcp_tools;
@@ -60,6 +61,10 @@ fn fail(f: &Failure, json: bool) -> ExitCode {
 
 fn main() -> ExitCode {
     let argv: Vec<String> = std::env::args().skip(1).collect();
+    if help::wanted(&argv) {
+        let _ = write!(std::io::stdout(), "{}", help::TEXT);
+        return ExitCode::SUCCESS;
+    }
     let args = match cli::parse(&argv) {
         Ok(a) => a,
         Err((f, json)) => return fail(&f, json),

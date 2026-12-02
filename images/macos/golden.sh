@@ -16,8 +16,16 @@ say "keys: no auto-repeat"
 defaults write -g AppleInterfaceStyle Dark
 defaults write com.apple.WindowManager StandardHideWidgets -bool true
 defaults write com.apple.WindowManager StageManagerHideWidgets -bool true
+defaults write com.apple.WindowManager EnableStandardClickToShowDesktop -bool false
 defaults write com.apple.dock show-recents -bool false
-say "look: dark, no widgets"
+# WindowManager keeps its settings in memory and writes them back when it quits: it is stopped so
+# it starts again reading these.
+killall WindowManager 2>/dev/null
+# A dark, plain wallpaper. System Events asks once whether twin may control it; the image's setup
+# allows that, and every clone keeps the answer.
+osascript -e 'tell application "System Events" to tell every desktop to set picture to "/System/Library/Desktop Pictures/Solid Colors/Black.png"' >/dev/null 2>&1 ||
+  say "wallpaper: System Events is not allowed yet; allow twin on the twin's screen, then run again"
+say "look: dark, no widgets, a plain wallpaper"
 
 # Never asleep, never a screen saver.
 defaults -currentHost write com.apple.screensaver idleTime 0

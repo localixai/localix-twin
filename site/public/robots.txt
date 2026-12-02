@@ -2,4 +2,4 @@ User-agent: *
 Allow: /
 Disallow: /kit
 Disallow: /og-card.html
-Sitemap: https://sitekit.llx.sh/sitemap.xml
+Sitemap: https://twin.localix.ai/sitemap.xml

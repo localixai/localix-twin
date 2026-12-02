@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<title>localix-twin social card</title>
+<!-- The source of public/og.png: 2400×1260 (drawn at 1200×630), rendered by a headless browser (see scripts/og.mjs). -->
+<style>
+@font-face{font-family:H;src:url('../public/fonts/dm-sans.woff2');font-weight:100 1000}
+@font-face{font-family:S;src:url('../public/fonts/inter.woff2');font-weight:100 900}
+@font-face{font-family:M;src:url('../public/fonts/fragment-mono.woff2')}
+html,body{margin:0;width:1200px;height:630px;overflow:hidden;background:#070707;color:#f4f4f4}
+.logo{position:absolute;left:80px;top:64px;width:56px;height:56px}
+.url{position:absolute;right:80px;top:78px;font:400 22px/1 M,monospace;color:#9a9a9a}
+h1{position:absolute;left:80px;top:168px;margin:0;font:700 78px/1.02 H,sans-serif;letter-spacing:-0.05em}
+.chip{display:inline-block;padding:0 .1em .04em;border-radius:.08em;background:#f4f4f4;color:#070707;transform:rotate(-1.5deg)}
+p{position:absolute;left:80px;top:400px;width:540px;margin:0;font:400 26px/1.4 S,sans-serif;color:#b3b3b3}
+.term{position:absolute;left:690px;right:-40px;top:210px;bottom:-40px;border-radius:14px;background:#0f0f0f;box-shadow:0 1px 0 rgb(255 255 255/.03) inset,0 40px 90px -40px #000;padding:28px 32px;font:400 17px/1.8 M,monospace;color:#b3b3b3;white-space:pre}
+.k{color:#8bd49c}.e{color:#ee6a5b}.w{color:#f0c36d}.i{color:#6cc1ee}.d{color:#777}.c{color:#f4f4f4}
+.fade{position:absolute;inset:auto 0 0 0;height:150px;background:linear-gradient(transparent,#070707 85%)}
+</style>
+</head>
+<body>
+<img class="logo" src="../public/logo.svg" alt="">
+<div class="url">twin.localix.ai</div>
+<h1>A second <span class="chip">Mac</span><br>for your agent</h1>
+<p>macOS virtual machines it can see, click and run commands in, on your Mac.</p>
+<div class="term"><span class="c">$ twin create work --from tahoe-lean</span>
+created work from tahoe-lean
+<span class="c">$ twin up work --wait</span>
+<span class="k">work is up and ready in 15.7 s</span>
+<span class="c">$ twin sh work -- 'node -v; bun -v'</span>
+v26.14.0
+1.4.5
+<span class="c">$ twin screenshot work -o work.png</span>
+work.png</div>
+<div class="fade"></div>
+</body>
+</html>

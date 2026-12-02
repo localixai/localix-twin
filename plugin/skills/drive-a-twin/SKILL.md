@@ -44,6 +44,10 @@ twin asks whether it may. That dialog is on the twin's screen, not the person's:
 screenshot, click its Allow button, and the step that waited goes on. A twin made from a prepared
 image has these answered already.
 
+After every boot macOS shows a banner, "App Background Activity: twin can run in the background",
+at the top right. It stays until dismissed: before a screenshot someone will see, click it to
+open the stack, then click **Clear** beside its title.
+
 ## When something fails
 
 Each failure names its code: `unreachable` (the screen or agent does not answer: is the machine

@@ -1,0 +1,29 @@
+# Records the landing's demo: a real terminal session with twin on this Mac. A twin is made from
+# the lean developer image, started, given commands, pictured and stopped; every line it prints is
+# what it printed. Usage (see RECORDING.md): expect scripts/record-demo.exp <folder with twin on PATH>
+set timeout 300
+set send_human {.05 .1 1 .03 .2}
+proc wait {n} { expect -timeout $n eof {} timeout {} }
+proc run {cmd t} {
+  send -h $cmd
+  after 400
+  send "\r"
+  expect -timeout $t -re {\n\$ $} {} timeout {}
+  after 1500
+}
+set env(PATH) "[lindex $argv 0]:/usr/bin:/bin"
+set env(PS1) {$ }
+set env(BASH_SILENCE_DEPRECATION_WARNING) 1
+cd /tmp
+spawn /bin/bash --norc --noprofile
+expect -re {\$ $}
+wait 1
+run "twin image list" 10
+run "twin create work --from tahoe-lean" 10
+run "twin up work --wait" 120
+run "twin sh work -- 'sw_vers -productVersion; node -v; bun -v; python3 -V'" 30
+run "twin sh work -- 'for i in 1 2 3; do echo step \$i; sleep 1; done'" 30
+run "twin screenshot work --max 1200 -o work.png" 30
+run "twin down work" 60
+run "twin rm work" 10
+wait 2

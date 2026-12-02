@@ -88,7 +88,8 @@ twin style plan look.json --os macos
 twin style apply mac look.json
 ```
 
-Every command takes `--json` and then prints exactly one JSON value; failures carry a code
+`twin help` lists every command. Every command takes `--json` and then prints exactly one JSON
+value; failures carry a code
 (`unreachable`, `auth`, `timeout`, `not_found`...) and an exit code. All of it is in
 [docs/CONTRACT.md](docs/CONTRACT.md).
 

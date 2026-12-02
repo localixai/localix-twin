@@ -4,30 +4,25 @@ import type { DocsConfig } from '@/shared/config';
 // a group, or is named under `unlisted` with why: a file in neither fails the build.
 const docs: DocsConfig = {
   index: {
-    title: 'llx-sitekit docs',
+    title: 'localix-twin docs',
     description:
-      'How to make a site from the template, write its landing and docs, change its look, and keep it current with the template.',
+      'How to build twin, install macOS from Apple, make and drive a twin from a terminal or an agent, and what it cannot do yet.',
   },
   groups: [
     {
       title: 'Start',
-      blurb: 'From nothing to a site running on your machine, and what is where.',
-      pages: ['getting-started', 'structure'],
+      blurb: 'From a clone of the repository to a twin that answers commands.',
+      pages: ['getting-started', 'images'],
     },
     {
-      title: 'Content',
-      blurb: 'The files a site owns: its name, its landing, its docs.',
-      pages: ['site-config', 'landing', 'writing-docs'],
+      title: 'Use',
+      blurb: 'Every command, and how an agent drives a twin through MCP.',
+      pages: ['commands', 'agents'],
     },
     {
-      title: 'Design',
-      blurb: 'The tokens, the UI kit, and how to change the look without touching the template.',
-      pages: ['theming', 'ui-kit'],
-    },
-    {
-      title: 'Maintain',
-      blurb: 'The checks, updates from the template, publishing, and counting visits.',
-      pages: ['checks', 'sync', 'deploy', 'analytics'],
+      title: 'Inside',
+      blurb: 'How the engine works, and what it needs and does not do.',
+      pages: ['how-it-works', 'limits'],
     },
   ],
   unlisted: {},

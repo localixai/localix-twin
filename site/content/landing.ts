@@ -1,122 +1,149 @@
-import type { Block, Card, LandingContent, Media, Tone } from '@/shared/config';
+import type { Block, Card, LandingContent, Line, Media } from '@/shared/config';
 
-// The landing's words. The design is the template's; this file is the site's.
+// The landing's words. The design is the template's; this file is the site's. Every terminal shows
+// what twin printed on a Mac with an M-series chip and 24 GB, guest macOS 26.6.2: the demo session,
+// `twin image list`, `twin sh`, `twin style plan`. The figures are the ones measured in the
+// repository's map and CHANGELOG; the picture is a real screenshot taken with `twin screenshot`.
 const DOCS = '/docs';
-const GITHUB = 'https://github.com/rsaryev/llx-sitekit';
+const GITHUB = 'https://github.com/localixai/localix-twin';
 
-const shell = (text: string): Block => ({ lang: 'shell', text });
-const out = (text: string, tone: Tone = 'hi'): Block => ({ out: text, tone });
-const terminal = (blocks: Block[]): Media => ({ kind: 'terminal', blocks });
+const ui = (...lines: Line[]): Block => ({ ui: lines });
+const terminal = (blocks: Block[], label: string): Media => ({ kind: 'terminal', blocks, label });
 
 const CARDS: Card[] = [
   {
-    tag: 'Content',
-    title: 'A site is its content folder',
-    text: 'The name, the landing and the docs live in `content/`; pictures and recordings in `public/`. Everything else is the template, and a site never has to open it.',
-    links: [{ href: `${DOCS}/getting-started`, label: 'Getting started' }],
-    media: terminal([
-      {
-        grid: [
-          [['hi', 'content/site.ts'], ['dim', 'the name, the address, the install command']],
-          [['hi', 'content/landing.ts'], ['dim', 'the headline, the cards, the steps']],
-          [['hi', 'content/docs/*.md'], ['dim', 'a page each, listed in nav.ts']],
-          [['hi', 'content/theme.css'], ['dim', 'the tokens this site changes']],
-          [['hi', 'public/'], ['dim', 'the favicon, the link preview, recordings']],
-        ],
-      },
-    ]),
+    tag: 'Engine',
+    title: 'Its own engine, one binary',
+    text: 'twin runs macOS on Apple’s Virtualization framework itself: no other VM tool to install. A twin is a copy-on-write clone of an image, made in a hundredth of a second and ready for commands about 16 seconds after `twin up --wait`.',
+    links: [{ href: `${DOCS}/how-it-works`, label: 'How it works' }],
+    media: terminal(
+      [
+        ui(
+          [['dim', '$ '], ['', 'twin create work --from tahoe-lean']],
+          [['', 'created work from tahoe-lean']],
+          [['dim', '$ '], ['', 'twin up work --wait']],
+          [['ok', 'work is up and ready in 15.7 s']],
+          [['dim', '$ '], ['', 'twin down work']],
+          [['', 'work is down']],
+        ),
+      ],
+      'twin create makes a twin from the tahoe-lean image, twin up --wait reports it ready in 15.7 seconds, twin down stops it',
+    ),
   },
   {
-    tag: 'Content',
-    title: 'Docs from plain markdown',
-    text: 'A page is a file. Its title is its first heading, its description its first paragraph. Every page is written as HTML at build time, with a sitemap, `llms.txt` and link previews.',
-    links: [{ href: `${DOCS}/writing-docs`, label: 'Writing docs' }],
-    media: terminal([
-      shell('$ npm run build'),
-      out('prerendered dist/index.html and 10 docs pages', 'dim'),
-      {
-        grid: [
-          [['ok', 'dist/index.html'], ['dim', 'the landing, readable before any script runs']],
-          [['ok', 'dist/docs/*.html'], ['dim', 'each page whole, no JavaScript framework']],
-          [['ok', 'dist/sitemap.xml'], ['dim', 'every page, for crawlers']],
-          [['ok', 'dist/llms.txt'], ['dim', 'every page, for models']],
-        ],
-      },
-    ]),
+    tag: 'Screen',
+    title: 'It sees and clicks; you keep your screen',
+    text: 'Screenshots, clicks, typing, keys, scrolling and drags go to the twin’s own screen, from the host. Nothing is granted inside the guest, and nothing touches the Mac in front of you. A full screenshot takes 10 to 40 ms.',
+    links: [{ href: `${DOCS}/commands#screen`, label: 'Screen commands' }],
+    media: {
+      kind: 'image',
+      src: '/screen.jpg',
+      alt: 'A twin’s screen taken with twin screenshot: macOS in dark mode with a TextEdit window open on notes.md',
+      width: 1600,
+      height: 1000,
+    },
   },
   {
-    tag: 'Checks',
-    title: 'A broken link fails the build',
-    text: 'The build reads every link in the docs: a page that is not there, a heading that was renamed, a file left out of the menu. It names the file and what is wrong.',
-    links: [{ href: `${DOCS}/checks`, label: 'What is checked' }],
-    media: terminal([
-      shell('$ npm run check'),
-      out("The docs' markdown has problems:", 'bad'),
-      out('  content/docs/deploy.md: sync.md#updating (no such heading)'),
-      out('  content/docs/draft.md: neither a page in nav.ts nor unlisted there'),
-      shell('$ echo $?\n1'),
-    ]),
+    tag: 'Shell',
+    title: 'Commands like your own shell',
+    text: '`twin sh` runs a command in the twin and gives back its output as it comes, its exit code, and your standard input. No terminal is opened in the guest. A command costs about 7 ms on top of its own work.',
+    links: [{ href: `${DOCS}/commands#commands-in-the-twin`, label: 'sh, exec, put, get' }],
+    media: terminal(
+      [
+        ui(
+          [['dim', '$ '], ['', "twin sh work -- 'sw_vers -productVersion; node -v; bun -v'"]],
+          [['', '26.6.2']],
+          [['', 'v26.14.0']],
+          [['', '1.4.5']],
+          [['dim', '$ '], ['', "twin sh work -- 'for i in 1 2 3; do echo step $i; sleep 1; done'"]],
+          [['', 'step 1']],
+          [['', 'step 2']],
+          [['', 'step 3']],
+        ),
+      ],
+      'twin sh prints the guest’s macOS, Node and Bun versions, then three steps that arrive one second apart as they happen',
+    ),
   },
   {
-    tag: 'Updates',
-    title: 'One merge brings every improvement',
-    text: 'A site keeps the template as a git remote. `npm run sync` merges what changed and runs the checks; where both sides touched a content file, the site’s version is kept.',
-    links: [{ href: `${DOCS}/sync`, label: 'How sync works' }],
-    media: terminal([
-      shell('$ npm run sync'),
-      out('From github.com/rsaryev/llx-sitekit', 'dim'),
-      out(' * branch            main       -> FETCH_HEAD', 'dim'),
-      out("Merge made by the 'ort' strategy.", 'dim'),
-      out('layers ok: 51 modules', 'ok'),
-      out('prerendered dist/index.html and 10 docs pages', 'ok'),
-      out('sync: merged 4f1c2ab; CHANGELOG.md says what changed'),
-    ]),
+    tag: 'Images',
+    title: 'Your own images, from Apple',
+    text: '`twin image install` downloads macOS from Apple and installs it. Scripts in the repository turn that into a golden image (an agent, automatic login, no sleep, no updates) and a developer one with Xcode’s command line tools, Homebrew, Node, Bun and Python.',
+    links: [{ href: `${DOCS}/images`, label: 'Images' }],
+    media: terminal(
+      [
+        ui(
+          [['dim', '$ '], ['', 'twin image list']],
+          [['', 'tahoe         '], ['dim', '4 cpus, 8192 MiB  '], ['', 'macOS from Apple']],
+          [['', 'tahoe-golden  '], ['dim', '4 cpus, 8192 MiB  '], ['', 'ready for an agent']],
+          [['', 'tahoe-dev     '], ['dim', '4 cpus, 8192 MiB  '], ['', 'and the tools']],
+          [['', 'tahoe-lean    '], ['dim', '4 cpus, 4096 MiB  '], ['', 'and quieter']],
+        ),
+      ],
+      'twin image list shows four images: tahoe from Apple, tahoe-golden, tahoe-dev with the tools, and tahoe-lean at 4 GB',
+    ),
   },
   {
-    tag: 'Design',
-    title: 'One design system, shown as it is',
-    text: 'Colour, type and shape are custom properties; a site changes the ones it needs in `content/theme.css`. The UI kit page draws every token and component with the code the pages use.',
-    links: [{ href: '/kit', label: 'The UI kit' }],
-    media: terminal([
-      {
-        lang: 'shell',
-        text: '$ cat content/theme.css',
-      },
-      out(':root {'),
-      out('  --black: #0b0d12;', 'acc'),
-      out('  --card: #12151c;', 'acc'),
-      out('  --radius: 8px;', 'acc'),
-      out('}'),
-      out('contrast is measured on /kit: --muted 6.0:1 AA', 'dim'),
-    ]),
+    tag: 'Agents',
+    title: 'For any agent, through MCP',
+    text: '`twin mcp` serves every command as a tool: list, create, up, down, screenshot, click, type, key, scroll, drag, wait, exec, put, get, style. A screenshot comes back as a picture. The Claude Code plugin is the first client, with skills on how to drive a twin.',
+    links: [{ href: `${DOCS}/agents`, label: 'Agents and the plugin' }],
+  },
+  {
+    tag: 'Style',
+    title: 'A clean screen for screenshots',
+    text: 'A style profile sets the look: dark or light, the accent, the wallpaper, the Dock, desktop icons, the resolution. twin shows the plan first, programs with their arguments and no shell, then applies it in the guest.',
+    links: [{ href: `${DOCS}/commands#style`, label: 'Style' }],
+    media: terminal(
+      [
+        ui(
+          [['dim', '$ '], ['', 'twin style plan look.json --os macos']],
+          [['dim', 'appearance       '], ['', 'dark appearance']],
+          [['dim', 'accent           '], ['', 'blue accent']],
+          [['dim', 'wallpaper-set    '], ['', 'set the wallpaper']],
+          [['dim', 'dock-autohide    '], ['', 'dock autohide']],
+          [['dim', 'dock-size        '], ['', 'dock icon size']],
+          [['dim', 'desktop-icons    '], ['', 'desktop icons']],
+        ),
+      ],
+      'twin style plan lists the steps of a profile before anything runs: appearance, accent, wallpaper, Dock and desktop icons',
+    ),
+  },
+  {
+    tag: 'Honest',
+    title: 'What it needs, and what it doesn’t do yet',
+    text: 'A Mac with Apple silicon. Apple allows two macOS guests at a time on one Mac. A running twin holds its memory plus about 1.5 GB on the host. Saving a running twin to resume it in a second does not work yet, and the first step of an image, Apple’s setup assistant, is still done by hand.',
+    links: [{ href: `${DOCS}/limits`, label: 'Limits' }],
   },
 ];
 
 const landing: LandingContent = {
   hero: {
-    title: { chip: 'One', after: '', rest: 'site template for every llx project' },
-    lede: 'A landing page and docs, static and fast. Write the content in `content/`, keep the design, and take each improvement of the template with `npm run sync`.',
-    under: 'Built with Vite, React and TypeScript. Read the [docs](/docs) or open the [UI kit](/kit).',
+    title: { before: 'A second', chip: 'Mac', rest: 'for your agent' },
+    lede: 'localix-twin runs macOS virtual machines on your Mac that an agent, or you, can see, click, type into and run commands in. One binary, an MCP server, and a Claude Code plugin.',
+    links: [
+      { label: 'GitHub', href: GITHUB },
+      { label: 'How to use', href: `${DOCS}/getting-started` },
+    ],
+    under: 'A real session, recorded live: a twin made, started, given commands, pictured and stopped.',
     film: {
       src: '/demo.cast',
       label:
-        'A site made from the template at a shell: the repository is cloned, npm run dev serves it, npm run check lints and builds it and prerenders the docs, and npm run sync merges the template’s updates',
+        'twin in a real terminal, recorded with asciinema: twin image list, twin create, twin up --wait ready in 15.7 seconds, twin sh printing versions and streamed steps, twin screenshot, twin down and twin rm',
     },
   },
   loop: {
-    title: 'Yours is the content, the rest is shared',
-    aside: 'Five things the template does',
+    title: 'What it does',
+    aside: 'Engine, screen, shell, images, agents, style',
     cards: CARDS,
   },
   docs: { title: 'Documentation' },
-  releases: { title: 'Releases', more: { label: 'Full changelog', href: `${GITHUB}/blob/main/CHANGELOG.md` } },
   closing: {
-    title: 'Start a site',
+    title: 'Give your agent its own Mac',
     aside: 'Free · MIT license',
     steps: [
-      { title: 'Clone the template', text: 'Make a repository from it with `git clone`, or with GitHub’s “Use this template”.' },
-      { title: 'Run it', text: '`npm install`, then `npm run dev`: the landing and the docs, served from your machine.' },
-      { title: 'Make it yours', text: 'Replace what is in `content/`: the name, the landing’s words, the docs. Take updates with `npm run sync`.' },
+      { title: 'Build twin', text: '`cargo build --release`, then `scripts/sign target/release/twin` to give it the right to run virtual machines.' },
+      { title: 'Install macOS', text: '`twin image install tahoe` downloads macOS from Apple and installs it, about 17 minutes once.' },
+      { title: 'Make a twin', text: '`twin create work --from tahoe` and `twin up work --wait`; add the plugin to drive it from Claude Code.' },
     ],
     links: [
       { label: 'Get started', href: `${DOCS}/getting-started` },

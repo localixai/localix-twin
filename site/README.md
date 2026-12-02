@@ -1,62 +1,49 @@
-# llx-sitekit
+# The site
 
-The landing page and documentation site every llx project starts from. A site is a clone of this
-repository: it writes its content, keeps the design, and takes each improvement of the template
-with one merge.
+twin.localix.ai (not published yet): the landing page and the docs of localix-twin, as a folder
+of its repository. It was made from the [llx-sitekit](https://github.com/rsaryev/llx-sitekit)
+template (its commit `87286d2`, `sitekit.synced` in `package.json`) and keeps the template's
+layout, so [AGENTS.md](AGENTS.md) here holds for every change in this folder.
 
 ```sh
-git clone https://github.com/rsaryev/llx-sitekit my-site
-cd my-site
-git remote rename origin template
+cd site
 npm install
 npm run dev          # http://localhost:5173
+npm run check        # the layers, the types, the build, the docs' standard
 ```
-
-Then replace what is in `content/` and `public/`.
 
 ## What is whose
 
 | Path | Owner | |
 | --- | --- | --- |
-| `content/` | the site | `site.ts`, `landing.ts`, `theme.css`, and `docs/` (markdown and its `nav.ts`) |
-| `public/` | the site | the favicon, the link preview, a terminal recording, `llms.txt`, `robots.txt` |
-| `README.md` | the site | this file |
-| `src/`, `scripts/`, the configs | the template | components, styles, the docs engine, the build |
+| `content/` | the site | `site.ts` (name, address, install, structured data), `landing.ts` (the landing's words and its terminals), `docs/` (the pages and `nav.ts`), `theme.css` |
+| `public/` | the site | the icons, the link-preview picture, the demo recording, the twin's screenshot, `llms.txt`, `robots.txt` |
+| `scripts/record-demo.exp`, `polish-cast.py` | the site | how the demo is recorded: a real terminal session with `twin`, never a staged one |
+| `scripts/og-card.html`, `og.mjs` | the site | the link-preview picture, `public/og.png` |
+| `src/`, the other `scripts/`, the configs | the template | change one only where the site cannot say it in `content/` |
 
-`npm run sync` never overwrites the site's half (`.gitattributes`).
+## Keep in step
 
-## Commands
+- **The docs are the README's reference**, arranged to be read. A change of a command, a flag or
+  a number in the repository's README or `docs/CONTRACT.md` changes its page here too.
+- **The numbers** are the measured ones of the repository's CHANGELOG and map: boot, memory,
+  `twin sh`, screenshots.
+- **The terminals** show what `twin` printed when it ran (the comment at the top of
+  `landing.ts` says which run); `public/screen.jpg` is a real `twin screenshot`.
 
-| Command | |
-| --- | --- |
-| `npm run dev` | The site, with the docs rendered as the build writes them. |
-| `npm run check` | Lint, types, build, the docs' links. Run it before every push; CI runs the same. |
-| `npm run build` | The static site, in `dist/`. |
-| `npm run preview` | Serve `dist/`. |
-| `npm run sync` | In a site: merge the template's updates, then check. A site in a folder of a larger repository takes them as a patch from `sitekit.synced` ([Updating](content/docs/sync.md)). |
+## Recording the demo
 
-## Layout
-
-`src/` follows Feature-Sliced Design, and `npm run lint` enforces it:
-
-```text
-src/
-├─ app/        the entries (landing, docs, kit), the <head>, sitemap and llms.txt
-├─ pages/      landing, docs, kit
-├─ widgets/    nav, hero, loop (the cards), roster (the docs' index), releases, closing, footer
-├─ features/   install-command, film (the terminal recording)
-├─ entities/   doc: markdown read, checked and rendered at build time
-└─ shared/     ui (the kit's primitives), styles (the tokens), lib, config (the content's types)
+```sh
+cp ../target/release/twin /tmp/twin-demo/bin/twin    # a signed release build
+asciinema rec --headless --window-size 96x26 -c "expect scripts/record-demo.exp /tmp/twin-demo/bin" raw.cast
+python3 scripts/polish-cast.py raw.cast public/demo.cast
 ```
 
-## Documentation
+The run needs the `tahoe-lean` image and no twin named `work`. The polish keeps every line and
+every time `twin` printed; it only shortens the waits for a boot and a shutdown.
 
-The docs are this site's own content: `content/docs/`, or `/docs` when it runs. Start with
-[Getting started](content/docs/getting-started.md). The design system, every token and component
-as the pages draw them, is at `/kit`.
+## Publishing
 
-## Changing the template
-
-A change here reaches every site at its next `npm run sync`. Keep `content/` an honest example of
-every field, add a line to [CHANGELOG.md](CHANGELOG.md), and under **Migration** say what a site
-must do when a change asks something of its content.
+Not published yet. To publish: a Cloudflare Pages project, the DNS name, and a workflow at the
+repository's root (`.github/workflows/site.yml`, as tokendoctor's) that runs `npm run check` in
+`site/` and deploys `dist/`.

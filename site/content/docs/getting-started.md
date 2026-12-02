@@ -1,49 +1,62 @@
 # Getting started
 
-A site made from llx-sitekit is a clone of it. You write the content, the template supplies the design and the build, and one command later brings in whatever the template improved.
+Build twin, install macOS from Apple once, and make a twin that answers commands.
 
-## Make the site
+## What it needs
 
-```sh
-git clone https://github.com/rsaryev/llx-sitekit my-site
-cd my-site
-git remote rename origin template
-npm install
-npm run dev
-```
+- A Mac with Apple silicon, on macOS 15 or newer.
+- Rust (the version in `rust-toolchain.toml` is installed by `rustup` on the first build).
+- About 25 GB of free disk for the first image: the download from Apple is 18 GB and is removed
+  once the image is made.
 
-The site is at `http://localhost:5173`. Renaming the remote to `template` is what lets [`npm run sync`](sync.md) find the template later; add your own repository as `origin`:
+## Build
 
 ```sh
-git remote add origin git@github.com:you/my-site.git
-git push -u origin main
+git clone https://github.com/localixai/localix-twin
+cd localix-twin
+cargo build --release
+scripts/sign target/release/twin
 ```
 
-On GitHub, **Use this template** does the same without the history; `npm run sync` adds the `template` remote itself the first time it runs.
+A program that runs virtual machines needs Apple's virtualization entitlement, and a build
+removes it: `scripts/sign` signs the binary with it again. Run it after every build. Without it,
+`twin up` stops with a message that names the fix.
 
-## Make it yours
+Put `target/release/twin` on your `PATH`, or call it by its path.
 
-Everything a site says is in two folders:
-
-| Path | What to put there |
-| --- | --- |
-| `content/site.ts` | The name, the address, the repository, the install command. See [The site's config](site-config.md). |
-| `content/landing.ts` | The headline, the cards, the sections under them, the steps. See [The landing](landing.md). |
-| `content/docs/` | The docs, a markdown file a page. See [Writing docs](writing-docs.md). |
-| `content/theme.css` | The colours and shapes this site changes. See [Theming](theming.md). |
-| `public/` | The favicon, the link-preview picture, a terminal recording, `llms.txt`, `robots.txt`. |
-
-Replace what is there: the template's own content is an example of every field.
-
-## Before you push
+## Install macOS
 
 ```sh
-npm run check
+twin image install tahoe
 ```
 
-It lints the code's layers, checks the types, builds the site and reads every link in the docs. [Checks](checks.md) says what each step catches; CI runs the same command.
+This asks Apple for the newest macOS this Mac can run, downloads it (resuming if the download is
+cut), installs it into a new image, and prints its progress. On a 24 GB Mac it took 17 minutes:
+about 14 to download and 3 to install. The image is about 21 GB on disk.
 
-## Next
+A fresh image starts at Apple's setup assistant. The steps that make it ready for an agent are in
+[Images](images.md).
 
-- [What is where](structure.md), if you will change more than content.
-- [Deploying](deploy.md), to publish `dist/`.
+## Make a twin
+
+```sh
+twin create work --from tahoe-dev     # a clone: a hundredth of a second, almost no disk
+twin up work --wait                   # back once the guest's agent answers, about 16 s
+twin sh work -- 'node -v && bun -v'
+twin screenshot work -o work.png
+twin down work                        # about 6 s
+twin rm work
+```
+
+Every command takes `--json` for a machine-readable answer. Exit codes and errors are the same in
+every command: see [Commands](commands.md#exit-codes).
+
+## Use it from Claude Code
+
+```sh
+claude plugin marketplace add localixai/localix-twin
+claude plugin install localix-twin@localix-twin
+```
+
+The plugin starts `twin mcp` and gives Claude two skills, driving a twin and styling one. See
+[Agents](agents.md).

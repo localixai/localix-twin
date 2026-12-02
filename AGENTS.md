@@ -19,13 +19,15 @@ code is wrong; a change of behaviour changes the contract first.
 | `crates/core` (`twin-core`) | The rules, no I/O: records and names, endpoints, the RFB protocol as a streaming state machine (`rfb_wire`, `rfb_reader`), keys and pointer input, the frame and its area-averaged rendering, style profiles and plans with one strategy per guest OS (`style_macos`, `style_linux`, picked in `styling`), the agent's protocol |
 | `crates/vz` (`twin-vz`) | The edge of the OS, the one crate with `unsafe`: Apple's Virtualization framework behind a safe interface (`config`, `machine`, `install`, `vnc`, `mainloop`), vsock sockets; a stub elsewhere than macOS |
 | `crates/adapters` (`twin-adapters`) | What the core decides, performed: the store (`store`), screen sessions with a reader thread holding the live frame (`screen`, `screen_reader`), the agent server and client, programs with timeouts (`program`), engines as strategies (`engine`: `attach`, `vz`), VM bundles on disk (`vm_store`), the `vz` runner (`vz_runner`), its control socket (`vz_control`) and the guest's readiness (`vz_ready`), PNG, the operations both front ends call (`twins`, `twins_agent`, `twins_vz`, `twins_install`), the bench |
-| `crates/app` (`twin`) | The binary: the command grammar (`cli`), the commands (`commands`), the MCP server (`mcp`, `mcp_tools`); the one place failures become exit codes |
+| `crates/app` (`twin`) | The binary: the command grammar (`cli`), the commands (`commands`), the help (`help`, which carries the cup), the MCP server (`mcp`, `mcp_tools`); the one place failures become exit codes |
 | `crates/adapters/assets/` | Files `twin` carries into a twin (the macOS display mode setter) |
 | `tests/repo.rs` | The repository's rules as tests (`twin-rules`) |
 | `tests/acceptance/` | The contract's exam: Node, no dependencies, run by `node scripts/score.mjs` |
 | `bench/budgets.json` | What `twin bench` holds the release build to (T37) |
 | `.claude-plugin/marketplace.json` | The marketplace at the root: one entry, `./plugin` |
 | `plugin/` | The plugin: its two forms (`.claude-plugin/plugin.json`, `plugin.json`, `.mcp.json`, `mcp.json`, kept equal), `bin/twin-mcp` (starts `twin mcp`: `$TWIN_BIN`, `twin` on PATH, then `target/release/twin`), `skills/` (driving a twin, styling one) |
+| `images/macos/` | The scripts that make images: `seed.sh` (once, as root), `golden.sh`, `dev.sh`, `lean.sh` |
+| `site/` | twin.localix.ai, from the lab's site template; its own `AGENTS.md` and `README.md` hold there |
 | `twin.entitlements`, `scripts/sign` | The virtualization entitlement and the ad hoc signing a `twin` that runs VMs needs |
 | `scripts/check` | The one entry point for the Rust checks; `scripts/setup` wires the hooks |
 

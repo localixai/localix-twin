@@ -1,7 +1,5 @@
-# llx-sitekit
+# localix-twin
 
-> llx-sitekit is a template for a product site: a landing page and docs, static, built with Vite and React.
+> A second computer for your agent, or for you: macOS virtual machines on your Mac that an agent can see, click, type into and run commands in, while you keep your own screen.
 
-A site is a clone of the template. Its content is in `content/` (the site's name, the landing, the
-docs as markdown) and `public/`; the components, the styles and the build are the template's, and
-`npm run sync` merges the template's updates into the site.
+From Localix Lab. One Rust binary, `twin`: a command line, an MCP server (`twin mcp`) and the agent that runs inside a twin (`twin guest serve`). It has its own engine on Apple's Virtualization framework: macOS is downloaded from Apple and installed (`twin image install`), a twin is a copy-on-write clone of an image (`twin create`), started with `twin up --wait`, driven through its screen (`twin screenshot`, `click`, `type`, `key`) and its shell (`twin sh`), and thrown away. Any VNC screen can be attached too. A Claude Code plugin in the repository is its first client. Needs a Mac with Apple silicon; Apple allows two macOS guests at a time. MIT.

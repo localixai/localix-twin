@@ -22,6 +22,13 @@
   About 7 ms a command on a macOS twin.
 - `twin down` asks the guest's agent to shut the system down; the power button, which a macOS
   guest answers with a dialog, only when there is no agent.
+- `twin help` (also with no command, `--help`, `-h`): the commands, the docs, the source and how to
+  support the project.
+- The golden image lets twin control System Events (styling needs it), hides the desktop widgets
+  and the click-to-show-desktop tip, and has a black wallpaper; the developer and lean images take
+  it too.
+- A site in `site/` (twin.localix.ai, not published yet): the landing and seven docs pages, made
+  from the lab's site template, with a recorded demo and a real screenshot of a twin.
 - `twin image install` removes the restore image it downloaded (about 18 GB) once the image is
   made; `--keep-ipsw` keeps it for the next install.
 - `twin up --wait`: back once the guest's agent runs commands, about 20 s from a cold boot. The
