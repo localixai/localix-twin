@@ -28,7 +28,12 @@
   <a href="#the-command-line">Command line</a> ·
   <a href="#for-agents">For agents</a> ·
   <a href="docs/CONTRACT.md">Contract</a> ·
-  <a href="CHANGELOG.md">Changelog</a>
+  <a href="CHANGELOG.md">Changelog</a> ·
+  <a href="https://twin.localix.ai">twin.localix.ai</a>
+</p>
+
+<p align="center">
+  <img src="assets/shot-dark.png" width="860" alt="A twin running macOS with the lab's dark wallpaper and a note open in TextEdit, pictured from the host by twin screenshot">
 </p>
 
 An agent that checks a desktop app on your own screen takes your focus, needs your permissions,
