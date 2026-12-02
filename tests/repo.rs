@@ -20,8 +20,8 @@ const CRATES: &[(&str, &[&str])] = &[
 const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("lib", &[
         "agent_wire", "bundle", "code", "flicker", "frame", "geometry", "keys", "name", "pixels",
-        "plan", "pointer", "profile", "record", "render", "rfb_reader", "rfb_wire", "style_linux",
-        "style_macos", "styling", "url",
+        "plan", "pointer", "profile", "record", "render", "rfb_reader", "rfb_wire", "shell",
+        "style_linux", "style_macos", "styling", "url",
     ]),
     ("code", &[]),
     ("pixels", &[]),
@@ -33,6 +33,7 @@ const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("flicker", &[]),
     ("record", &["code", "name", "url"]),
     ("agent_wire", &["code"]),
+    ("shell", &["agent_wire", "code", "record"]),
     ("bundle", &["code"]),
     ("frame", &["code", "pixels"]),
     ("render", &["frame", "geometry", "pixels"]),

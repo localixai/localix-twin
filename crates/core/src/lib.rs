@@ -18,6 +18,7 @@ pub mod record;
 pub mod render;
 pub mod rfb_reader;
 pub mod rfb_wire;
+pub mod shell;
 pub mod style_linux;
 pub mod style_macos;
 pub mod styling;

@@ -2,6 +2,7 @@
 //! socket, reads newline-delimited JSON requests, runs each on a thread of its own (so a slow
 //! program never holds the connection's other requests) and writes the answers, matched by id.
 
+use crate::agent_shell::{self, Sh};
 use crate::program::{Program, run};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -9,6 +10,7 @@ use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::os::unix::net::UnixListener;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 use twin_core::agent_wire::{Op, Request, answer, error_answer, exec_answer};
 use twin_core::code::{Code, Failure};
@@ -67,27 +69,28 @@ impl Agent {
         }
     }
 
-    /// Serves connections until the process ends.
-    pub fn serve(self) {
+    /// Serves connections until the process ends; `home` is where a shell command starts when
+    /// it names no directory.
+    pub fn serve(self, home: Option<PathBuf>) {
         match self {
             Self::Tcp(l) => {
                 for s in l.incoming().flatten() {
                     if let Ok(w) = s.try_clone() {
-                        spawn_connection(s, w);
+                        spawn_connection(s, w, home.clone());
                     }
                 }
             }
             Self::Unix(l) => {
                 for s in l.incoming().flatten() {
                     if let Ok(w) = s.try_clone() {
-                        spawn_connection(s, w);
+                        spawn_connection(s, w, home.clone());
                     }
                 }
             }
             Self::Vsock(l) => {
                 while let Ok(s) = l.accept() {
                     if let Ok(w) = s.try_clone() {
-                        spawn_connection(s, w);
+                        spawn_connection(s, w, home.clone());
                     }
                 }
             }
@@ -95,18 +98,50 @@ impl Agent {
     }
 }
 
-fn spawn_connection<R: Read + Send + 'static, W: Write + Send + 'static>(r: R, w: W) {
+fn spawn_connection<R: Read + Send + 'static, W: Write + Send + 'static>(
+    r: R,
+    w: W,
+    home: Option<PathBuf>,
+) {
     let _ = std::thread::Builder::new()
         .name("twin-agent-conn".into())
-        .spawn(move || connection(r, w));
+        .spawn(move || connection(r, w, home.as_deref()));
 }
 
-fn connection<R: Read + Send + 'static, W: Write + Send + 'static>(r: R, w: W) {
-    let writer = Arc::new(Mutex::new(w));
-    for line in BufReader::new(r).lines() {
+fn connection<R: Read + Send + 'static, W: Write + Send + 'static>(
+    r: R,
+    w: W,
+    home: Option<&std::path::Path>,
+) {
+    let writer: Arc<Mutex<dyn Write + Send>> = Arc::new(Mutex::new(w));
+    let mut lines = BufReader::new(r).lines();
+    while let Some(line) = lines.next() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
             continue;
+        }
+        // `sh` takes the connection: the lines after it are its standard input.
+        if let Ok(Request {
+            id,
+            op:
+                Op::Sh {
+                    command,
+                    cwd,
+                    env,
+                    sudo,
+                    timeout_ms,
+                },
+        }) = Request::parse(&line)
+        {
+            let sh = Sh {
+                command: &command,
+                cwd: cwd.as_deref(),
+                env: &env,
+                sudo,
+                timeout_ms,
+            };
+            agent_shell::serve(&id, &sh, home, &mut lines, &writer);
+            return;
         }
         let writer = Arc::clone(&writer);
         let _ = std::thread::Builder::new()
@@ -167,6 +202,9 @@ fn perform(op: &Op) -> Result<Value, Failure> {
             std::fs::write(path, bytes).map_err(|e| guest(path, &e))?;
             Ok(json!({ "ok": true }))
         }
+        Op::Sh { .. } => Err(Failure::usage(
+            "sh takes a connection of its own: send it first on a new one",
+        )),
         Op::Get { path } => {
             let bytes = std::fs::read(path).map_err(|e| guest(path, &e))?;
             Ok(json!({ "data": STANDARD.encode(bytes) }))

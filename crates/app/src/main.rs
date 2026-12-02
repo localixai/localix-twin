@@ -4,6 +4,7 @@
 
 mod cli;
 mod commands;
+mod commands_sh;
 mod commands_vz;
 mod mcp;
 mod mcp_schema;
@@ -73,7 +74,12 @@ fn main() -> ExitCode {
                 let mut out = std::io::stdout();
                 let _ = writeln!(out, "listening {url}").and_then(|()| out.flush());
             };
-            return commands::guest(&args, announce)
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the app is where the environment is read (LS-CORE-3)"
+            )]
+            let user_home = std::env::var("HOME").ok().map(PathBuf::from);
+            return commands::guest(&args, user_home, announce)
                 .map_or_else(|f| fail(&f, args.json), |()| ExitCode::SUCCESS);
         }
         _ => {}
@@ -96,5 +102,6 @@ fn main() -> ExitCode {
             let _ = std::io::stderr().write_all(r.stderr.as_bytes());
             ExitCode::from(u8::try_from(r.exit).unwrap_or(1))
         }
+        Ok(Done::Exited(code)) => ExitCode::from(u8::try_from(code).unwrap_or(1)),
     }
 }

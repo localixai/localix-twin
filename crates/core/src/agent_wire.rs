@@ -37,6 +37,19 @@ pub enum Op {
         /// The path.
         path: String,
     },
+    /// Runs a command in the guest's shell, its output streamed (T38); the connection is its.
+    Sh {
+        /// The command line.
+        command: String,
+        /// The working directory; the agent's home when none.
+        cwd: Option<String>,
+        /// Variables added to its environment.
+        env: BTreeMap<String, String>,
+        /// Whether it runs as root.
+        sudo: bool,
+        /// Milliseconds before it is killed.
+        timeout_ms: Option<u64>,
+    },
     /// Says what the agent runs on.
     Ping,
 }
@@ -52,6 +65,8 @@ struct Wire {
     timeout_ms: Option<u64>,
     path: Option<String>,
     data: Option<String>,
+    command: Option<String>,
+    sudo: Option<bool>,
 }
 
 /// One request: its id (any JSON value, echoed) and what it asks.
@@ -94,6 +109,13 @@ impl Request {
             },
             "get" => Op::Get {
                 path: need(w.path, "path")?,
+            },
+            "sh" => Op::Sh {
+                command: need(w.command, "command")?,
+                cwd: w.cwd,
+                env: w.env.unwrap_or_default(),
+                sudo: w.sudo.unwrap_or(false),
+                timeout_ms: w.timeout_ms,
             },
             "ping" => Op::Ping,
             other => return Err((id, Failure::usage(format!("unknown op {other:?}")))),

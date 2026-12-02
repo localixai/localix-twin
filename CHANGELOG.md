@@ -17,5 +17,8 @@
   copy-on-write clones, `up` headless with the screen on VNC and the agent on vsock, `down` to
   stop, save or kill.
 - `twin guest serve --listen vsock:<port>` inside a VM.
+- `twin sh`: a command line in the guest's login shell, its output streamed, standard input
+  passed, `--cwd`, `--env`, `--sudo`, `--timeout`; Ctrl+C on the host kills it in the guest.
+  About 7 ms a command on a macOS twin.
 - A plugin for Claude Code and for clients of the Agent Plugins core, with two skills, in
   `plugin/`: a client of `twin`, with no logic of its own.

@@ -54,6 +54,13 @@ const SPECS: &[Spec] = &[
         switches: &[],
         rest: true,
     },
+    Spec {
+        words: &["sh"],
+        positionals: 1,
+        values: &["--cwd", "--env", "--timeout"],
+        switches: &["--sudo"],
+        rest: true,
+    },
     spec(&["put"], 3, &[], &[]),
     spec(&["get"], 3, &[], &[]),
     spec(&["style", "plan"], 1, &["--os"], &[]),

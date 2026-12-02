@@ -20,6 +20,8 @@ serde.workspace = true
 serde_json.workspace = true
 # The VNC authentication response (T33).
 des.workspace = true
+# Output of a shell command travels as base64: it need not be UTF-8 (T38).
+base64.workspace = true
 
 [dev-dependencies]
 # LS-EVID-3: properties of keys, geometry and the RFB reader.

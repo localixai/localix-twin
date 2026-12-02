@@ -21,6 +21,8 @@ pub(crate) enum Done {
     Out(Value, String),
     /// A program's result, passed through without `--json`.
     Exec(ExecResult),
+    /// A command whose output was already passed through: only its exit code is left.
+    Exited(i32),
 }
 
 #[expect(
@@ -126,6 +128,7 @@ pub(crate) fn run(a: &Args, home: PathBuf) -> Result<Done, Failure> {
             screen(&mut twins, a)
         }
         ["exec" | "put" | "get" | "style"] | ["style", _] => through_agent(&twins, a),
+        ["sh"] => crate::commands_sh::run(&twins, a),
         ["run"] => crate::commands_vz::run_machine(home, a),
         ["image", "install"] => crate::commands_vz::install_image(home, a),
         ["create" | "up" | "down"] | ["image", _] => crate::commands_vz::run(&mut twins, a),
@@ -268,16 +271,21 @@ pub(crate) fn shot_json(path: &str, s: &twin_core::geometry::Shot, ms: u64) -> V
     json!({ "path": path, "width": s.width, "height": s.height, "screenWidth": s.screen_width, "screenHeight": s.screen_height, "scale": s.scale, "ms": ms })
 }
 
-/// Serves the agent: prints where, then answers until killed.
+/// Serves the agent: prints where, then answers until killed; `home` is where shell commands
+/// start by default.
 ///
 /// # Errors
 /// `usage` without `--listen`, or binding's failure.
-pub(crate) fn guest(a: &Args, announce: impl FnOnce(&str)) -> Result<(), Failure> {
+pub(crate) fn guest(
+    a: &Args,
+    home: Option<PathBuf>,
+    announce: impl FnOnce(&str),
+) -> Result<(), Failure> {
     let listen = a
         .value("--listen")
         .ok_or_else(|| Failure::usage("guest serve needs --listen <url>"))?;
     let agent = Agent::bind(listen)?;
     announce(&agent.url());
-    agent.serve();
+    agent.serve(home);
     Ok(())
 }

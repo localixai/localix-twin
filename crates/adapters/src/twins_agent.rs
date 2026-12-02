@@ -42,6 +42,21 @@ pub fn read_profile(path: &Path) -> Result<Profile, Failure> {
     Profile::from_json(&text)
 }
 
+/// A command line for the twin's shell.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShRequest<'a> {
+    /// The command line.
+    pub command: &'a str,
+    /// Where it starts; the agent's home when none.
+    pub cwd: Option<&'a str>,
+    /// Variables added to its environment.
+    pub env: std::collections::BTreeMap<String, String>,
+    /// Whether it runs as root.
+    pub sudo: bool,
+    /// Milliseconds before it is killed.
+    pub timeout_ms: Option<u64>,
+}
+
 impl Twins {
     /// Runs a program in the twin.
     ///
@@ -83,6 +98,37 @@ impl Twins {
             ms: v.get("ms").and_then(Value::as_u64).unwrap_or(0),
             truncated: v.get("truncated").and_then(Value::as_bool).unwrap_or(false),
         })
+    }
+
+    /// Runs a command line in the twin's shell (T38), streaming: `input` becomes its standard
+    /// input, `on` hears its output as it comes. Returns the exit code and the time it ran.
+    ///
+    /// # Errors
+    /// `not_found`, `unsupported` without an agent, `unreachable`, `timeout`, `guest`.
+    pub fn sh(
+        &self,
+        name: &str,
+        req: &ShRequest<'_>,
+        input: Option<Box<dyn std::io::Read + Send>>,
+        on: &mut dyn FnMut(twin_core::shell::Stream, &[u8]),
+    ) -> Result<(i32, u64), Failure> {
+        let rec = self.record(name)?;
+        let mut m = serde_json::Map::new();
+        m.insert("op".into(), json!("sh"));
+        m.insert("command".into(), json!(req.command));
+        if let Some(c) = req.cwd {
+            m.insert("cwd".into(), json!(c));
+        }
+        if !req.env.is_empty() {
+            m.insert("env".into(), json!(req.env));
+        }
+        if req.sudo {
+            m.insert("sudo".into(), json!(true));
+        }
+        if let Some(t) = req.timeout_ms {
+            m.insert("timeoutMs".into(), json!(t));
+        }
+        crate::agent_client::sh(agent(&rec)?, Value::Object(m), input, on)
     }
 
     /// Copies a host file into the twin.

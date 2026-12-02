@@ -98,6 +98,16 @@ twin up t1                     # headless; its screen and agent are ready for th
 twin down t1 --suspend         # saved, to resume where it was
 ```
 
+Commands go to the twin through its agent, with no window and no typing on its screen. `twin
+sh` runs a command line in the guest's shell and streams its output back, in a few milliseconds:
+
+```sh
+twin sh t1 -- 'cd ~/app && npm test'      # output as it comes, the command's exit code
+cat data.csv | twin sh t1 -- 'wc -l'       # standard input goes through
+twin sh t1 --sudo -- 'softwareupdate -l'   # as root
+twin put t1 build.zip /tmp/build.zip       # files in and out
+```
+
 `twin` needs the virtualization entitlement to run VMs: `scripts/sign target/release/twin` after a
 build. Apple allows two macOS VMs at a time on one Mac.
 

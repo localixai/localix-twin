@@ -4,6 +4,7 @@
 
 pub mod agent_client;
 pub mod agent_server;
+pub mod agent_shell;
 pub mod bench;
 pub mod bench_screen;
 pub mod clock;
