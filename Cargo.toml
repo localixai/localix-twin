@@ -1,0 +1,100 @@
+# localix-twin: disposable twins of a computer for agents and people (docs/CONTRACT.md).
+# The core (crates/core) holds the rules and does no I/O (LS-CORE-1): the RFB protocol as a
+# streaming state machine, keys, frames and scaling, style plans per guest OS, records. The
+# adapters (crates/adapters) perform what the core decides: the store, the screen session, the
+# agent, the engines. The app (crates/app) is the `twin` binary: the command line and the MCP
+# server. `tests/` holds the repository's rules (LS-ARCH-2, LS-REPO-1, LS-DOC-3, LS-CORE-1);
+# `tests/acceptance/` is the contract's exam, run by `node scripts/score.mjs`.
+[workspace]
+resolver = "3"
+members = ["crates/core", "crates/adapters", "crates/app", "tests"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+# Checked by CI's msrv job (LS-DEP-4).
+rust-version = "1.89"
+license = "MIT"
+publish = false
+
+[workspace.dependencies]
+twin-core = { path = "crates/core" }
+twin-adapters = { path = "crates/adapters" }
+# Records, plans and both wire protocols (the agent's and MCP's) are JSON (LS-DEP-1).
+serde = { version = "1.0", features = ["derive"] }
+# VNC authentication is DES of the server's challenge (RFB 3.8, section 7.2.2).
+des = "0.9"
+# File bytes travel base64 in the agent's JSON lines (docs/CONTRACT.md T25).
+base64 = "0.23"
+# Screenshots are PNG; its fast deflate keeps a 2048x1536 shot in budget (bench/budgets.json).
+png = "0.18"
+# Killing a timed-out program's whole process group, without unsafe code (T25).
+nix = { version = "0.32", default-features = false, features = ["signal"] }
+# Property tests against a model (LS-EVID-3).
+proptest = { version = "1.12", default-features = false, features = ["std"] }
+# JSON values for records, plans and the wire (LS-DEP-1); the bench reads its budgets too.
+serde_json = "1.0"
+
+[workspace.lints.rust]
+# LS-SEC-3: no unsafe anywhere; a project that must call the OS takes it out of one adapter crate
+# alone, with a `// SAFETY:` per block, as a reviewed change.
+unsafe_code = "forbid"
+missing_docs = "deny"
+# LS-RS-3: the tightest visibility that compiles.
+unreachable_pub = "deny"
+unused_qualifications = "deny"
+
+[workspace.lints.clippy]
+# LS-ERR-1: a panic is a bug. No unwrap, expect, panic or unreachable in working code.
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+unreachable = "deny"
+todo = "deny"
+unimplemented = "deny"
+indexing_slicing = "deny"
+string_slice = "deny"
+# LS-ERR-6: no number cut short in silence.
+cast_possible_truncation = "deny"
+cast_sign_loss = "deny"
+cast_possible_wrap = "deny"
+# LS-ERR-3: an error keeps its cause and is never dropped.
+map_err_ignore = "deny"
+unwrap_in_result = "deny"
+unused_result_ok = "deny"
+# A library prints nothing and never ends the process (LS-CORE-1).
+dbg_macro = "deny"
+print_stdout = "deny"
+print_stderr = "deny"
+exit = "deny"
+mem_forget = "deny"
+# LS-RS-2: the lists are in clippy.toml.
+disallowed_methods = "deny"
+disallowed_types = "deny"
+# LS-REPO-2: small functions.
+too_many_lines = "deny"
+cognitive_complexity = "deny"
+# LS-TYPE-3: our own enums are matched exhaustively.
+wildcard_enum_match_arm = "deny"
+match_wildcard_for_single_variants = "deny"
+wildcard_imports = "deny"
+# LS-TYPE-1, LS-TYPE-6: a state, not flags.
+fn_params_excessive_bools = "deny"
+struct_excessive_bools = "deny"
+option_option = "deny"
+# LS-GATE-5: an exception is `#[expect(lint, reason = "...")]`, never a bare allow.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+# Explicit where it matters.
+clone_on_ref_ptr = "deny"
+redundant_clone = "deny"
+unused_self = "deny"
+unnecessary_wraps = "deny"
+needless_collect = "deny"
+format_push_string = "deny"
+or_fun_call = "deny"
+return_self_not_must_use = "deny"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

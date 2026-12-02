@@ -1,0 +1,9 @@
+{
+  "$comment": "What `twin bench` holds the release build to on an Apple-silicon Mac (docs/CONTRACT.md T37, LS-PERF-1). Each figure is the median of nine runs against a local screen. Change a number only together with its reason, in the change that moves it.",
+  "budgets": [
+    { "id": "screenshot-held-2048", "maxMs": 60, "about": "A screenshot of a held 2048x1536 frame at the default --max: area-averaged to 1568x1176 and encoded as PNG." },
+    { "id": "click-round-trip", "maxMs": 20, "about": "A click's pointer events from the client until the screen has both." },
+    { "id": "raw-frame-2048", "maxMs": 15, "about": "Reading a full Raw update of 2048x1536 and applying it to the held frame." },
+    { "id": "list-50", "maxMs": 30, "about": "Listing 50 twins from their records." }
+  ]
+}

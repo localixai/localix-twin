@@ -1,0 +1,39 @@
+# What `cargo deny check` holds the dependency tree to (LS-DEP-3): no crate with a security
+# advisory against it, no yanked crate, only the licences listed here, and crates from crates.io
+# alone. A licence exception is for one crate, with the reason above it.
+
+[graph]
+# The platforms releases are built for; a crate only another platform takes is not checked.
+targets = [
+  "aarch64-apple-darwin",
+  "x86_64-apple-darwin",
+  "x86_64-unknown-linux-gnu",
+]
+
+[advisories]
+version = 2
+yanked = "deny"
+unmaintained = "workspace"
+ignore = []
+
+[licenses]
+version = 2
+allow = [
+  "Apache-2.0",
+  "BSD-2-Clause",
+  "MIT",
+  "Unicode-3.0",
+]
+confidence-threshold = 0.9
+# The list is the lab's, not this tree's: a licence no crate takes yet is not a warning.
+unused-allowed-license = "allow"
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Path dependencies inside the workspace are not wildcards.
+allow-wildcard-paths = true
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

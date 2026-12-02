@@ -1,0 +1,205 @@
+//! The operations that go through a twin's agent (docs/CONTRACT.md T17, T18, T20): running a
+//! program, copying files, and applying a style plan step by step.
+
+use crate::agent_client::call;
+use crate::png_file;
+use crate::twins::Twins;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+use std::path::Path;
+use twin_core::agent_wire::ExecResult;
+use twin_core::code::{Code, Failure};
+use twin_core::plan::{Action, Source, Step};
+use twin_core::profile::{Profile, rgb};
+use twin_core::record::{Os, Record};
+use twin_core::styling;
+use twin_core::url::AgentUrl;
+
+/// The side of a rendered wallpaper; the desktop scales it.
+const WALLPAPER_SIDE: u32 = 64;
+
+fn agent(rec: &Record) -> Result<&AgentUrl, Failure> {
+    rec.agent.as_ref().ok_or_else(|| {
+        Failure::new(
+            Code::Unsupported,
+            format!("{} has no agent: attach it with --agent", rec.name),
+        )
+    })
+}
+
+fn read_host(path: &str) -> Result<Vec<u8>, Failure> {
+    std::fs::read(path).map_err(|e| Failure::new(Code::Usage, format!("{path}: {e}")))
+}
+
+/// A profile read from a file.
+///
+/// # Errors
+/// `usage` for a file that cannot be read or a bad profile.
+pub fn read_profile(path: &Path) -> Result<Profile, Failure> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|e| Failure::usage(format!("{}: {e}", path.display())))?;
+    Profile::from_json(&text)
+}
+
+impl Twins {
+    /// Runs a program in the twin.
+    ///
+    /// # Errors
+    /// `not_found`, `unsupported` without an agent, `unreachable`, `timeout`, `guest`.
+    pub fn exec(
+        &self,
+        name: &str,
+        argv: &[String],
+        cwd: Option<&str>,
+        timeout_ms: Option<u64>,
+    ) -> Result<ExecResult, Failure> {
+        let rec = self.record(name)?;
+        let mut req = serde_json::Map::new();
+        req.insert("op".into(), json!("exec"));
+        req.insert("argv".into(), json!(argv));
+        if let Some(c) = cwd {
+            req.insert("cwd".into(), json!(c));
+        }
+        if let Some(t) = timeout_ms {
+            req.insert("timeoutMs".into(), json!(t));
+        }
+        let req = Value::Object(req);
+        let v = call(agent(&rec)?, req)?;
+        let text = |k: &str| {
+            v.get(k)
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned()
+        };
+        Ok(ExecResult {
+            exit: v
+                .get("exit")
+                .and_then(Value::as_i64)
+                .and_then(|e| i32::try_from(e).ok())
+                .unwrap_or(-1),
+            stdout: text("stdout"),
+            stderr: text("stderr"),
+            ms: v.get("ms").and_then(Value::as_u64).unwrap_or(0),
+            truncated: v.get("truncated").and_then(Value::as_bool).unwrap_or(false),
+        })
+    }
+
+    /// Copies a host file into the twin.
+    ///
+    /// # Errors
+    /// `usage` for a host file that cannot be read, then as `exec`.
+    pub fn put(&self, name: &str, local: &str, remote: &str) -> Result<(), Failure> {
+        let rec = self.record(name)?;
+        put_bytes(agent(&rec)?, &read_host(local)?, remote)
+    }
+
+    /// Copies a file out of the twin.
+    ///
+    /// # Errors
+    /// `guest` for a remote file that cannot be read, `engine` when the host refuses, then as `exec`.
+    pub fn get(&self, name: &str, remote: &str, local: &str) -> Result<(), Failure> {
+        let rec = self.record(name)?;
+        let v = call(agent(&rec)?, json!({ "op": "get", "path": remote }))?;
+        let data = v.get("data").and_then(Value::as_str).unwrap_or_default();
+        let bytes = STANDARD
+            .decode(data)
+            .map_err(|e| Failure::new(Code::Guest, format!("the agent sent bad base64: {e}")))?;
+        std::fs::write(local, bytes)
+            .map_err(|e| Failure::new(Code::Engine, format!("{local}: {e}")))
+    }
+
+    /// The style plan of a profile file for an OS.
+    ///
+    /// # Errors
+    /// `usage` for a bad profile, `unsupported` for a field the OS cannot do.
+    pub fn style_plan(path: &Path, os: Os) -> Result<Vec<Step>, Failure> {
+        styling::plan(os, &read_profile(path)?)
+    }
+
+    /// Applies a profile file to a twin, step by step, stopping at the first failure.
+    ///
+    /// # Errors
+    /// The failing step, named, or as `exec`.
+    pub fn style_apply(&self, name: &str, path: &Path) -> Result<Vec<Step>, Failure> {
+        self.apply_profile(name, &read_profile(path)?)
+    }
+
+    /// Applies a profile to a twin, step by step, stopping at the first failure.
+    ///
+    /// # Errors
+    /// The failing step, named, or as `exec`.
+    pub fn apply_profile(&self, name: &str, profile: &Profile) -> Result<Vec<Step>, Failure> {
+        let rec = self.record(name)?;
+        let url = agent(&rec)?;
+        let steps = styling::plan(rec.os, profile)?;
+        for step in &steps {
+            apply_step(url, step).map_err(|e| {
+                Failure::new(
+                    e.code,
+                    format!("step {} ({}) failed: {}", step.id, step.what, e.message),
+                )
+            })?;
+        }
+        Ok(steps)
+    }
+}
+
+/// A file `twin` carries.
+fn asset(name: &str) -> Result<&'static str, Failure> {
+    match name {
+        twin_core::style_macos::RESOLUTION_ASSET => {
+            Ok(include_str!("../assets/set-resolution.swift"))
+        }
+        other => Err(Failure::new(
+            Code::Engine,
+            format!("twin carries no file {other}"),
+        )),
+    }
+}
+
+fn put_bytes(url: &AgentUrl, bytes: &[u8], remote: &str) -> Result<(), Failure> {
+    call(
+        url,
+        json!({ "op": "put", "path": remote, "data": STANDARD.encode(bytes) }),
+    )
+    .map(|_| ())
+}
+
+fn apply_step(url: &AgentUrl, step: &Step) -> Result<(), Failure> {
+    match &step.action {
+        Action::Argv(argv) => {
+            let v = call(url, json!({ "op": "exec", "argv": argv }))?;
+            let exit = v.get("exit").and_then(Value::as_i64).unwrap_or(-1);
+            if exit == 0 {
+                Ok(())
+            } else {
+                let err = v
+                    .get("stderr")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .trim()
+                    .to_owned();
+                Err(Failure::new(
+                    Code::Guest,
+                    format!(
+                        "exit {exit}{}",
+                        if err.is_empty() {
+                            String::new()
+                        } else {
+                            format!(": {err}")
+                        }
+                    ),
+                ))
+            }
+        }
+        Action::Put { source, to } => {
+            let bytes = match source {
+                Source::Color(c) => png_file::solid(rgb(c), WALLPAPER_SIDE, WALLPAPER_SIDE)?,
+                Source::Path(p) => read_host(p)?,
+                Source::Asset(name) => asset(name)?.as_bytes().to_vec(),
+            };
+            put_bytes(url, &bytes, to)
+        }
+    }
+}

@@ -1,0 +1,23 @@
+//! localix-twin's core: the rules with no I/O (LS-CORE-1). Records and names, the RFB protocol as
+//! a streaming state machine, keys and pointer input, frames and their scaling, style plans per
+//! guest OS, the agent's protocol. Everything here is a value in, a value out.
+
+pub mod agent_wire;
+pub mod code;
+pub mod flicker;
+pub mod frame;
+pub mod geometry;
+pub mod keys;
+pub mod name;
+pub mod pixels;
+pub mod plan;
+pub mod pointer;
+pub mod profile;
+pub mod record;
+pub mod render;
+pub mod rfb_reader;
+pub mod rfb_wire;
+pub mod style_linux;
+pub mod style_macos;
+pub mod styling;
+pub mod url;

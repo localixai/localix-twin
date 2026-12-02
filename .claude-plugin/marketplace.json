@@ -1,0 +1,14 @@
+{
+  "name": "localix-twin",
+  "owner": {
+    "name": "Localix Lab"
+  },
+  "description": "Disposable twins of a computer for agents and people: see, click, type, run and style a machine in seconds, then throw it away.",
+  "plugins": [
+    {
+      "name": "localix-twin",
+      "source": "./",
+      "description": "Disposable twins of a computer for agents and people: see, click, type, run and style a machine in seconds, then throw it away."
+    }
+  ]
+}

@@ -1,0 +1,143 @@
+# localix-twin: the contract (0.1)
+
+localix-twin gives an agent, or a person, a disposable twin of a computer: a virtual machine it can
+start in seconds, see, click, type into, run commands in, style for a clean picture, and throw away.
+It is one program, `twin`, usable from a shell, as an MCP server for any agent, and as a plugin for
+Claude Code and for every client of the Agent Plugins core.
+
+This file is binding. Tests are written against it; where the code and this file disagree, the
+code is wrong. Every observable behaviour below has an id (`T<n>`).
+
+## 1. Words
+
+- **Twin**: a named machine `twin` manages. Its name matches `^[a-z0-9][a-z0-9-]{0,62}$`.
+- **Engine**: the strategy that gives a twin its life: `vz` (Apple's Virtualization framework, this
+  Mac) or `attach` (a machine somebody else runs, reached by its endpoints). More engines come later
+  (`T1`); nothing outside the engine's own module names a concrete engine.
+- **Guest OS**: `macos` or `linux`. Behaviour that depends on it (styling commands, paths) is chosen
+  by the OS strategy, never by `if` chains spread through the code.
+- **Screen**: the twin's display, reached over RFB (VNC). **Agent**: `twin guest`, running inside
+  the twin, which runs commands and moves files for the host.
+
+## 2. Home and records
+
+- **T2** The home is `$TWIN_HOME`, else `~/.localix-twin`. `twin` creates it on first use.
+- **T3** Each twin is the directory `$TWIN_HOME/twins/<name>/` holding `twin.json`:
+
+  ```json
+  { "version": 1, "name": "demo", "engine": "attach", "os": "macos",
+    "screen": "vnc://:secret@127.0.0.1:5900", "agent": "tcp://127.0.0.1:7000" }
+  ```
+
+  A `vz` twin also holds the bundle (`config.json`, `disk.img`, `nvram.bin`) in the layout Tart
+  writes, so an existing Tart VM directory can be imported (`T12`). Fields a version does not know
+  are an error, never ignored.
+- **T4** Two `twin` processes never corrupt a record: writes go to a temporary file and are renamed
+  into place.
+
+## 3. The command line
+
+Every command takes `--json`: then stdout holds exactly one JSON value and nothing else, and a
+failure is `{"error":{"code":"<code>","message":"..."}}` on stdout with a non-zero exit. Without
+`--json` the output is for people. Exit codes: 0 success, 1 the operation failed, 2 usage error
+(unknown command or flag, bad value), 3 the twin does not exist, 4 a timeout.
+
+Error codes: `usage`, `not_found`, `exists`, `invalid_name`, `unreachable` (an endpoint does not
+answer), `auth` (the screen refused the password), `timeout`, `engine` (the engine failed), `guest`
+(the agent answered with a failure), `unsupported` (this engine or OS cannot do it).
+
+| Id | Command | Does |
+| --- | --- | --- |
+| T5 | `twin attach <name> --screen <vnc-url> [--agent <url>] [--os macos\|linux]` | Records a twin of the `attach` engine. `os` defaults to `macos`. An existing name is `exists`. |
+| T6 | `twin list` | Every twin: `[{name, engine, os, state}]`, sorted by name. `state` is `running`, `stopped` or `unknown`. |
+| T7 | `twin show <name>` | The record and its state. |
+| T8 | `twin rm <name>` | Removes the record (and for `vz`, stops the VM and deletes its clone). |
+| T9 | `twin screenshot <name> [-o file] [--scale f] [--max n] [--region x,y,w,h]` | One frame as PNG. With `--json`: `{path, width, height, screenWidth, screenHeight, scale, ms}`; without `-o` the PNG goes to a file in the twin's directory and its path is printed. `--max n` scales so the longer side is at most `n` (default 1568); `--scale` wins over `--max`. `--region` is in screen pixels and is cut before scaling. |
+| T10 | `twin click <name> <x> <y> [--button left\|right\|middle] [--double] [--space screen\|shot]` | Moves the pointer and clicks. `--space shot` (default) reads `x y` in the last screenshot's pixels and maps them through its scale and region to screen pixels; `screen` takes screen pixels. |
+| T11 | `twin type <name> <text>` | Types the text, Unicode included: characters that need Shift on a US layout are sent with Shift held; `\n` is Return, `\t` is Tab. |
+| T13 | `twin key <name> <combo>` | A key or chord: `return`, `escape`, `tab`, `space`, `delete`, `up`, `f5`, `cmd+t`, `cmd+shift+4`, `ctrl+c`, `alt+left`. Modifiers: `cmd`, `ctrl`, `alt` (`option`), `shift`. Unknown names are `usage`. |
+| T14 | `twin scroll <name> <x> <y> <dy> [--dx n]` | Scrolls `dy` notches (negative is up) at the point. |
+| T15 | `twin drag <name> <x1> <y1> <x2> <y2>` | Presses at the first point, moves, releases at the second. |
+| T16 | `twin wait <name> [--idle ms] [--timeout ms]` | Returns once the screen has not changed for `--idle` (default 500) ms; `timeout` (exit 4) if it keeps changing past `--timeout` (default 10000). Driven by the screen's updates, not by polling the picture. |
+| T17 | `twin exec <name> [--timeout ms] [--cwd dir] -- <argv…>` | Runs a program in the twin through its agent. `--json`: `{exit, stdout, stderr, ms}`. Without `--json` the program's stdout and stderr are passed through and `twin` exits with its code. |
+| T18 | `twin put <name> <local> <remote>`, `twin get <name> <remote> <local>` | Copies a file in or out through the agent, bytes exact. |
+| T19 | `twin style plan <profile.json> [--os macos\|linux]` | Prints the steps a style profile becomes for that OS, as JSON, changing nothing (§5). |
+| T20 | `twin style apply <name> <profile.json>` | Runs those steps in the twin through its agent, in order, stopping at the first failure and naming it. |
+| T21 | `twin guest serve --listen <url>` | The agent itself (§4). Runs until killed. |
+| T22 | `twin mcp` | The MCP server on stdin and stdout (§6). |
+| T23 | `twin version` | `{name:"localix-twin", version}`. |
+| T12 | `twin create <name> --from <tart-vm-dir\|twin>`, `twin up <name>`, `twin down <name>` | `vz` engine: clone (copy-on-write) from an image, start headless with its screen and agent, stop. On a Mac without the framework, `unsupported`. |
+
+## 4. The agent protocol
+
+- **T24** `twin guest serve` listens on `tcp://host:port` (port 0 picks one and the first line on
+  stdout is `listening <url>`), `unix:<path>`, or `vsock:<port>` inside a VM. Each connection
+  carries newline-delimited JSON requests and responses; ids match them.
+- **T25** Requests: `{"id","op":"exec","argv":[…],"cwd"?,"env"?,"stdin"?,"timeoutMs"?}` →
+  `{"id","exit","stdout","stderr","ms"}`; `{"id","op":"put","path","data"}` (base64) →
+  `{"id","ok":true}`; `{"id","op":"get","path"}` → `{"id","data"}`; `{"id","op":"ping"}` →
+  `{"id","os","arch","version"}`. A failure is `{"id","error":{"code","message"}}`. A timeout kills
+  the program and answers `timeout`. Output over 16 MiB is cut and says so (`"truncated":true`).
+- **T26** One connection may carry many requests; requests on different connections run at once.
+
+## 5. Styling
+
+A profile is JSON. Every field is optional; unknown fields are `usage`.
+
+```json
+{ "appearance": "dark", "accent": "blue", "wallpaper": { "color": "#1e1e2e" },
+  "dock": { "autohide": true, "size": 48 }, "desktopIcons": false, "menuBarClock": false,
+  "resolution": { "width": 1920, "height": 1080 }, "packages": ["jq"], "files": [],
+  "run": [["defaults", "write", "com.apple.finder", "AppleShowAllFiles", "-bool", "true"]] }
+```
+
+- **T27** `wallpaper` is `{color}` (a `#rrggbb` solid colour, rendered to an image by `twin`) or
+  `{path}` (a host image, copied in). `appearance` is `dark` or `light`. `packages` installs with the
+  OS's package manager (Homebrew on macOS, apt on Linux).
+- **T28** `style plan` output is `{"os", "steps":[{"id","what","argv"|"put"}]}`: deterministic (the
+  same profile gives byte-identical output), in a fixed order (files, packages, appearance, accent,
+  wallpaper, dock, desktop, clock, resolution, run), each step a program and arguments, never a
+  shell string built from profile text. A field the OS cannot do is `unsupported`, naming it.
+
+## 6. MCP
+
+- **T29** `twin mcp` speaks MCP over stdio (newline-delimited JSON-RPC 2.0): `initialize` (answers
+  `protocolVersion`, `serverInfo {name:"localix-twin", version}`, `capabilities.tools`),
+  `tools/list`, `tools/call`, `ping`; notifications get no answer; an unknown method is `-32601`.
+- **T30** Tools, each with a JSON Schema for its input: `twin_list`, `twin_attach`, `twin_up`,
+  `twin_down`, `twin_screenshot`, `twin_click`, `twin_type`, `twin_key`, `twin_scroll`, `twin_drag`,
+  `twin_wait`, `twin_exec`, `twin_put`, `twin_get`, `twin_style`. Each takes the same arguments as
+  its command (§3), named in camelCase.
+- **T31** `twin_screenshot` answers with an `image` content item (`mimeType` `image/png`, base64
+  `data`) and a `text` item giving the size and the scale. Coordinates the click, scroll and drag
+  tools take are in the last screenshot's pixels unless `space` is `screen`.
+- **T32** A failing tool answers `isError: true` with the error code and message as text; it never
+  breaks the connection.
+
+## 7. The screen
+
+- **T33** The RFB client speaks RFB 3.8 with VNC authentication (and `None`), asks for 32-bit true
+  colour, Raw encoding, and always announces the cursor and desktop-size pseudo-encodings: the
+  framework's own VNC server stops the whole VM when a client does not.
+- **T34** It keeps the framebuffer up to date from incremental updates and handles a desktop-size
+  change. A screenshot of a twin with a live session encodes the frame it holds instead of asking
+  for a new full one.
+
+## 8. The plugin
+
+- **T35** The repository is a dual package (Agent Plugins Extended §18.3): `.claude-plugin/plugin.json`
+  and `plugin.json` with the same name `localix-twin`, version and description;
+  `.claude-plugin/marketplace.json` (the repository is its own marketplace); `.mcp.json` and
+  `mcp.json` declaring the server `twin` started by `bin/twin-mcp` with paths passed as arguments;
+  skills under `skills/<name>/SKILL.md` using only the portable frontmatter.
+  `claude plugin validate . --strict` passes.
+- **T36** `bin/twin-mcp` finds the binary (`$TWIN_BIN`, then `twin` on `PATH`, then the plugin's
+  own `target/release/twin`) and execs `twin mcp`; with none found it prints how to install it on
+  stderr and exits 1.
+
+## 9. Speed
+
+- **T37** `bench/budgets.json` holds the budgets the release build meets on an Apple-silicon Mac:
+  a screenshot of a held 2048x1536 frame at the default `--max` in under 60 ms, a click round trip
+  under 20 ms, applying a full Raw frame of 2048x1536 under 15 ms, `twin list` with 50 twins under
+  30 ms. `twin bench` measures them against a local fake screen and prints the results as JSON.

@@ -1,0 +1,118 @@
+//! The MCP tools' descriptions and input schemas (docs/CONTRACT.md T30): one tool per command,
+//! its arguments the command's, named in camelCase.
+
+use serde_json::{Value, json};
+
+fn tool(name: &str, description: &str, props: Value, required: &[&str]) -> Value {
+    json!({ "name": name, "description": description, "inputSchema": { "type": "object", "properties": props, "required": required } })
+}
+
+fn s(d: &str) -> Value {
+    json!({ "type": "string", "description": d })
+}
+fn n(d: &str) -> Value {
+    json!({ "type": "number", "description": d })
+}
+fn name() -> Value {
+    s("The twin's name.")
+}
+fn space_prop() -> Value {
+    json!({ "type": "string", "enum": ["shot", "screen"], "description": "Coordinates in the last screenshot's pixels (shot, the default) or in screen pixels." })
+}
+
+/// Every tool with its input schema.
+#[must_use]
+pub(crate) fn tools() -> Vec<Value> {
+    vec![
+        tool(
+            "twin_list",
+            "List every twin with its engine, OS and state.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "twin_attach",
+            "Record a twin somebody else runs, reached by its screen (vnc://[:password@]host:port) and optionally its agent.",
+            json!({ "name": name(), "screen": s("vnc://[:password@]host:port"), "agent": s("tcp://host:port, unix:<path> or vsock:<port>"), "os": json!({ "type": "string", "enum": ["macos", "linux"] }) }),
+            &["name", "screen"],
+        ),
+        tool(
+            "twin_up",
+            "Start a twin through its engine.",
+            json!({ "name": name() }),
+            &["name"],
+        ),
+        tool(
+            "twin_down",
+            "Stop a twin through its engine.",
+            json!({ "name": name() }),
+            &["name"],
+        ),
+        tool(
+            "twin_screenshot",
+            "See the twin's screen: a PNG, at most 1568 pixels on its longer side by default. Later clicks take coordinates in this image's pixels.",
+            json!({ "name": name(), "scale": n("Fixed scale in (0, 1]; wins over max."), "max": n("The longer side at most this many pixels (1568)."), "region": s("x,y,w,h in screen pixels, cut before scaling.") }),
+            &["name"],
+        ),
+        tool(
+            "twin_click",
+            "Click at a point of the last screenshot.",
+            json!({ "name": name(), "x": n("x"), "y": n("y"), "button": json!({ "type": "string", "enum": ["left", "right", "middle"] }), "double": json!({ "type": "boolean" }), "space": space_prop() }),
+            &["name", "x", "y"],
+        ),
+        tool(
+            "twin_type",
+            "Type text as a US keyboard does; \\n is Return, \\t is Tab.",
+            json!({ "name": name(), "text": s("The text.") }),
+            &["name", "text"],
+        ),
+        tool(
+            "twin_key",
+            "Press a key or chord: return, escape, tab, space, delete, up, f5, cmd+t, cmd+shift+4, ctrl+c, alt+left.",
+            json!({ "name": name(), "combo": s("The key or chord.") }),
+            &["name", "combo"],
+        ),
+        tool(
+            "twin_scroll",
+            "Scroll dy notches down (negative: up) and dx right at a point.",
+            json!({ "name": name(), "x": n("x"), "y": n("y"), "dy": n("Notches down."), "dx": n("Notches right."), "space": space_prop() }),
+            &["name", "x", "y", "dy"],
+        ),
+        tool(
+            "twin_drag",
+            "Drag with the left button from one point to another.",
+            json!({ "name": name(), "x1": n("x1"), "y1": n("y1"), "x2": n("x2"), "y2": n("y2"), "space": space_prop() }),
+            &["name", "x1", "y1", "x2", "y2"],
+        ),
+        tool(
+            "twin_wait",
+            "Wait until the screen has not changed for idle ms (500), at most timeout ms (10000).",
+            json!({ "name": name(), "idle": n("Quiet milliseconds."), "timeout": n("Milliseconds at most.") }),
+            &["name"],
+        ),
+        tool(
+            "twin_exec",
+            "Run a program inside the twin through its agent.",
+            json!({ "name": name(), "argv": json!({ "type": "array", "items": { "type": "string" } }), "timeout": n("Milliseconds before it is killed."), "cwd": s("Working directory.") }),
+            &["name", "argv"],
+        ),
+        tool(
+            "twin_put",
+            "Copy a host file into the twin.",
+            json!({ "name": name(), "local": s("Host path."), "remote": s("Twin path.") }),
+            &["name", "local", "remote"],
+        ),
+        tool(
+            "twin_get",
+            "Copy a file out of the twin.",
+            json!({ "name": name(), "remote": s("Twin path."), "local": s("Host path.") }),
+            &["name", "remote", "local"],
+        ),
+        tool(
+            "twin_style",
+            "Style a twin for clean screenshots: appearance, accent, wallpaper, dock, desktop icons, clock, packages, files, programs. With apply false, only show the plan.",
+            json!({ "name": name(), "profile": json!({ "type": "object", "description": "A style profile (appearance, accent, wallpaper {color|path}, dock {autohide, size}, desktopIcons, menuBarClock, resolution, packages, files, run)." }), "os": json!({ "type": "string", "enum": ["macos", "linux"] }), "apply": json!({ "type": "boolean", "description": "Run the steps (default true when name is given)." }) }),
+            &["name", "profile"],
+        ),
+    ]
+}

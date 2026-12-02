@@ -1,0 +1,170 @@
+//! The agent, `twin guest serve` (docs/CONTRACT.md T21, T24-T26): it listens on TCP or a unix
+//! socket, reads newline-delimited JSON requests, runs each on a thread of its own (so a slow
+//! program never holds the connection's other requests) and writes the answers, matched by id.
+
+use crate::program::{Program, run};
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
+use std::os::unix::net::UnixListener;
+use std::sync::{Arc, Mutex, PoisonError};
+use twin_core::agent_wire::{Op, Request, answer, error_answer, exec_answer};
+use twin_core::code::{Code, Failure};
+use twin_core::url::AgentUrl;
+
+/// A bound agent, ready to serve.
+pub enum Agent {
+    /// On TCP.
+    Tcp(TcpListener),
+    /// On a unix socket.
+    Unix(UnixListener),
+}
+
+fn bind_err(what: &str, e: &std::io::Error) -> Failure {
+    Failure::new(Code::Engine, format!("cannot listen on {what}: {e}"))
+}
+
+impl Agent {
+    /// Binds the address; `tcp://host:0` picks a port.
+    ///
+    /// # Errors
+    /// `usage` for a bad URL, `unsupported` for vsock on this machine, `engine` when binding fails.
+    pub fn bind(listen: &str) -> Result<Self, Failure> {
+        match AgentUrl::parse(listen)? {
+            AgentUrl::Tcp { host, port, .. } => TcpListener::bind((host.as_str(), port))
+                .map(Self::Tcp)
+                .map_err(|e| bind_err(listen, &e)),
+            AgentUrl::Unix { path } => {
+                let _ = std::fs::remove_file(&path);
+                UnixListener::bind(&path)
+                    .map(Self::Unix)
+                    .map_err(|e| bind_err(listen, &e))
+            }
+            AgentUrl::Vsock { .. } => Err(Failure::new(
+                Code::Unsupported,
+                "vsock is served inside a VM by the vz engine's guest image",
+            )),
+        }
+    }
+
+    /// The URL it answers at.
+    #[must_use]
+    pub fn url(&self) -> String {
+        match self {
+            Self::Tcp(l) => l
+                .local_addr()
+                .map(|a| format!("tcp://{a}"))
+                .unwrap_or_default(),
+            Self::Unix(l) => l
+                .local_addr()
+                .ok()
+                .and_then(|a| a.as_pathname().map(|p| format!("unix:{}", p.display())))
+                .unwrap_or_default(),
+        }
+    }
+
+    /// Serves connections until the process ends.
+    pub fn serve(self) {
+        match self {
+            Self::Tcp(l) => {
+                for s in l.incoming().flatten() {
+                    if let Ok(w) = s.try_clone() {
+                        spawn_connection(s, w);
+                    }
+                }
+            }
+            Self::Unix(l) => {
+                for s in l.incoming().flatten() {
+                    if let Ok(w) = s.try_clone() {
+                        spawn_connection(s, w);
+                    }
+                }
+            }
+        }
+    }
+}
+
+fn spawn_connection<R: Read + Send + 'static, W: Write + Send + 'static>(r: R, w: W) {
+    let _ = std::thread::Builder::new()
+        .name("twin-agent-conn".into())
+        .spawn(move || connection(r, w));
+}
+
+fn connection<R: Read + Send + 'static, W: Write + Send + 'static>(r: R, w: W) {
+    let writer = Arc::new(Mutex::new(w));
+    for line in BufReader::new(r).lines() {
+        let Ok(line) = line else { break };
+        if line.trim().is_empty() {
+            continue;
+        }
+        let writer = Arc::clone(&writer);
+        let _ = std::thread::Builder::new()
+            .name("twin-agent-req".into())
+            .spawn(move || {
+                let reply = respond(&line);
+                let mut w = writer.lock().unwrap_or_else(PoisonError::into_inner);
+                let _ = writeln!(w, "{reply}").and_then(|()| w.flush());
+            });
+    }
+}
+
+/// The answer to one request line.
+#[must_use]
+pub fn respond(line: &str) -> Value {
+    match Request::parse(line) {
+        Err((id, f)) => error_answer(&id, &f),
+        Ok(req) => {
+            perform(&req.op).map_or_else(|f| error_answer(&req.id, &f), |v| answer(&req.id, v))
+        }
+    }
+}
+
+fn perform(op: &Op) -> Result<Value, Failure> {
+    match op {
+        Op::Ping => Ok(json!({
+            "os": if cfg!(target_os = "macos") { "macos" } else { "linux" },
+            "arch": std::env::consts::ARCH,
+            "version": env!("CARGO_PKG_VERSION"),
+        })),
+        Op::Exec {
+            argv,
+            cwd,
+            env,
+            stdin,
+            timeout_ms,
+        } => {
+            let r = run(&Program {
+                argv,
+                cwd: cwd.as_deref(),
+                env,
+                stdin: stdin.as_deref(),
+                timeout_ms: *timeout_ms,
+            })?;
+            let Value::Object(mut fields) = exec_answer(&Value::Null, &r) else {
+                return Ok(Value::Null);
+            };
+            fields.remove("id");
+            Ok(Value::Object(fields))
+        }
+        Op::Put { path, data } => {
+            let bytes = STANDARD
+                .decode(data)
+                .map_err(|e| Failure::usage(format!("put data is not base64: {e}")))?;
+            if let Some(dir) = std::path::Path::new(path).parent() {
+                std::fs::create_dir_all(dir).map_err(|e| guest(path, &e))?;
+            }
+            std::fs::write(path, bytes).map_err(|e| guest(path, &e))?;
+            Ok(json!({ "ok": true }))
+        }
+        Op::Get { path } => {
+            let bytes = std::fs::read(path).map_err(|e| guest(path, &e))?;
+            Ok(json!({ "data": STANDARD.encode(bytes) }))
+        }
+    }
+}
+
+fn guest(path: &str, e: &std::io::Error) -> Failure {
+    Failure::new(Code::Guest, format!("{path}: {e}"))
+}

@@ -1,0 +1,21 @@
+# The repository's rules that a test can hold (AGENTS.md): layers, sizes, headers, no I/O in the
+# core. A crate of its own so `cargo test -p seed-rules` runs them alone, in seconds.
+[package]
+name = "twin-rules"
+description = "The repository's rules, as tests."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+
+[lints]
+workspace = true
+
+[[test]]
+name = "repo"
+path = "repo.rs"

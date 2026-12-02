@@ -1,0 +1,175 @@
+// T10 click, T11 type, T13 key, T14 scroll, T15 drag: what reaches the screen as RFB events.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { attach, failsWith, ok, scope, twin } from './lib/proc.mjs'
+import { pointerPresses, startRfb } from './lib/rfb.mjs'
+import { KEYSYM, assertChord, assertTyped } from './lib/keys.mjs'
+
+const T = { timeout: 30000 }
+const LEFT = 1
+const MIDDLE = 2
+const RIGHT = 4
+const WHEEL_UP = 8
+const WHEEL_DOWN = 16
+const WHEEL_LEFT = 32
+const WHEEL_RIGHT = 64
+
+async function screen(t, options = {}) {
+  const s = scope(t)
+  const home = s.tmp()
+  const rfb = await startRfb({ width: 800, height: 600, ...options })
+  s.defer(() => rfb.close())
+  await attach(home, 'demo', rfb.url())
+  // Runs one command and returns the events of the connections it opened.
+  const run = async (args, type) => {
+    const before = rfb.conns.length
+    ok(await twin([...args, '--json'], { home }))
+    await rfb.allClosed()
+    return rfb.conns.slice(before).flatMap((c) => c.messages.filter((m) => m.type === type))
+  }
+  return { s, home, rfb, run }
+}
+
+function assertClick(events, bit, x, y, times = 1) {
+  const { presses, releases, lastMask } = pointerPresses(events, bit)
+  assert.equal(presses.length, times, `${times} press(es) of button bit ${bit}: ${JSON.stringify(events)}`)
+  assert.equal(releases.length, times, 'each press released')
+  for (const p of [...presses, ...releases]) assert.deepEqual(p, { x, y }, `pressed and released at (${x},${y})`)
+  assert.equal(lastMask, 0, 'no button left down')
+}
+
+test('click: --space screen presses and releases the left button at the point', T, async (t) => {
+  const { run } = await screen(t)
+  const ev = await run(['click', 'demo', '321', '123', '--space', 'screen'], 'pointer')
+  assertClick(ev, LEFT, 321, 123)
+  assert.equal(pointerPresses(ev, RIGHT).presses.length + pointerPresses(ev, MIDDLE).presses.length, 0, 'no other button')
+})
+
+test('click: --button right and middle press their own buttons', T, async (t) => {
+  const { run } = await screen(t)
+  const right = await run(['click', 'demo', '10', '20', '--button', 'right', '--space', 'screen'], 'pointer')
+  assertClick(right, RIGHT, 10, 20)
+  assert.equal(pointerPresses(right, LEFT).presses.length, 0)
+  const middle = await run(['click', 'demo', '30', '40', '--button', 'middle', '--space', 'screen'], 'pointer')
+  assertClick(middle, MIDDLE, 30, 40)
+  assert.equal(pointerPresses(middle, LEFT).presses.length, 0)
+})
+
+test('click: --double clicks twice at the point', T, async (t) => {
+  const { run } = await screen(t)
+  assertClick(await run(['click', 'demo', '400', '300', '--double', '--space', 'screen'], 'pointer'), LEFT, 400, 300, 2)
+})
+
+test('click: the default space maps the last screenshot\'s pixels through its scale', T, async (t) => {
+  const { run } = await screen(t)
+  await run(['screenshot', 'demo', '--max', '400'], 'pointer')
+  assertClick(await run(['click', 'demo', '100', '50'], 'pointer'), LEFT, 200, 100)
+})
+
+test('click: the default space maps through the last screenshot\'s region and scale', T, async (t) => {
+  const { run } = await screen(t)
+  await run(['screenshot', 'demo', '--region', '100,100,400,300', '--scale', '0.5'], 'pointer')
+  assertClick(await run(['click', 'demo', '10', '20'], 'pointer'), LEFT, 120, 140)
+})
+
+test('type: lowercase, digits and unshifted punctuation are sent without Shift', T, async (t) => {
+  const { run } = await screen(t)
+  const text = "hello world 42-=[];',./`\\"
+  assertTyped(await run(['type', 'demo', text], 'key'), text)
+})
+
+test('type: characters that need Shift on a US layout are sent with Shift held', T, async (t) => {
+  const { run } = await screen(t)
+  const text = 'Hello World!@#$%^&*()_+{}|:"<>?~'
+  assertTyped(await run(['type', 'demo', text], 'key'), text)
+})
+
+test('type: a newline is Return and a tab is Tab', T, async (t) => {
+  const { run } = await screen(t)
+  const text = 'a\tb\nc'
+  assertTyped(await run(['type', 'demo', text], 'key'), text)
+})
+
+test('type: Unicode characters are sent as their keysyms', T, async (t) => {
+  const { run } = await screen(t)
+  const text = 'é ж✓'
+  assertTyped(await run(['type', 'demo', text], 'key'), text, { 'ж': [0x1000436, 0x6d6], '✓': [0x1002713, 0xaf3] })
+})
+
+test('key: named keys send their keysyms', T, async (t) => {
+  const { run } = await screen(t)
+  for (const name of ['return', 'escape', 'tab', 'space', 'delete', 'up', 'f5']) {
+    assertChord(await run(['key', 'demo', name], 'key'), KEYSYM[name], [])
+  }
+})
+
+test('key: cmd+t holds Command around t', T, async (t) => {
+  const { run } = await screen(t)
+  assertChord(await run(['key', 'demo', 'cmd+t'], 'key'), [0x74], ['cmd'])
+})
+
+test('key: cmd+shift+4 holds Command and Shift around 4', T, async (t) => {
+  const { run } = await screen(t)
+  assertChord(await run(['key', 'demo', 'cmd+shift+4'], 'key'), [0x34, 0x24], ['cmd', 'shift'])
+})
+
+test('key: ctrl+c and alt+left; option is alt', T, async (t) => {
+  const { run } = await screen(t)
+  assertChord(await run(['key', 'demo', 'ctrl+c'], 'key'), [0x63], ['ctrl'])
+  assertChord(await run(['key', 'demo', 'alt+left'], 'key'), [0xff51], ['alt'])
+  assertChord(await run(['key', 'demo', 'option+left'], 'key'), [0xff51], ['alt'])
+})
+
+test('key: an unknown key name is usage, exit 2, and sends nothing', T, async (t) => {
+  const { home, rfb } = await screen(t)
+  failsWith(await twin(['key', 'demo', 'cmd+banana', '--json'], { home }), 'usage', 2)
+  failsWith(await twin(['key', 'demo', 'hyper+t', '--json'], { home }), 'usage', 2)
+  await rfb.allClosed()
+  assert.deepEqual(rfb.messages('key'), [], 'no key events')
+})
+
+test('scroll: a positive dy scrolls down that many notches at the point', T, async (t) => {
+  const { run } = await screen(t)
+  await run(['screenshot', 'demo'], 'pointer')
+  const ev = await run(['scroll', 'demo', '300', '200', '3'], 'pointer')
+  const down = pointerPresses(ev, WHEEL_DOWN)
+  assert.equal(down.presses.length, 3, `three wheel-down notches: ${JSON.stringify(ev)}`)
+  for (const p of down.presses) assert.deepEqual(p, { x: 300, y: 200 })
+  assert.equal(pointerPresses(ev, WHEEL_UP).presses.length, 0)
+  assert.equal(pointerPresses(ev, LEFT).presses.length, 0, 'no click')
+})
+
+test('scroll: a negative dy scrolls up', T, async (t) => {
+  const { run } = await screen(t)
+  await run(['screenshot', 'demo'], 'pointer')
+  const ev = await run(['scroll', 'demo', '50', '60', '-2'], 'pointer')
+  const up = pointerPresses(ev, WHEEL_UP)
+  assert.equal(up.presses.length, 2, `two wheel-up notches: ${JSON.stringify(ev)}`)
+  for (const p of up.presses) assert.deepEqual(p, { x: 50, y: 60 })
+  assert.equal(pointerPresses(ev, WHEEL_DOWN).presses.length, 0)
+})
+
+test('scroll: --dx scrolls sideways, positive to the right', T, async (t) => {
+  const { run } = await screen(t)
+  await run(['screenshot', 'demo'], 'pointer')
+  const right = await run(['scroll', 'demo', '100', '100', '0', '--dx', '2'], 'pointer')
+  assert.equal(pointerPresses(right, WHEEL_RIGHT).presses.length, 2, JSON.stringify(right))
+  assert.equal(pointerPresses(right, WHEEL_UP).presses.length + pointerPresses(right, WHEEL_DOWN).presses.length, 0)
+  const left = await run(['scroll', 'demo', '100', '100', '0', '--dx', '-1'], 'pointer')
+  assert.equal(pointerPresses(left, WHEEL_LEFT).presses.length, 1, JSON.stringify(left))
+})
+
+test('drag: presses at the first point, moves, releases at the second', T, async (t) => {
+  const { run } = await screen(t)
+  await run(['screenshot', 'demo'], 'pointer')
+  const ev = await run(['drag', 'demo', '100', '120', '500', '400'], 'pointer')
+  const { presses, releases, lastMask } = pointerPresses(ev, LEFT)
+  assert.equal(presses.length, 1, `one press: ${JSON.stringify(ev)}`)
+  assert.deepEqual(presses[0], { x: 100, y: 120 })
+  assert.equal(releases.length, 1)
+  assert.deepEqual(releases[0], { x: 500, y: 400 })
+  assert.equal(lastMask, 0)
+  const pressIdx = ev.findIndex((e) => e.mask & LEFT)
+  const held = ev.slice(pressIdx).filter((e) => e.mask & LEFT)
+  assert.ok(held.some((e) => e.x === 500 && e.y === 400), 'the pointer moved to the second point with the button held')
+})

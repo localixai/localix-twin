@@ -1,0 +1,11 @@
+{
+  "goal": "localix-twin 0.1 per docs/CONTRACT.md: the twin binary (attach engine, RFB screen client, guest agent, styling plans, MCP server, bench) and the dual Claude Code / Agent Plugins plugin packaging",
+  "score": { "run": "node scripts/score.mjs", "timeoutSec": 900 },
+  "protect": ["tests/acceptance/**", "scripts/score.mjs", "docs/CONTRACT.md"],
+  "budget": { "iterations": 40, "minutes": 600, "plateau": 8 },
+  "rules": [
+    "Rename the template's seed crates to twin-* and keep the lab template's layering: a sans-IO core (RFB state machine, keysyms, framebuffer and PNG, style plans, records' rules), adapters for I/O, the app binary; engines and guest OSes are strategies behind traits so linux and other engines slot in later.",
+    "Keep every rule of AGENTS.md (file and function size, no panics, no unsafe outside one future vz crate, docs headers, tests beside files) and update AGENTS.md, README.md and CHANGELOG.md to describe localix-twin, positioned for any agent or person, not only Claude.",
+    "One cargo build at a time on this laptop; never run two builds or two copies of the suite side by side."
+  ]
+}

@@ -1,0 +1,88 @@
+#!/bin/sh
+# The repository's checks from one entry point (LS-GATE-1): the same commands by hand, in the git
+# hooks (scripts/hooks), in an agent's Stop hook and in CI (.github/workflows/ci.yml), so they
+# cannot drift apart.
+#
+#   scripts/check               fast, then every test target: what a change needs before done
+#   scripts/check --fast        seconds, for hooks: fmt, clippy, the repository's rules (tests/)
+#   scripts/check --all         every check CI runs, in its order: adds the wasm build of the core,
+#                               cargo-deny and the bench against bench/budgets.json
+#   scripts/check --only a,b    the named checks alone (what a CI job calls)
+#   scripts/check --list        names every check and what it runs
+#
+# It runs the checks in one fixed order, stops at the first failure with that check's output and
+# ends with one summary line. Exit 0: all passed; 1: one failed; 2: a usage error.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+
+FAST="fmt clippy rules"
+TESTS="unit model"
+ALL="$FAST $TESTS wasm deny bench"
+
+describe() {
+  case $1 in
+    fmt) echo "cargo fmt --check" ;;
+    clippy) echo "cargo clippy --locked --all-targets -- -D warnings" ;;
+    rules) echo "cargo test --locked -p twin-rules --test repo (LS-ARCH-2, LS-REPO-1, LS-DOC-3, LS-CORE-1)" ;;
+    unit) echo "cargo test --locked --workspace --lib --bins (unit tests beside their files)" ;;
+    model) echo "cargo test --locked -p twin-core --test model (properties of the core, LS-EVID-3)" ;;
+    wasm) echo "cargo build --locked -p twin-core --target wasm32-unknown-unknown (LS-CORE-5)" ;;
+    deny) echo "cargo deny check (advisories, licences, sources, LS-DEP-3)" ;;
+    bench) echo "twin bench --json: the figures of bench/budgets.json (LS-PERF-1)" ;;
+    *) return 1 ;;
+  esac
+}
+
+run() {
+  case $1 in
+    fmt) cargo fmt --check ;;
+    clippy) cargo clippy --locked --all-targets -- -D warnings ;;
+    rules) cargo test --locked -p twin-rules --test repo ;;
+    unit) cargo test --locked --workspace --lib --bins ;;
+    model) cargo test --locked -p twin-core --test model ;;
+    wasm) cargo build --locked -p twin-core --target wasm32-unknown-unknown ;;
+    deny) cargo deny check ;;
+    bench) cargo run --locked --release -p twin -- bench --json ;;
+  esac
+}
+
+usage() { sed -n '2,/^set -eu$/p' "$0" | sed '$d; s/^# \{0,1\}//'; }
+
+plan="$FAST $TESTS"
+case ${1:-} in
+  "") ;;
+  --fast) plan=$FAST ;;
+  --all) plan=$ALL ;;
+  --only)
+    [ $# -ge 2 ] || { echo "check: --only needs check names (scripts/check --list)" >&2; exit 2; }
+    plan=$(echo "$2" | tr ',' ' ')
+    ;;
+  --list)
+    for name in $ALL; do printf '%-8s %s\n' "$name" "$(describe "$name")"; done
+    exit 0
+    ;;
+  -h | --help) usage; exit 0 ;;
+  *) echo "check: unknown option $1 (scripts/check --help)" >&2; exit 2 ;;
+esac
+for name in $plan; do
+  describe "$name" > /dev/null || { echo "check: no check named $name (scripts/check --list)" >&2; exit 2; }
+done
+
+log=$(mktemp)
+trap 'rm -f "$log"' EXIT
+passed=0
+for name in $plan; do
+  printf '%-8s %s ... ' "$name" "$(describe "$name")"
+  if run "$name" > "$log" 2>&1; then
+    echo ok
+    passed=$((passed + 1))
+  else
+    echo FAILED
+    cat "$log"
+    echo "check: $name failed after $passed passed"
+    exit 1
+  fi
+done
+echo "check: $passed passed"

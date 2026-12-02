@@ -1,0 +1,13 @@
+{
+  "name": "localix-twin",
+  "displayName": "localix-twin",
+  "version": "0.1.0",
+  "description": "Disposable twins of a computer for agents and people: see, click, type, run and style a machine in seconds, then throw it away.",
+  "author": {
+    "name": "Localix Lab"
+  },
+  "homepage": "https://github.com/localixai/localix-twin",
+  "repository": "https://github.com/localixai/localix-twin",
+  "license": "MIT",
+  "keywords": ["virtual-machine", "computer-use", "screenshots", "vnc", "sandbox", "mcp", "agents"]
+}

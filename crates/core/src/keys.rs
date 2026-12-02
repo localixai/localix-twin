@@ -1,0 +1,175 @@
+//! Keyboard input as RFB key events (docs/CONTRACT.md T11, T13): text typed as a US layout
+//! types it, Shift held for the characters that need it, and chords such as `cmd+shift+4`.
+//! Keysyms are X11's, as RFB sends them. Which keysym means Command differs between screens: a
+//! `Keymap` strategy, picked from the name the screen gives itself, says.
+
+use crate::code::Failure;
+
+/// One key going down or up.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyEvent {
+    /// Pressed (true) or released.
+    pub down: bool,
+    /// The X11 keysym.
+    pub sym: u32,
+}
+
+const SHIFT: u32 = 0xffe1;
+const CONTROL: u32 = 0xffe3;
+const ALT_L: u32 = 0xffe9;
+const META_L: u32 = 0xffe7;
+const SUPER_L: u32 = 0xffeb;
+
+/// How a screen reads modifier keysyms.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Keymap {
+    /// X11's meaning: Super is Command (the Windows or Command key), Alt is Option.
+    #[default]
+    X11,
+    /// Apple's Virtualization framework screen: Alt_L is Command and Meta_L is Option (seen on
+    /// macOS 15 guests).
+    AppleVirtualization,
+}
+
+impl Keymap {
+    /// The keymap of a screen by the desktop name it sends in its init message.
+    #[must_use]
+    pub fn for_desktop(name: &str) -> Self {
+        if name == "Virtualization" {
+            Self::AppleVirtualization
+        } else {
+            Self::X11
+        }
+    }
+
+    const fn command(self) -> u32 {
+        match self {
+            Self::X11 => SUPER_L,
+            Self::AppleVirtualization => ALT_L,
+        }
+    }
+
+    const fn option(self) -> u32 {
+        match self {
+            Self::X11 => ALT_L,
+            Self::AppleVirtualization => META_L,
+        }
+    }
+}
+const RETURN: u32 = 0xff0d;
+const TAB: u32 = 0xff09;
+
+/// Characters a US layout types with Shift.
+const SHIFTED: &str = "~!@#$%^&*()_+{}|:\"<>?";
+
+/// The events that type `text`.
+#[must_use]
+pub fn type_text(text: &str) -> Vec<KeyEvent> {
+    let mut out = Vec::with_capacity(text.len() * 2);
+    for ch in text.chars() {
+        let (sym, shift) = char_sym(ch);
+        if shift {
+            out.push(KeyEvent {
+                down: true,
+                sym: SHIFT,
+            });
+        }
+        out.push(KeyEvent { down: true, sym });
+        out.push(KeyEvent { down: false, sym });
+        if shift {
+            out.push(KeyEvent {
+                down: false,
+                sym: SHIFT,
+            });
+        }
+    }
+    out
+}
+
+/// A character's keysym, and whether Shift is held for it.
+fn char_sym(ch: char) -> (u32, bool) {
+    let cp = u32::from(ch);
+    match ch {
+        '\n' | '\r' => (RETURN, false),
+        '\t' => (TAB, false),
+        ' '..='~' => (cp, ch.is_ascii_uppercase() || SHIFTED.contains(ch)),
+        '\u{a0}'..='\u{ff}' => (cp, false),
+        _ => (0x0100_0000 + cp, false),
+    }
+}
+
+/// The events of a chord: modifiers down in order, the key down and up, modifiers up reversed.
+///
+/// # Errors
+/// `usage` naming an unknown key or modifier.
+pub fn chord(combo: &str, keymap: Keymap) -> Result<Vec<KeyEvent>, Failure> {
+    let parts: Vec<&str> = combo.split('+').map(str::trim).collect();
+    let Some((key, mods)) = parts.split_last() else {
+        return Err(Failure::usage("an empty key"));
+    };
+    let mut held = Vec::with_capacity(mods.len());
+    for m in mods {
+        held.push(modifier(m, keymap).ok_or_else(|| {
+            Failure::usage(format!(
+                "unknown modifier {m:?} in {combo:?}: cmd, ctrl, alt (option), shift"
+            ))
+        })?);
+    }
+    let sym =
+        key_sym(key).ok_or_else(|| Failure::usage(format!("unknown key {key:?} in {combo:?}")))?;
+    let mut out: Vec<KeyEvent> = held
+        .iter()
+        .map(|&sym| KeyEvent { down: true, sym })
+        .collect();
+    out.push(KeyEvent { down: true, sym });
+    out.push(KeyEvent { down: false, sym });
+    out.extend(held.iter().rev().map(|&sym| KeyEvent { down: false, sym }));
+    Ok(out)
+}
+
+fn modifier(name: &str, keymap: Keymap) -> Option<u32> {
+    match name.to_ascii_lowercase().as_str() {
+        "cmd" | "command" | "super" | "meta" => Some(keymap.command()),
+        "ctrl" | "control" => Some(CONTROL),
+        "alt" | "option" | "opt" => Some(keymap.option()),
+        "shift" => Some(SHIFT),
+        _ => None,
+    }
+}
+
+/// A named key, or a single character typed without Shift.
+fn key_sym(name: &str) -> Option<u32> {
+    let lower = name.to_ascii_lowercase();
+    let named = match lower.as_str() {
+        "return" | "enter" => Some(RETURN),
+        "escape" | "esc" => Some(0xff1b),
+        "tab" => Some(TAB),
+        "space" => Some(0x20),
+        "delete" | "backspace" => Some(0xff08),
+        "forwarddelete" | "del" => Some(0xffff),
+        "up" => Some(0xff52),
+        "down" => Some(0xff54),
+        "left" => Some(0xff51),
+        "right" => Some(0xff53),
+        "home" => Some(0xff50),
+        "end" => Some(0xff57),
+        "pageup" => Some(0xff55),
+        "pagedown" => Some(0xff56),
+        _ => None,
+    };
+    if named.is_some() {
+        return named;
+    }
+    if let Some(n) = lower.strip_prefix('f').and_then(|n| n.parse::<u32>().ok()) {
+        return (1..=20).contains(&n).then_some(0xffbe + n - 1);
+    }
+    let mut chars = name.chars();
+    match (chars.next(), chars.next()) {
+        (Some(c), None) if c.is_ascii_graphic() => Some(u32::from(c.to_ascii_lowercase())),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+#[path = "keys_tests.rs"]
+mod tests;

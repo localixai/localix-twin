@@ -1,0 +1,16 @@
+#!/bin/sh
+# Starts localix-twin's MCP server for an agent (docs/CONTRACT.md T36). It runs the first twin
+# binary it finds, as this same process: $TWIN_BIN, then `twin` on PATH, then the one built in
+# this plugin (target/release/twin). Stdout is the MCP channel, so it says nothing there.
+if [ -n "${TWIN_BIN:-}" ]; then
+  exec "$TWIN_BIN" mcp
+fi
+if command -v twin >/dev/null 2>&1; then
+  exec twin mcp
+fi
+root=$(cd "$(dirname "$0")/.." && pwd)
+if [ -x "$root/target/release/twin" ]; then
+  exec "$root/target/release/twin" mcp
+fi
+echo "localix-twin: no twin binary found. Install twin on PATH, set TWIN_BIN, or build it here: cargo build --release (in $root)." >&2
+exit 1

@@ -1,0 +1,8 @@
+# The latest stable Rust (LS-DEP-4): the workspace builds on any stable from its rust-version
+# (Cargo.toml) on, which CI's msrv job checks. The wasm target proves the core needs no OS
+# (LS-CORE-5).
+[toolchain]
+channel = "stable"
+components = ["rustfmt", "clippy"]
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

@@ -1,0 +1,26 @@
+# The core: localix-twin's rules, with no I/O (LS-CORE-1): records and names, the RFB protocol as
+# a streaming state machine, keys, frames and their scaling, style plans per guest OS. It names no
+# other workspace crate (LS-ARCH-2, checked by tests/repo.rs).
+[package]
+name = "twin-core"
+description = "The rules of localix-twin, sans I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# Records and style profiles are read strictly, unknown fields refused (T3, T27).
+serde.workspace = true
+# Records, plans and protocol messages are JSON values.
+serde_json.workspace = true
+# The VNC authentication response (T33).
+des.workspace = true
+
+[dev-dependencies]
+# LS-EVID-3: properties of keys, geometry and the RFB reader.
+proptest.workspace = true

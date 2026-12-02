@@ -1,0 +1,102 @@
+<h1 align="center">localix-twin</h1>
+
+<p align="center">
+  <strong>A second computer for your agent, or for you</strong>
+</p>
+
+<p align="center">
+  A twin is a machine you can see, click, type into and run commands in, without touching your own<br>
+  screen. Attach one that already runs, style it for a clean picture, drive it, throw it away.<br>
+  One binary, <code>twin</code>: a command line, an MCP server for any agent, and a plugin.
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#the-command-line">Command line</a> ·
+  <a href="#for-agents">For agents</a> ·
+  <a href="docs/CONTRACT.md">Contract</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
+An agent that checks a desktop app on your own screen takes your focus, needs your permissions,
+and pictures whatever window happens to be in front. A twin has its own display. The agent looks
+at it through VNC, so it needs no Screen Recording or Accessibility rights on your Mac, and you
+keep working while it clicks.
+
+## Install
+
+Build it (Rust, Apple silicon or Linux):
+
+```bash
+git clone https://github.com/localixai/localix-twin
+cd localix-twin
+cargo build --release
+cp target/release/twin ~/.local/bin/   # or anywhere on PATH
+```
+
+In Claude Code:
+
+```bash
+/plugin install localix-twin --marketplace localixai/localix-twin
+```
+
+Any MCP client starts the server with `twin mcp`. A client of the Agent Plugins core reads
+`plugin.json` and `mcp.json` from this folder.
+
+## What it does
+
+- **Sees.** `twin screenshot` takes one frame as a PNG, at most 1568 pixels on its longer side by
+  default, or a region of it. Clicks then go in that picture's pixels, so an agent never converts
+  coordinates.
+- **Steers.** Clicks, double clicks, right clicks, wheel, drags, text typed as a US keyboard types
+  it (Shift held where it is needed), chords like `cmd+shift+4`.
+- **Waits for the screen, not for a timer.** `twin wait` returns once nothing on the screen has
+  changed for the idle time, from the updates the screen sends.
+- **Runs things inside.** With `twin guest serve` running in the twin, `twin exec`, `put` and `get`
+  run programs and move files, with exit codes and timeouts.
+- **Styles it.** A profile sets dark or light, the accent, a solid or image wallpaper, the dock,
+  desktop icons, the menu bar clock, the display mode, packages, files and setup programs.
+  `twin style plan` shows the steps first; every step is a program and its arguments, never a
+  shell string built from the profile.
+- **Stays fast.** A screenshot of a held 2048x1536 frame encodes in well under 60 ms; a click
+  reaches the screen in under a millisecond on the same machine. `twin bench` measures both.
+
+## The command line
+
+```bash
+twin attach mac --screen vnc://:secret@127.0.0.1:5900 --agent tcp://127.0.0.1:7000
+twin screenshot mac --max 1200          # prints the PNG's path
+twin click mac 412 230                  # in that screenshot's pixels
+twin type mac "hello"
+twin key mac cmd+t
+twin wait mac --idle 500
+twin exec mac -- sw_vers
+twin style plan look.json --os macos
+twin style apply mac look.json
+```
+
+Every command takes `--json` and then prints exactly one JSON value; failures carry a code
+(`unreachable`, `auth`, `timeout`, `not_found`...) and an exit code. All of it is in
+[docs/CONTRACT.md](docs/CONTRACT.md).
+
+## For agents
+
+`twin mcp` speaks MCP on stdio with one tool per command: `twin_screenshot` answers with the image
+itself, so the agent sees it in the same turn. The plugin adds two skills: driving a twin, and
+styling one for pictures.
+
+## Engines
+
+A twin's engine is a strategy. `attach` reaches a machine somebody else runs (a VM in UTM or
+Parallels with VNC on, a cloud Mac, a Linux box with a VNC server). An engine that starts and
+clones macOS and Linux VMs on this Mac, on Apple's Virtualization framework, is next.
+
+## Support
+
+localix-twin is free and made by a small lab without investors. If it saves you time, you can
+[buy us a coffee](https://buymeacoffee.com/localix).
+
+## Licence
+
+MIT.

@@ -1,0 +1,21 @@
+# The app: the `twin` binary, the command line and the MCP server over the adapters. Nothing
+# depends on it (LS-ARCH-2).
+[package]
+name = "twin"
+description = "localix-twin: disposable twins of a computer for agents and people."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+twin-core.workspace = true
+twin-adapters.workspace = true
+# Command output and the MCP wire are JSON.
+serde_json.workspace = true
+# File bytes and screenshots in MCP results.
+base64.workspace = true

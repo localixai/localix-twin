@@ -1,0 +1,51 @@
+---
+name: drive-a-twin
+description: See and drive a twin (a virtual or remote machine reached over VNC) with the localix-twin tools - take a screenshot, click and type in its pixels, wait until the screen settles, run commands inside. Use when a task needs a desktop app checked on screen, a GUI flow walked through, or work done on a machine apart from this one.
+---
+
+# Drive a twin
+
+A twin is a machine you can see and steer without touching the person's own screen. The tools
+are `twin_*` from the `twin` server of this plugin, and the same as the `twin` command line.
+
+## The loop
+
+1. `twin_list` to find the twin. If there is none, ask for its screen address and record it
+   with `twin_attach` (`vnc://:password@host:port`, and `agent` if it runs `twin guest serve`).
+2. `twin_screenshot` first, always. Read the picture before acting: it is the only truth about
+   what is on the screen. It is at most 1568 pixels on its longer side.
+3. Act in that picture's pixels: `twin_click` (x, y as seen in the image), `twin_type` for text,
+   `twin_key` for keys and chords (`return`, `cmd+t`, `cmd+shift+4`), `twin_scroll`, `twin_drag`.
+4. `twin_wait` after anything that animates or loads: it returns once the screen has been still
+   for `idle` ms, so there is no guessing how long to sleep.
+5. `twin_screenshot` again to check the result. Never report a step done that you have not seen.
+
+Use `region` to look closely at a small part (screen pixels, cut before scaling); later clicks
+still map correctly. Use `space: "screen"` only when you have screen pixels from elsewhere.
+
+## Commands inside
+
+When the twin has an agent, `twin_exec` runs a program (an argv, never a shell string unless you
+mean one), `twin_put` and `twin_get` move files. Prefer them over typing into a terminal: they
+return the output and the exit code.
+
+## Opening apps and reading text
+
+Open an app with `twin_exec` and `open -a TextEdit` (or `open -b <bundle id>`), not through
+Spotlight: a fresh twin's Spotlight may not have indexed its apps yet, and its results shift
+while it does. Type only after the app's window is on screen: `twin_wait`, then a screenshot.
+To check text you typed, read it from the app where you can (`osascript` through `twin_exec`)
+as well as from the picture: a screenshot can hide a stray space.
+
+## Permission prompts inside
+
+The first time a twin's agent scripts an app (styling does, through System Events), macOS in the
+twin asks whether it may. That dialog is on the twin's screen, not the person's: take a
+screenshot, click its Allow button, and the step that waited goes on. A twin made from a prepared
+image has these answered already.
+
+## When something fails
+
+Each failure names its code: `unreachable` (the screen or agent does not answer: is the machine
+up?), `auth` (wrong VNC password), `timeout` (the screen kept changing; take a screenshot to see
+why), `not_found` (no such twin). Say plainly what failed and what you saw.

@@ -1,0 +1,164 @@
+//! The reader thread of a screen session (docs/CONTRACT.md T34): it reads the server's messages
+//! with the core's streaming reader, applies Raw rectangles to the held frame, follows desktop
+//! size changes, marks when the picture last changed, wakes whoever waits, and asks for the next
+//! update after each one, incremental once a whole frame is held.
+
+use crate::clock::now;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::sync::{Condvar, Mutex, PoisonError};
+use std::time::Instant;
+use twin_core::code::{Code, Failure};
+use twin_core::flicker::Flicker;
+use twin_core::frame::Frame;
+use twin_core::pixels::BYTES;
+use twin_core::rfb_reader::{Event, Reader};
+use twin_core::rfb_wire::{self, Parse};
+
+/// Bytes asked of the socket at least per read.
+const CHUNK: usize = 256 * 1024;
+
+/// What the reader and the commands share.
+pub struct Shared {
+    /// The frame and what is known of it.
+    pub state: Mutex<State>,
+    /// Signalled after every update and when the connection fails.
+    pub changed: Condvar,
+    /// The one writer of the connection, so messages never interleave.
+    pub writer: Mutex<TcpStream>,
+}
+
+impl Shared {
+    /// Writes one or more client messages.
+    ///
+    /// # Errors
+    /// `unreachable` when the connection is gone.
+    pub fn write(&self, bytes: &[u8]) -> Result<(), Failure> {
+        let mut w = self.writer.lock().unwrap_or_else(PoisonError::into_inner);
+        w.write_all(bytes).and_then(|()| w.flush()).map_err(|e| {
+            Failure::new(
+                Code::Unreachable,
+                format!("the screen connection broke: {e}"),
+            )
+        })
+    }
+}
+
+/// The held frame and its news.
+pub struct State {
+    /// The pixels.
+    pub frame: Frame,
+    /// A whole frame has arrived since the last size change.
+    pub ready: bool,
+    /// When pixels last changed.
+    pub last_change: Option<Instant>,
+    /// Why the connection ended, once it did.
+    pub failure: Option<Failure>,
+    /// Frames were asked for.
+    pub requested: bool,
+    /// What recent updates showed, so a blinking caret does not count as change.
+    pub flicker: Flicker,
+}
+
+impl State {
+    /// A state waiting for its first frame.
+    #[must_use]
+    pub const fn new(frame: Frame) -> Self {
+        Self {
+            frame,
+            ready: false,
+            last_change: None,
+            failure: None,
+            requested: false,
+            flicker: Flicker::new(),
+        }
+    }
+}
+
+/// Reads until the connection ends; `buf` holds bytes already received after the handshake.
+pub fn run_reader(mut stream: TcpStream, mut buf: Vec<u8>, shared: &Shared) {
+    let failure = read_loop(&mut stream, &mut buf, shared);
+    let mut st = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
+    st.failure = Some(failure);
+    drop(st);
+    shared.changed.notify_all();
+}
+
+/// What one update brought.
+#[derive(Default)]
+struct Update {
+    changed: bool,
+    resized: bool,
+}
+
+fn read_loop(stream: &mut TcpStream, buf: &mut Vec<u8>, shared: &Shared) -> Failure {
+    let mut reader = Reader::default();
+    let mut update = Update::default();
+    loop {
+        let mut pos = 0;
+        let need = loop {
+            match reader.next(buf.get(pos..).unwrap_or_default(), BYTES) {
+                Err(f) => return f,
+                Ok(Parse::Need(n)) => break n,
+                Ok(Parse::Done(event, used)) => {
+                    if let Err(f) = handle(event, &mut update, shared) {
+                        return f;
+                    }
+                    pos += used;
+                }
+            }
+        };
+        buf.drain(..pos.min(buf.len()));
+        let have = buf.len();
+        buf.resize(need.max(have + CHUNK), 0);
+        match stream.read(buf.get_mut(have..).unwrap_or_default()) {
+            Ok(0) => return Failure::new(Code::Unreachable, "the screen closed the connection"),
+            Ok(k) => buf.truncate(have + k),
+            Err(e) => {
+                return Failure::new(
+                    Code::Unreachable,
+                    format!("the screen connection broke: {e}"),
+                );
+            }
+        }
+    }
+}
+
+fn handle(event: Event<'_>, update: &mut Update, shared: &Shared) -> Result<(), Failure> {
+    match event {
+        Event::UpdateStart => *update = Update::default(),
+        Event::Raw { x, y, w, h, data } => {
+            let mut st = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
+            st.frame.apply_raw(x, y, w, h, data)?;
+            update.changed |= st.flicker.is_new((x, y, w, h), data);
+        }
+        Event::DesktopSize { width, height } => {
+            let mut st = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
+            st.frame.resize(width, height);
+            st.flicker.clear();
+            st.ready = false;
+            update.resized = true;
+        }
+        Event::UpdateEnd => {
+            let mut st = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
+            if update.changed || update.resized {
+                st.last_change = Some(now());
+            }
+            if st.frame.complete() {
+                st.ready = true;
+            }
+            let full = !st.ready;
+            let (w, h) = (st.frame.width(), st.frame.height());
+            if full {
+                st.frame.reset_coverage();
+            }
+            drop(st);
+            shared.changed.notify_all();
+            // A closing session has shut its write side: the read side still drains to the end,
+            // and a connection that truly broke ends the read loop by itself.
+            let _ = shared.write(&rfb_wire::update_request(!full, w, h));
+        }
+        Event::Cursor | Event::Other => {}
+    }
+    Ok(())
+}

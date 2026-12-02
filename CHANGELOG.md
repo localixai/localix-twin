@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 — unreleased
+
+- `twin`, one binary: the command line, `twin mcp` and `twin guest serve` (docs/CONTRACT.md).
+- The `attach` engine: twins reached by a VNC screen and an optional agent.
+- Screenshots as PNG with a region, a scale or a longest side, mapped back for clicks.
+- Clicks, wheel, drags, typing with Shift where a US layout needs it, key chords, waiting for a
+  still screen. A blinking or fading caret does not keep the screen from being still.
+- Modifier keys follow the screen: Command is Alt_L on Apple's Virtualization screen, Super
+  elsewhere.
+- The agent: programs with timeouts and capped output, files in and out, over TCP or a unix socket.
+- Style profiles planned per guest OS (macOS, Linux) and applied through the agent.
+- `twin bench` and its budgets.
+- A plugin for Claude Code and for clients of the Agent Plugins core, with two skills.

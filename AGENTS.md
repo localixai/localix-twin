@@ -1,0 +1,93 @@
+# AGENTS.md — localix-twin
+
+The guide for any agent working in this repository. localix-twin gives an agent, or a person, a
+twin of a computer: a machine it can see, click, type into, run commands in and style, then throw
+away. One binary, `twin`: a command line, an MCP server, the guest agent. The repository is also a
+plugin for Claude Code and for clients of the Agent Plugins core (a dual package, Agent Plugins
+Extended §18.3). It follows the Localix Lab engineering standard (`LS-` ids) from its first commit.
+
+**`docs/CONTRACT.md` is binding.** Every observable behaviour has an id (`T<n>`); the acceptance
+exam in `tests/acceptance/` is written against it. Where the code and the contract disagree, the
+code is wrong; a change of behaviour changes the contract first.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `crates/core` (`twin-core`) | The rules, no I/O: records and names, endpoints, the RFB protocol as a streaming state machine (`rfb_wire`, `rfb_reader`), keys and pointer input, the frame and its area-averaged rendering, style profiles and plans with one strategy per guest OS (`style_macos`, `style_linux`, picked in `styling`), the agent's protocol |
+| `crates/adapters` (`twin-adapters`) | What the core decides, performed: the store (`store`), screen sessions with a reader thread holding the live frame (`screen`, `screen_reader`), the agent server and client, programs with timeouts (`program`), engines as strategies (`engine`: `attach`, `vz`), PNG, the operations both front ends call (`twins`, `twins_agent`), the bench |
+| `crates/app` (`twin`) | The binary: the command grammar (`cli`), the commands (`commands`), the MCP server (`mcp`, `mcp_tools`); the one place failures become exit codes |
+| `crates/adapters/assets/` | Files `twin` carries into a twin (the macOS display mode setter) |
+| `tests/repo.rs` | The repository's rules as tests (`twin-rules`) |
+| `tests/acceptance/` | The contract's exam: Node, no dependencies, run by `node scripts/score.mjs` |
+| `bench/budgets.json` | What `twin bench` holds the release build to (T37) |
+| `.claude-plugin/`, `plugin.json`, `.mcp.json`, `mcp.json` | The plugin's two forms: Claude Code's and the Agent Plugins core's, kept equal |
+| `bin/twin-mcp` | Starts `twin mcp` for a plugin client: `$TWIN_BIN`, `twin` on PATH, then `target/release/twin` |
+| `skills/` | Portable skills: driving a twin, styling one |
+| `scripts/check` | The one entry point for the Rust checks; `scripts/setup` wires the hooks |
+
+## Commands
+
+- `scripts/check --fast`: fmt, clippy, the repository's rules; seconds.
+- `scripts/check`: fast, then the unit tests.
+- `node scripts/score.mjs`: builds the release binary once and runs the acceptance exam; ends with
+  `score: <passed> / <total>`. One run at a time on a laptop.
+- `twin bench --json`: the figures of `bench/budgets.json`.
+- `claude plugin validate . --strict`: the plugin's manifests.
+
+## Product rules
+
+- **Engines and guest OSes are strategies.** Only `engine.rs` names engines and only `styling.rs`
+  names OS strategies; a new engine or OS is a new strategy there, never an `if` elsewhere (T1).
+- **The screen client always announces the cursor pseudo-encoding** (`rfb_wire::ENCODINGS`): the
+  Virtualization framework's own VNC server stops the whole VM when a client does not (T33).
+- **Modifier keys are a strategy of the screen** (`keys::Keymap`, picked by the desktop name in
+  the server's init): Apple's Virtualization screen reads Alt_L as Command and Meta_L as Option;
+  other screens follow X11 (Super is Command). Found on a macOS 15 guest; a new screen kind is a
+  new keymap there.
+- **Frames are asked for only when needed** (a screenshot, a wait): a command that only types or
+  clicks leaves nothing unread, so it closes at once without a reset. Apple's screen never hangs
+  up on a half-close, so a session that did ask for frames waits at most 150 ms for it.
+- **A flicker is not change** (`flicker::Flicker`): an update whose rectangles all show a picture
+  that rectangle showed in its last 16 updates does not reset the idle clock. A macOS caret fades
+  through several pictures in one 64x64 tile; with every update counted, a focused text field
+  kept `wait` from ever returning.
+- **Waiting follows events.** Screen waits wake on the reader's updates (a condition variable),
+  programs on their exit or deadline; nothing sleeps in a loop (LS-EVT-1).
+- **Style steps are argv or a put, never a shell string built from profile text** (T28).
+- **The plugin's two forms stay equal**: the same name, version and description in both manifests
+  and `Cargo.toml`, the same server in both MCP files. A version change touches all of them and
+  `CHANGELOG.md`.
+- English only. Commit only when asked; never push unasked.
+
+## Rules
+
+Each rule has a local id and the lab's. "Checked by" names what holds it; **review** means nothing
+does yet, and a reviewer holds it.
+
+| Id | Lab id | Rule | Checked by |
+| --- | --- | --- | --- |
+| S1 | LS-ARCH-1, LS-ARCH-2 | `core` names no workspace crate; `adapters` names only `core`; `app` names both; nothing names `app`. A new crate takes a row in `CRATES` first. | `tests/repo.rs` `ls_arch_2_crates_name_only_those_below` |
+| S2 | LS-ARCH-2 | In the core, `id` < `command` < `store`: a module imports only those below it. | `tests/repo.rs` `ls_arch_2_core_modules_import_only_below` |
+| S3 | LS-CORE-1, LS-CORE-3 | The core does no I/O and reads no clock. | `tests/repo.rs` `ls_core_1_the_core_does_no_io`; `clippy.toml` `disallowed-methods` |
+| S4 | LS-CORE-5 | The core builds for `wasm32-unknown-unknown`. | `scripts/check --all` (`wasm`) |
+| S5 | LS-CORE-6 | Ordered maps only, so the same commands give the same output. | `clippy.toml` `disallowed-types` |
+| S6 | LS-ERR-1 | No panic in working code. | the clippy deny list in `Cargo.toml` |
+| S7 | LS-ERR-2 | Every failure is a `Failure` with a contract `Code`; the app maps a code to the exit code in one place (`main.rs`). | **review** |
+| S8 | LS-ERR-3, LS-ERR-6 | An error keeps its cause; no silent cast. | clippy `map_err_ignore`, `unused_result_ok`, `cast_*` |
+| S9 | LS-TYPE-2 | Names and endpoints are types made only by their parsers (`TwinName`, `ScreenUrl`, `AgentUrl`). | **review** |
+| S10 | LS-TYPE-3 | Own enums are matched without a `_` arm. | clippy `wildcard_enum_match_arm` |
+| S11 | LS-EVID-3 | The core's parsers and maps hold for any input: an RFB stream split anywhere reads the same, shot pixels map back inside the screen. | `crates/core/tests/model.rs` (proptest) |
+| S12 | LS-EVID-2, LS-REPO-3 | Unit tests sit beside their file as `x_tests.rs`, wired by `#[path]`. | `tests/repo.rs` `ls_repo_3_…` |
+| S13 | LS-EVID-8 | No bare `#[ignore]`. | `tests/repo.rs` `ls_evid_8_…` |
+| S14 | LS-PERF-1 | The budgets of `bench/budgets.json` hold. | `twin bench`, the acceptance exam (`bench.test.mjs`) |
+| S15 | LS-REPO-1 | At most 300 lines of working code a file. | `tests/repo.rs` `ls_repo_1_files_are_small` |
+| S16 | LS-REPO-2 | At most 100 lines a function, bounded complexity. | clippy `too_many_lines`, `cognitive_complexity` |
+| S17 | LS-DOC-3, LS-DOC-7 | Every file opens with `//!` saying what it is; English only. | `tests/repo.rs` `ls_doc_3_…`, `ls_doc_7_…` |
+| S18 | LS-RS-1, LS-GATE-5 | Every crate takes the workspace lints; an exception is `#[expect(…, reason)]`. | `tests/repo.rs` `ls_rs_1_…`; clippy `allow_attributes` |
+| S19 | LS-SEC-3 | No `unsafe`; the coming `vz` engine takes it into one crate of its own, with a `// SAFETY:` per block. | `unsafe_code = "forbid"` |
+| S20 | LS-DEP-2, LS-DEP-3, LS-DEP-4 | `Cargo.lock` is committed; `cargo deny` passes; the declared `rust-version` builds. | `deny.toml`; CI `check` and `msrv` jobs |
+| S21 | LS-DEP-1 | Every dependency has its reason beside it in its manifest. | **review** |
+| S22 | LS-GATE-1, LS-GATE-4 | The hooks and CI call `scripts/check`, nothing of their own. | `.github/workflows/ci.yml`, `scripts/hooks/` |
+
+The whole standard: `standard/README.md` in the lab's workspace repository.

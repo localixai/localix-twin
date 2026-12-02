@@ -1,0 +1,33 @@
+//! The one place the adapters read the clock: deadlines for sockets and programs, and the times
+//! a result reports (LS-CORE-3 keeps the core clock-free).
+
+use std::time::{Duration, Instant};
+
+/// Now.
+#[must_use]
+pub fn now() -> Instant {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the adapters' single clock: deadlines and durations"
+    )]
+    let t = Instant::now();
+    t
+}
+
+/// Milliseconds since `start`, as the contract reports them.
+#[must_use]
+pub fn ms_since(start: Instant) -> u64 {
+    u64::try_from(now().saturating_duration_since(start).as_millis()).unwrap_or(u64::MAX)
+}
+
+/// Milliseconds since `start` with a fraction, for measurements.
+#[must_use]
+pub fn ms_f64(start: Instant) -> f64 {
+    now().saturating_duration_since(start).as_secs_f64() * 1000.0
+}
+
+/// What is left until `deadline`, zero once it passed.
+#[must_use]
+pub fn left(deadline: Instant) -> Duration {
+    deadline.saturating_duration_since(now())
+}

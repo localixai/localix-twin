@@ -1,0 +1,26 @@
+# The adapters: what the core decides, performed against the world (LS-CORE-2): the store on
+# disk, the screen session over TCP, the agent and its client, the engines, PNG files, the bench.
+# They name the core and nothing above it (LS-ARCH-2, checked by tests/repo.rs).
+[package]
+name = "twin-adapters"
+description = "The store, the screen session, the agent and the engines of localix-twin."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+twin-core.workspace = true
+# Records, agent messages and plans on the wire.
+serde.workspace = true
+serde_json.workspace = true
+# File bytes in the agent's protocol (T25).
+base64.workspace = true
+# Screenshots as PNG (T9).
+png.workspace = true
+# A timed-out program's process group is killed (T25).
+nix.workspace = true
