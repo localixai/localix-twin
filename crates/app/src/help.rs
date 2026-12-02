@@ -35,7 +35,9 @@ Style, agents, the rest
 
 Every command takes --json. Docs: https://twin.localix.ai/docs
 Source: https://github.com/localixai/localix-twin
-Support localix-twin, buy us a coffee: https://buymeacoffee.com/localix
+
+twin is free and made by a small lab without investors. If it saves you time, you can buy us a
+coffee: https://buymeacoffee.com/localix
 ";
 
 /// Whether the command line asks for help rather than a command.
@@ -45,3 +47,7 @@ pub(crate) fn wanted(argv: &[String]) -> bool {
         Some(_) => false,
     }
 }
+
+#[cfg(test)]
+#[path = "help_tests.rs"]
+mod tests;

@@ -24,6 +24,7 @@
   guest answers with a dialog, only when there is no agent.
 - `twin help` (also with no command, `--help`, `-h`): the commands, the docs, the source and how to
   support the project.
+- `--help` ends with a line about who makes it and where to buy us a coffee.
 - The golden image lets twin control System Events (styling needs it), hides the desktop widgets
   and the click-to-show-desktop tip, and has a black wallpaper; the developer and lean images take
   it too.
