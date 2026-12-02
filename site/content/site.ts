@@ -10,7 +10,7 @@ const DESCRIPTION =
 const site: SiteConfig = {
   name: 'localix-twin',
   // The family's pattern, "<Product>: <its line>".
-  title: 'localix-twin: a second computer for your agent',
+  title: 'localix-twin: a second computer for your agent, or for you',
   description: DESCRIPTION,
   url: URL,
   github: GITHUB,
