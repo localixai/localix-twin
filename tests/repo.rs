@@ -19,7 +19,7 @@ const CRATES: &[(&str, &[&str])] = &[
 #[rustfmt::skip]
 const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("lib", &[
-        "agent_wire", "bundle", "code", "flicker", "frame", "geometry", "keys", "name", "pixels",
+        "agent_wire", "bundle", "code", "details", "flicker", "frame", "geometry", "keys", "name", "pixels",
         "plan", "pointer", "profile", "record", "render", "rfb_reader", "rfb_wire", "shell",
         "style_linux", "style_macos", "styling", "url",
     ]),
@@ -32,6 +32,7 @@ const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("pointer", &[]),
     ("flicker", &[]),
     ("record", &["code", "name", "url"]),
+    ("details", &["name", "record", "url"]),
     ("agent_wire", &["code"]),
     ("shell", &["agent_wire", "code", "record"]),
     ("bundle", &["code"]),

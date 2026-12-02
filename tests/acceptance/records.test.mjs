@@ -94,6 +94,9 @@ test('records: list without --json names every twin', T, async (t) => {
   await attach(home, 'second-one', 'vnc://127.0.0.1:5900')
   const r = ok(await twin(['list'], { home }))
   assert.ok(r.stdout.includes('first-one') && r.stdout.includes('second-one'), r.stdout)
+  const [head, row] = r.stdout.split('\n')
+  assert.ok(head.startsWith('NAME') && head.includes('STATE') && head.includes('IP'), head)
+  assert.equal(head.indexOf('STATE'), row.indexOf(row.split(/\s+/)[1]), 'the columns line up')
 })
 
 test('records: show gives the record and its state', T, async (t) => {

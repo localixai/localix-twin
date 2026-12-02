@@ -44,6 +44,11 @@ impl Twins {
             Source::Bundle(p) => vm_store::clone(&p, &dir.join("vm"), size),
             Source::Tart(p) => vm_store::import_tart(&p, &dir.join("vm"), size),
         };
+        // Where it came from, for `list` and `show` (T40).
+        let made = made.and_then(|_| {
+            fs::write(dir.join("vm").join(vm_store::ORIGIN), format!("{from}\n"))
+                .map_err(|e| Failure::new(Code::Engine, format!("cannot write the origin: {e}")))
+        });
         if let Err(e) = made {
             let _ = fs::remove_dir_all(&dir);
             return Err(e);

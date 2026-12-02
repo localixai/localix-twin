@@ -2,12 +2,13 @@
 //! in camelCase, each with a JSON Schema. A failing tool answers `isError` with its code; the
 //! connection lives on.
 
-use crate::commands::{described, exec_json, space};
+use crate::commands::{exec_json, space};
 pub(crate) use crate::mcp_schema::tools;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use std::time::Duration;
+use twin_adapters::clock;
 use twin_adapters::engine::{Down, Up};
 use twin_adapters::twins::Twins;
 use twin_core::bundle::Size;
@@ -60,16 +61,66 @@ fn whole(args: &Value, key: &str) -> i32 {
 
 fn dispatch(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Failure> {
     match tool {
+        "twin_list" | "twin_show" | "twin_rm" | "twin_images" | "twin_attach" | "twin_create"
+        | "twin_up" | "twin_down" => lifecycle(twins, tool, a),
+        "twin_screenshot" | "twin_click" | "twin_type" | "twin_key" | "twin_scroll"
+        | "twin_drag" | "twin_wait" => screen(twins, tool, a),
+        "twin_exec" => {
+            let argv: Vec<String> =
+                serde_json::from_value(a.get("argv").cloned().unwrap_or_default())
+                    .map_err(|e| Failure::usage(format!("argv: {e}")))?;
+            let r = twins.exec(
+                arg(a, "name")?,
+                &argv,
+                a.get("cwd").and_then(Value::as_str),
+                opt_u64(a, "timeout"),
+            )?;
+            Ok(vec![
+                text(format!(
+                    "exit {}\n--- stdout\n{}--- stderr\n{}",
+                    r.exit, r.stdout, r.stderr
+                )),
+                text(exec_json(&r).to_string()),
+            ])
+        }
+        "twin_put" => twins
+            .put(arg(a, "name")?, arg(a, "local")?, arg(a, "remote")?)
+            .map(|()| vec![text("copied in")]),
+        "twin_get" => twins
+            .get(arg(a, "name")?, arg(a, "remote")?, arg(a, "local")?)
+            .map(|()| vec![text("copied out")]),
+        "twin_style" => style(twins, a),
+        other => Err(Failure::usage(format!("unknown tool {other}"))),
+    }
+}
+
+/// The tools that make, start, stop, describe and remove twins.
+fn lifecycle(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Failure> {
+    match tool {
         "twin_list" => {
+            let now = clock::unix_now();
             let all: Vec<Value> = twins
-                .list()?
+                .all_details()?
                 .iter()
-                .map(|(r, s)| described(r, *s))
+                .map(|d| d.to_json(now))
                 .collect();
             Ok(vec![text(
                 serde_json::to_string_pretty(&all).unwrap_or_default(),
             )])
         }
+        "twin_show" => {
+            let (d, now) = (twins.details(arg(a, "name")?)?, clock::unix_now());
+            Ok(vec![text(d.card(now)), text(d.to_json(now).to_string())])
+        }
+        "twin_rm" => {
+            let name = arg(a, "name")?;
+            twins.remove(name)?;
+            Ok(vec![text(format!("removed {name}"))])
+        }
+        "twin_images" => Ok(vec![text(
+            serde_json::to_string_pretty(&crate::commands_vz::images_json(twins))
+                .unwrap_or_default(),
+        )]),
         "twin_attach" => {
             let os = a
                 .get("os")
@@ -130,33 +181,6 @@ fn dispatch(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fail
                 .down(arg(a, "name")?, how)
                 .map(|()| vec![text("down")])
         }
-        "twin_screenshot" | "twin_click" | "twin_type" | "twin_key" | "twin_scroll"
-        | "twin_drag" | "twin_wait" => screen(twins, tool, a),
-        "twin_exec" => {
-            let argv: Vec<String> =
-                serde_json::from_value(a.get("argv").cloned().unwrap_or_default())
-                    .map_err(|e| Failure::usage(format!("argv: {e}")))?;
-            let r = twins.exec(
-                arg(a, "name")?,
-                &argv,
-                a.get("cwd").and_then(Value::as_str),
-                opt_u64(a, "timeout"),
-            )?;
-            Ok(vec![
-                text(format!(
-                    "exit {}\n--- stdout\n{}--- stderr\n{}",
-                    r.exit, r.stdout, r.stderr
-                )),
-                text(exec_json(&r).to_string()),
-            ])
-        }
-        "twin_put" => twins
-            .put(arg(a, "name")?, arg(a, "local")?, arg(a, "remote")?)
-            .map(|()| vec![text("copied in")]),
-        "twin_get" => twins
-            .get(arg(a, "name")?, arg(a, "remote")?, arg(a, "local")?)
-            .map(|()| vec![text("copied out")]),
-        "twin_style" => style(twins, a),
         other => Err(Failure::usage(format!("unknown tool {other}"))),
     }
 }

@@ -5,9 +5,14 @@ An agent drives a twin through `twin mcp`, the same commands as tools. The Claud
 ## The MCP server
 
 `twin mcp` speaks MCP on standard input and output. Its tools are the commands:
-`twin_list`, `twin_attach`, `twin_create`, `twin_up`, `twin_down`, `twin_screenshot`,
+`twin_list`, `twin_show`, `twin_images`, `twin_create`, `twin_up`, `twin_down`, `twin_rm`,
+`twin_attach`, `twin_screenshot`,
 `twin_click`, `twin_type`, `twin_key`, `twin_scroll`, `twin_drag`, `twin_wait`, `twin_exec`,
 `twin_put`, `twin_get`, `twin_style`. Their arguments are the flags, by the same names.
+
+`twin_list` and `twin_show` tell the agent what runs: each twin's state (`running, ready`,
+`running, booting`, `stopped`), image, processors, memory, disk, IP address, process and uptime,
+so it can pick a twin, start one, or stop and remove what it made.
 
 `twin_screenshot` returns the picture itself, so the model sees it at once, and its size, so a
 click lands where the model saw the thing. `twin_up` takes `wait` to return once the twin answers

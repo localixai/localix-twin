@@ -32,6 +32,8 @@ pub const CONTROL: &str = "control.sock";
 pub const AGENT: &str = "agent.sock";
 /// The runner's log.
 pub const LOG: &str = "run.log";
+/// The name of the image or twin a twin was made from, one line.
+pub const ORIGIN: &str = "origin";
 
 fn io(what: &str, path: &Path, e: &std::io::Error) -> Failure {
     Failure::new(Code::Engine, format!("{what} {}: {e}", path.display()))

@@ -20,13 +20,30 @@ fn space_prop() -> Value {
     json!({ "type": "string", "enum": ["shot", "screen"], "description": "Coordinates in the last screenshot's pixels (shot, the default) or in screen pixels." })
 }
 
-/// Every tool with its input schema.
-#[must_use]
-pub(crate) fn tools() -> Vec<Value> {
+/// The tools that make, start, stop, describe and remove twins.
+fn lifecycle() -> Vec<Value> {
     vec![
         tool(
             "twin_list",
-            "List every twin with its engine, OS and state.",
+            "List every twin with its state and, for a machine of this Mac, its image, size, disk, address, process, uptime and whether its guest is up.",
+            json!({}),
+            &[],
+        ),
+        tool(
+            "twin_show",
+            "Everything known about one twin: state, whether its guest is up, image, processors, memory, display, disk, MAC and IP address, process, uptime, a saved state, screen and agent.",
+            json!({ "name": name() }),
+            &["name"],
+        ),
+        tool(
+            "twin_rm",
+            "Remove a twin: a vz twin is stopped and its clone deleted.",
+            json!({ "name": name() }),
+            &["name"],
+        ),
+        tool(
+            "twin_images",
+            "List the images twins are made from, with their size and display.",
             json!({}),
             &[],
         ),
@@ -54,6 +71,14 @@ pub(crate) fn tools() -> Vec<Value> {
             json!({ "name": name(), "how": json!({ "type": "string", "enum": ["stop", "suspend", "kill"] }) }),
             &["name"],
         ),
+    ]
+}
+
+/// Every tool with its input schema.
+#[must_use]
+pub(crate) fn tools() -> Vec<Value> {
+    let mut all = lifecycle();
+    all.extend(vec![
         tool(
             "twin_screenshot",
             "See the twin's screen: a PNG, at most 1568 pixels on its longer side by default. Later clicks take coordinates in this image's pixels.",
@@ -120,7 +145,8 @@ pub(crate) fn tools() -> Vec<Value> {
             json!({ "name": name(), "profile": json!({ "type": "object", "description": "A style profile (appearance, accent, wallpaper {color|path}, dock {autohide, size}, desktopIcons, menuBarClock, resolution, packages, files, run)." }), "os": json!({ "type": "string", "enum": ["macos", "linux"] }), "apply": json!({ "type": "boolean", "description": "Run the steps (default true when name is given)." }) }),
             &["name", "profile"],
         ),
-    ]
+    ]);
+    all
 }
 
 /// `twin_create`'s properties: the source and, optionally, the clone's size.

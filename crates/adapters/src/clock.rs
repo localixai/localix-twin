@@ -31,3 +31,21 @@ pub fn ms_f64(start: Instant) -> f64 {
 pub fn left(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(now())
 }
+
+/// Seconds since the Unix epoch, for the times a twin's details report.
+#[must_use]
+pub fn unix_now() -> u64 {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the adapters' single clock: the wall time details report"
+    )]
+    let t = std::time::SystemTime::now();
+    unix(t)
+}
+
+/// A wall time as seconds since the Unix epoch, zero before it.
+#[must_use]
+pub fn unix(t: std::time::SystemTime) -> u64 {
+    t.duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}

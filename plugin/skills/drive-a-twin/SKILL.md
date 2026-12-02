@@ -10,8 +10,11 @@ are `twin_*` from the `twin` server of this plugin, and the same as the `twin` c
 
 ## The loop
 
-1. `twin_list` to find the twin. If there is none, ask for its screen address and record it
-   with `twin_attach` (`vnc://:password@host:port`, and `agent` if it runs `twin guest serve`).
+1. `twin_list` to find the twin: each with its state (`running, ready`, `running, booting`,
+   `stopped`), image, size, IP address and uptime; `twin_show` gives one twin in full. If there
+   is none, make one: `twin_images`, then `twin_create` from an image and `twin_up` with
+   `wait: true`. A machine somebody else runs is recorded with `twin_attach`
+   (`vnc://:password@host:port`, and `agent` if it runs `twin guest serve`).
 2. `twin_screenshot` first, always. Read the picture before acting: it is the only truth about
    what is on the screen. It is at most 1568 pixels on its longer side.
 3. Act in that picture's pixels: `twin_click` (x, y as seen in the image), `twin_type` for text,
@@ -22,6 +25,13 @@ are `twin_*` from the `twin` server of this plugin, and the same as the `twin` c
 
 Use `region` to look closely at a small part (screen pixels, cut before scaling); later clicks
 still map correctly. Use `space: "screen"` only when you have screen pixels from elsewhere.
+
+## When you are done
+
+`twin_down` stops a twin you started (`how: "suspend"` keeps it to resume in seconds), `twin_rm`
+throws away one you made for the task. Leave the person's own twins as you found them. A Mac runs
+at most two virtual machines at once: when `twin_up` says the limit is reached, `twin_list` shows
+which of yours run.
 
 ## Commands inside
 

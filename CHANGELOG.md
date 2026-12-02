@@ -12,6 +12,11 @@
 - The agent: programs with timeouts and capped output, files in and out, over TCP or a unix socket.
 - Style profiles planned per guest OS (macOS, Linux) and applied through the agent.
 - `twin bench` and its budgets.
+- `twin list` is a table of every twin's state (ready or still booting), image, size, IP address
+  and uptime; `twin show` is one twin in full: also its display, disk, MAC address, process,
+  creation time, a saved state, screen and agent. `--json` gives the same under `machine`.
+- MCP tools for the whole life of a twin: `twin_show`, `twin_create`, `twin_rm`, `twin_images`
+  besides list, up and down.
 - The `vz` engine, on Apple's Virtualization framework: `image install` from Apple's restore image
   (downloaded once, resumed when cut), `image make` from another image, a twin or a Tart VM,
   copy-on-write clones, `up` headless with the screen on VNC and the agent on vsock, `down` to

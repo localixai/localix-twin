@@ -24,8 +24,9 @@ The error's `code` says more: `usage`, `not_found`, `exists`, `invalid_name`, `u
 
 - `twin create <name> --from <image> [--cpus n] [--memory MiB]`: a new twin, a clone of the image, with a new network address.
 - `twin up <name> [--wait] [--timeout ms] [--share name=path[:ro],…] [--fresh]`: starts it. With `--wait`, returns once the guest's agent is up (default limit 120 s). `--share` gives the guest a folder of the host.
-- `twin down <name> [--force]`: asks the guest to shut down; after 90 s without an answer, stops it. `--force` stops it at once, and the next boot is slower for it.
-- `twin list`, `twin show <name>`: the twins and their state: `running`, `stopped`, `unknown`.
+- `twin down <name> [--suspend|--force]`: asks the guest to shut down; after 90 s without an answer, stops it. `--force` stops it at once, and the next boot is slower for it.
+- `twin list`: a table of every twin: its state (`running, ready`, `running, booting`, `stopped`, `unknown`), engine, OS, image, CPUs, memory, disk size, IP address and uptime.
+- `twin show <name>`: one twin in full: also its display, the disk's allocated blocks, MAC address, process, when it was made, whether a suspended state waits, its screen and agent. With `--json` both give the same facts under `machine`; times are seconds since the Unix epoch.
 - `twin rm <name>`: stops a running twin and deletes it.
 - `twin attach <name> --screen <vnc-url> [--agent <url>] [--os macos|linux]`: records a machine twin did not start: any VNC screen, and an agent if it runs `twin guest serve`.
 

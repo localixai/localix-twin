@@ -5,6 +5,7 @@
 pub mod agent_wire;
 pub mod bundle;
 pub mod code;
+pub mod details;
 pub mod flicker;
 pub mod frame;
 pub mod geometry;

@@ -6,10 +6,12 @@ use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use twin_adapters::agent_server::Agent;
+use twin_adapters::clock;
 use twin_adapters::engine::TwinState;
 use twin_adapters::twins::{Space, Twins};
 use twin_core::agent_wire::ExecResult;
 use twin_core::code::Failure;
+use twin_core::details;
 use twin_core::geometry::{DEFAULT_MAX, Region, ShotSpec};
 use twin_core::plan::to_json;
 use twin_core::pointer::Button;
@@ -93,32 +95,15 @@ pub(crate) fn run(a: &Args, home: PathBuf) -> Result<Done, Failure> {
             out(r.to_json(), format!("attached {}", r.name))
         }
         ["list"] => {
-            let all = twins.list()?;
-            let text = all
-                .iter()
-                .map(|(r, s)| {
-                    format!(
-                        "{}\t{}\t{}\t{}",
-                        r.name,
-                        r.engine.as_str(),
-                        r.os.as_str(),
-                        s.as_str()
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join("\n");
+            let (all, now) = (twins.all_details()?, clock::unix_now());
             out(
-                Value::Array(all.iter().map(|(r, s)| described(r, *s)).collect()),
-                text,
+                Value::Array(all.iter().map(|d| d.to_json(now)).collect()),
+                details::table(&all, now),
             )
         }
         ["show"] => {
-            let (r, s) = twins.show(name)?;
-            let v = described(&r, s);
-            out(
-                v.clone(),
-                serde_json::to_string_pretty(&v).unwrap_or_default(),
-            )
+            let (d, now) = (twins.details(name)?, clock::unix_now());
+            out(d.to_json(now), d.card(now))
         }
         ["rm"] => {
             twins.remove(name)?;

@@ -49,8 +49,8 @@ answer), `auth` (the screen refused the password), `timeout`, `engine` (the engi
 | Id | Command | Does |
 | --- | --- | --- |
 | T5 | `twin attach <name> --screen <vnc-url> [--agent <url>] [--os macos\|linux]` | Records a twin of the `attach` engine. `os` defaults to `macos`. An existing name is `exists`. |
-| T6 | `twin list` | Every twin: `[{name, engine, os, state}]`, sorted by name. `state` is `running`, `stopped` or `unknown`. |
-| T7 | `twin show <name>` | The record and its state. |
+| T6 | `twin list` | Every twin: `[{name, engine, os, screen, agent, state, machine?}]`, sorted by name (T40). `state` is `running`, `stopped` or `unknown`. Without `--json`, a table with a header: name, state, engine, OS, image, CPUs, memory, disk size, IP address, uptime; `-` where a fact is unknown. |
+| T7 | `twin show <name>` | The record, its state and its machine (T40). Without `--json`, a card of one fact a line. |
 | T8 | `twin rm <name>` | Removes the record (and for `vz`, stops the VM and deletes its clone). |
 | T9 | `twin screenshot <name> [-o file] [--scale f] [--max n] [--region x,y,w,h]` | One frame as PNG. With `--json`: `{path, width, height, screenWidth, screenHeight, scale, ms}`; without `-o` the PNG goes to a file in the twin's directory and its path is printed. `--max n` scales so the longer side is at most `n` (default 1568); `--scale` wins over `--max`. `--region` is in screen pixels and is cut before scaling. |
 | T10 | `twin click <name> <x> <y> [--button left\|right\|middle] [--double] [--space screen\|shot]` | Moves the pointer and clicks. `--space shot` (default) reads `x y` in the last screenshot's pixels and maps them through its scale and region to screen pixels; `screen` takes screen pixels. |
@@ -67,6 +67,7 @@ answer), `auth` (the screen refused the password), `timeout`, `engine` (the engi
 | T21 | `twin guest serve --listen <url>` | The agent itself (§4). Runs until killed. |
 | T22 | `twin mcp` | The MCP server on stdin and stdout (§6). |
 | T23 | `twin version` | `{name:"localix-twin", version}`. |
+| T40 | (`list`, `show`) | A twin whose engine runs it on this Mac (`vz`) carries `machine`, each fact present only when known: `image` (what it was made from), `createdAt`, `cpus`, `memoryMib`, `display {width, height, ppi}`, `disk {sizeBytes, allocatedBytes}` (allocated counts the blocks a clone still shares with its image), `mac`, `saved` (a suspended state waits), and while it runs `pid`, `startedAt`, `uptimeS`, `ip` (from the host's DHCP leases), `suspendable` and `ready` (its guest's agent has announced itself; the state reads `running, ready` or `running, booting` in text). Times are seconds since the Unix epoch. Reading them disturbs nothing: no screen session, no wait. An `attach` twin has no `machine`. |
 | T39 | `twin`, `twin help`, `twin --help`, `twin -h` | Prints the commands, the docs' address, the source and how to support the project (`https://buymeacoffee.com/localix`), exit 0. |
 | T12 | `twin image install <name> [--ipsw <file>] [--disk GiB] [--cpus n] [--memory MiB] [--keep-ipsw]`, `twin image make <name> --from <image\|twin\|tart-vm-dir> [--cpus n] [--memory MiB]`, `twin image list`, `twin image rm <name>`, `twin create <name> --from <image\|twin\|tart-vm-dir> [--cpus n] [--memory MiB]`, `twin up <name> [--fresh] [--share name=path[:ro],…] [--wait [--timeout ms]]`, `twin down <name> [--suspend\|--force]` | `vz` engine. `image install` makes an image from Apple's restore image: the newest one for this Mac unless `--ipsw` names a file, downloaded into the cache and resumed when cut, and removed once the image is made unless `--keep-ipsw` (a file named with `--ipsw` always stays); CPUs and memory default to 4 and 4096 MiB and are raised to what the image needs; the disk (default 64 GiB) is sparse; progress goes to stderr, and the image exists only once the install finished. `create` clones (copy-on-write) with the same machine identifier and a new MAC, and `create` and `image make` take `--cpus` (at least 2) and `--memory` (at least 2048 MiB) for the clone, the source's otherwise (`usage` below); `up` starts it headless with its screen and its agent on vsock; with `--wait` it answers once the guest's agent has announced itself (a vsock connection to host port 7001 as it starts, which the runner refuses and marks), adds `readyMs`, and fails `timeout` after `--timeout` (default 180000) with no announcement (an agent older than this one never announces); `down` asks the guest's agent to shut down (the power button without one, the plug after 90 s), saves (`--suspend`) or kills it (`--force`, which costs the next boot: a macOS guest stopped so checks its disk and boots several times slower). On a Mac without the framework, `unsupported`. |
 
@@ -106,8 +107,8 @@ A profile is JSON. Every field is optional; unknown fields are `usage`.
 - **T29** `twin mcp` speaks MCP over stdio (newline-delimited JSON-RPC 2.0): `initialize` (answers
   `protocolVersion`, `serverInfo {name:"localix-twin", version}`, `capabilities.tools`),
   `tools/list`, `tools/call`, `ping`; notifications get no answer; an unknown method is `-32601`.
-- **T30** Tools, each with a JSON Schema for its input: `twin_list`, `twin_attach`, `twin_up`,
-  `twin_down`, `twin_screenshot`, `twin_click`, `twin_type`, `twin_key`, `twin_scroll`, `twin_drag`,
+- **T30** Tools, each with a JSON Schema for its input: `twin_list`, `twin_show`, `twin_attach`,
+  `twin_create`, `twin_up`, `twin_down`, `twin_rm`, `twin_images`, `twin_screenshot`, `twin_click`, `twin_type`, `twin_key`, `twin_scroll`, `twin_drag`,
   `twin_wait`, `twin_exec`, `twin_put`, `twin_get`, `twin_style`. Each takes the same arguments as
   its command (§3), named in camelCase.
 - **T31** `twin_screenshot` answers with an `image` content item (`mimeType` `image/png`, base64

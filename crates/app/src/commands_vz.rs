@@ -154,11 +154,7 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
                 .map(|(n, b)| format!("{n}  {} cpus, {} MiB", b.cpus, b.memory_mib))
                 .collect::<Vec<_>>()
                 .join("\n");
-            let v: Vec<_> = list
-                .iter()
-                .map(|(n, b)| json!({ "name": n, "os": b.os, "cpus": b.cpus, "memoryMiB": b.memory_mib, "display": b.display }))
-                .collect();
-            out(json!(v), text)
+            out(images_json(twins), text)
         }
         ["image", "rm"] => {
             twins.image_remove(name)?;
@@ -181,4 +177,14 @@ fn size(a: &Args) -> Result<Size, Failure> {
         .map(|t| crate::commands::num::<u64>("--memory", t))
         .transpose()?;
     Ok(Size { cpus, memory_mib })
+}
+
+/// The images as `image list` and the `twin_images` tool give them.
+pub(crate) fn images_json(twins: &Twins) -> serde_json::Value {
+    let v: Vec<_> = twins
+        .images()
+        .iter()
+        .map(|(n, b)| json!({ "name": n, "os": b.os, "cpus": b.cpus, "memoryMiB": b.memory_mib, "display": b.display }))
+        .collect();
+    json!(v)
 }

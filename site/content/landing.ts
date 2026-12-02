@@ -31,6 +31,26 @@ const CARDS: Card[] = [
     ),
   },
   {
+    tag: 'Fleet',
+    title: 'Every twin at a glance',
+    text: '`twin list` shows every twin: ready or still booting, its image, size, IP address and uptime. `twin show` gives one in full, down to its disk, process and saved state. Your agent reads the same through MCP and makes, starts, stops and throws away twins on its own.',
+    links: [{ href: `${DOCS}/commands#twins`, label: 'list, show, rm' }],
+    media: terminal(
+      [
+        ui(
+          [['dim', '$ '], ['', 'twin show work']],
+          [['', 'work  vz · macos · '], ['ok', 'running, ready']],
+          [['dim', 'image     '], ['', 'tahoe-lean, made 2026-12-02 12:19 UTC']],
+          [['dim', 'machine   '], ['', '4 cpus, 4 GiB, display 1920x1200 at 144 ppi']],
+          [['dim', 'disk      '], ['', '64 GiB, 27.8 GiB allocated']],
+          [['dim', 'network   '], ['', '32:e7:e5:3a:d6:3c, 192.168.64.51']],
+          [['dim', 'process   '], ['', 'pid 54087, up 19s, can suspend']],
+        ),
+      ],
+      'twin show work: running and ready, made from tahoe-lean, 4 CPUs and 4 GiB, its disk, MAC and IP address, process and uptime',
+    ),
+  },
+  {
     tag: 'Screen',
     title: 'It sees and clicks; you keep your screen',
     text: 'Screenshots, clicks, typing, keys, scrolling and drags go to the twin’s own screen, from the host. Nothing is granted inside the guest, and nothing touches the Mac in front of you. A full screenshot takes 10 to 40 ms.',
@@ -85,7 +105,7 @@ const CARDS: Card[] = [
   {
     tag: 'Agents',
     title: 'For any agent, through MCP',
-    text: '`twin mcp` serves every command as a tool: list, create, up, down, screenshot, click, type, key, scroll, drag, wait, exec, put, get, style. A screenshot comes back as a picture. The Claude Code plugin is the first client, with skills on how to drive a twin.',
+    text: '`twin mcp` serves every command as a tool: list, show, create, up, down, rm, images, screenshot, click, type, key, scroll, drag, wait, exec, put, get, style. A screenshot comes back as a picture. The Claude Code plugin is the first client, with skills on how to drive a twin.',
     links: [{ href: `${DOCS}/agents`, label: 'Agents and the plugin' }],
   },
   {

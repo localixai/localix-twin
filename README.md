@@ -70,6 +70,10 @@ Any MCP client starts the server with `twin mcp`. A client of the Agent Plugins 
   it (Shift held where it is needed), chords like `cmd+shift+4`.
 - **Waits for the screen, not for a timer.** `twin wait` returns once nothing on the screen has
   changed for the idle time, from the updates the screen sends.
+- **Keeps count.** `twin list` shows every twin with its state (ready, or still booting), image,
+  size, IP address and uptime; `twin show` gives one in full, down to its disk, process and saved
+  state. An agent gets the same through `twin_list` and `twin_show`, and makes, starts, stops and
+  removes twins with the other tools.
 - **Runs things inside.** With `twin guest serve` running in the twin, `twin exec`, `put` and `get`
   run programs and move files, with exit codes and timeouts.
 - **Styles it.** A profile sets dark or light, the accent, a solid or image wallpaper, the dock,
@@ -82,6 +86,10 @@ Any MCP client starts the server with `twin mcp`. A client of the Agent Plugins 
 ## The command line
 
 ```bash
+twin create work --from tahoe-dev       # an instant copy-on-write clone of an image
+twin up work --wait                     # answers once macOS inside is up
+twin list                               # every twin: state, image, size, IP, uptime
+twin show work                          # one twin in full
 twin attach mac --screen vnc://:secret@127.0.0.1:5900 --agent tcp://127.0.0.1:7000
 twin screenshot mac --max 1200          # prints the PNG's path
 twin click mac 412 230                  # in that screenshot's pixels

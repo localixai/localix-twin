@@ -11,7 +11,7 @@ import { assertChord, assertTyped } from './lib/keys.mjs'
 import { startGuest } from './lib/guest.mjs'
 
 const T = { timeout: 30000 }
-const TOOLS = ['twin_list', 'twin_attach', 'twin_up', 'twin_down', 'twin_screenshot', 'twin_click', 'twin_type', 'twin_key', 'twin_scroll', 'twin_drag', 'twin_wait', 'twin_exec', 'twin_put', 'twin_get', 'twin_style']
+const TOOLS = ['twin_list', 'twin_show', 'twin_attach', 'twin_create', 'twin_up', 'twin_down', 'twin_rm', 'twin_images', 'twin_screenshot', 'twin_click', 'twin_type', 'twin_key', 'twin_scroll', 'twin_drag', 'twin_wait', 'twin_exec', 'twin_put', 'twin_get', 'twin_style']
 
 // Starts `twin mcp` on a fresh home, after `setup(s, home)` has recorded what the case needs.
 async function server(t, setup) {
@@ -121,6 +121,16 @@ test('mcp-tools: twin_attach records a twin and twin_list lists it', T, async (t
   assert.deepEqual(list.map((x) => [x.name, x.os]), [['from-mcp', 'linux']])
   const listed = await mcp.callOk('twin_list', {})
   assert.ok(texts(listed).includes('from-mcp'), texts(listed))
+})
+
+test('mcp-tools: twin_show describes a twin and twin_rm removes it', T, async (t) => {
+  const { mcp, home } = await server(t)
+  const port = await closedPort()
+  await mcp.callOk('twin_attach', { name: 'kept', screen: `vnc://127.0.0.1:${port}` })
+  const shown = texts(await mcp.callOk('twin_show', { name: 'kept' }))
+  assert.ok(shown.includes('kept') && shown.includes('attach'), shown)
+  await mcp.callOk('twin_rm', { name: 'kept' })
+  assert.deepEqual(json(ok(await twin(['list', '--json'], { home }))), [])
 })
 
 test('mcp-tools: twin_screenshot answers a PNG image item and a text with the size and the scale', T, async (t) => {

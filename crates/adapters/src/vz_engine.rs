@@ -13,6 +13,7 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::Stdio;
 use twin_core::code::{Code, Failure};
+use twin_core::details::Machine;
 use twin_core::record::{EngineKind, Record};
 
 /// Apple's Virtualization framework on this Mac.
@@ -42,6 +43,10 @@ impl Engine for Vz {
         } else {
             TwinState::Stopped
         }
+    }
+
+    fn machine(&self, _: &Record, dir: &Path) -> Option<Machine> {
+        Some(crate::vz_facts::machine(dir, &vm(dir)))
     }
 
     fn up(&self, rec: &Record, dir: &Path, how: &Up) -> Result<(), Failure> {

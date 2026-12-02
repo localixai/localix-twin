@@ -7,6 +7,7 @@ use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use twin_core::code::{Code, Failure};
+use twin_core::details::Machine;
 use twin_core::record::{EngineKind, Record};
 
 /// What a twin is doing.
@@ -59,6 +60,10 @@ pub trait Engine {
     fn kind(&self) -> EngineKind;
     /// The twin's state; `look` allows a quick probe of its screen.
     fn state(&self, rec: &Record, dir: &Path, look: bool) -> TwinState;
+    /// What is known of the machine it runs on this Mac; none for a machine somebody else runs.
+    fn machine(&self, _rec: &Record, _dir: &Path) -> Option<Machine> {
+        None
+    }
     /// Starts the twin.
     ///
     /// # Errors
