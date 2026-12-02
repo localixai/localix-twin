@@ -39,8 +39,9 @@ asciinema rec --headless --window-size 96x26 -c "expect scripts/record-demo.exp 
 python3 scripts/polish-cast.py raw.cast public/demo.cast
 ```
 
-The run needs the `tahoe-lean` image and no twin named `work`. The polish keeps every line and
-every time `twin` printed; it only shortens the waits for a boot and a shutdown.
+The run needs the `tahoe-dev` image and no twin named `work`. The polish keeps every line and
+every time `twin` printed; it sets the pace (keys, a beat before Enter, a pause to read each
+result, the boot and the shutdown as short waits) and cuts the window to 16 rows.
 
 ## Publishing
 

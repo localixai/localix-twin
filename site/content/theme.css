@@ -8,3 +8,9 @@
   --radius: 12px;
 }
 */
+
+/* The demo is a short shell session, about twenty lines at its end: a wider, lower frame than
+   the template's (made for a full-screen agent) holds it without a half-empty window. */
+.hero .film {
+  aspect-ratio: 1.52;
+}

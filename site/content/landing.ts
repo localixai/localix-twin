@@ -124,11 +124,11 @@ const landing: LandingContent = {
       { label: 'GitHub', href: GITHUB },
       { label: 'How to use', href: `${DOCS}/getting-started` },
     ],
-    under: 'A real session, recorded live: a twin made, started, given commands, pictured and stopped.',
+    under: 'A real session on a Mac: a twin made, started, given commands, pictured and thrown away.',
     film: {
       src: '/demo.cast',
       label:
-        'twin in a real terminal, recorded with asciinema: twin image list, twin create, twin up --wait ready in 15.7 seconds, twin sh printing versions and streamed steps, twin screenshot, twin down and twin rm',
+        'twin in a real terminal, recorded with asciinema: twin create from the developer image, twin up --wait ready in 18 seconds, twin sh printing the macOS, Node and Bun versions and then build steps as they happen, twin screenshot, twin down and twin rm',
     },
   },
   loop: {
