@@ -5,10 +5,12 @@
 .film {
   display: grid;
   align-content: center;
-  /* Its size is set here and nowhere else: about the shape of the recording (its columns by its
-     rows of Mono), never taller than the window leaves beside the bar and the caption. The
-     terminal takes the rows that fit, so the page does not move when it loads. */
-  aspect-ratio: 1.16;
+  /* Its size is set here and nowhere else: the shape of the recording (its columns by its rows
+     of Mono), never taller than the window leaves beside the bar and the caption. The terminal
+     takes the rows that fit, so the page does not move when it loads. The default suits a
+     full-screen program; a short shell session sets --film-aspect in content/theme.css to what
+     scripts/cast-pace.mjs reports, or the frame is mostly empty rows. */
+  aspect-ratio: var(--film-aspect, 1.16);
   max-height: calc(100svh - 13.5rem);
   min-height: 12rem;
   overflow: hidden;
