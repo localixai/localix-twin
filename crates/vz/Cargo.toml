@@ -35,7 +35,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 # The guest's recorder (T49, T50): the main display captured by ScreenCaptureKit, encoded by
 # AVFoundation's writer into fragmented MP4 segments that stream out as they are made.
 objc2-screen-capture-kit = { version = "0.3", default-features = false, features = ["std", "block2", "SCShareableContent", "SCStream", "SCError", "objc2-core-media", "objc2-core-graphics", "dispatch2"] }
-objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "AVAssetWriter", "AVAssetWriterInput", "AVAssetSegmentReport", "AVMediaFormat", "AVVideoSettings", "AVAsset", "AVAssetExportSession", "AVVideoComposition", "AVVideoCompositing", "AVAssetImageGenerator", "objc2-core-graphics", "objc2-core-media", "objc2-core-image", "objc2-core-foundation", "objc2-uniform-type-identifiers"] }
+objc2-av-foundation = { version = "0.3", default-features = false, features = ["std", "block2", "AVAssetWriter", "AVAssetWriterInput", "AVAssetSegmentReport", "AVMediaFormat", "AVVideoSettings", "AVAsset", "AVAssetExportSession", "AVVideoComposition", "AVVideoCompositing", "AVAssetImageGenerator", "AVComposition", "objc2-core-graphics", "objc2-core-media", "objc2-core-image", "objc2-core-foundation", "objc2-uniform-type-identifiers"] }
 # The live camera's film (T51): each frame of a recording cropped and scaled by Core Image.
 objc2-core-image = { version = "0.3", default-features = false, features = ["std", "CIImage", "CIContext", "objc2-core-foundation"] }
 objc2-core-media = { version = "0.3", default-features = false, features = ["std", "CMSampleBuffer", "CMTime", "CMFormatDescription", "CMBase", "CMAttachment", "CMSync", "CMTimeRange", "objc2-core-video"] }

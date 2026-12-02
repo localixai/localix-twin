@@ -221,6 +221,7 @@ test('T51: record camera checks its options and needs the acts file', T, async (
   const lone = join(out, 'lone.mp4')
   writeFileSync(lone, 'x')
   failsWith(await run(['record', 'camera', lone]), 'not_found', 3)
+  failsWith(await run(['record', 'camera', lone, '--keep-pauses']), 'not_found', 3)
 })
 
 test('T52: record sheet checks its options and needs the video', T, async (t) => {

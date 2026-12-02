@@ -1,5 +1,5 @@
-//! Films a recording again through a moving camera (T51): AVFoundation reads the video, Core Image
-//! crops and scales each frame to where the camera is at that moment, and an export session writes
+//! Films a recording again through a moving camera (T51): AVFoundation reads the video and puts
+//! together the parts of it the film keeps, Core Image crops and scales each frame to where the camera is at that moment, and an export session writes
 //! the film. Where the camera goes is decided before (`twin_core::camera`); this only draws it.
 //! The frameworks answer on their own queues and are waited on with a deadline, never polled
 //! (LS-EVT-1).
@@ -12,9 +12,9 @@ use objc2::AllocAnyThread;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_av_foundation::{
-    AVAssetExportPresetHEVCHighestQuality, AVAssetExportPresetHighestQuality, AVAssetExportSession,
-    AVAssetExportSessionStatus, AVAsynchronousCIImageFilteringRequest, AVFileTypeMPEG4,
-    AVMutableVideoComposition, AVURLAsset,
+    AVAsset, AVAssetExportPresetHEVCHighestQuality, AVAssetExportPresetHighestQuality,
+    AVAssetExportSession, AVAssetExportSessionStatus, AVAsynchronousCIImageFilteringRequest,
+    AVFileTypeMPEG4, AVMutableComposition, AVMutableVideoComposition, AVURLAsset,
 };
 use objc2_core_foundation::{CGAffineTransform, CGPoint, CGRect, CGSize};
 use objc2_core_media::{CMTime, CMTimeRange};
@@ -133,9 +133,60 @@ fn applier(job: &Film) -> RcBlock<dyn Fn(NonNull<AVAsynchronousCIImageFilteringR
     })
 }
 
+/// A time in ms as the time framework wants it, to the microsecond.
+fn ms_time(ms: f64) -> Result<CMTime, VzError> {
+    if !ms.is_finite() || ms < 0.0 {
+        return Err(VzError::new(format!("a time of {ms} ms")));
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a recording's length in microseconds, far below i64::MAX"
+    )]
+    let us = (ms * 1000.0).round() as i64;
+    // SAFETY: making a plain value.
+    Ok(unsafe { CMTime::new(us, 1_000_000) })
+}
+
+/// The parts of the recording the film is made of, one after another: the cut, put together on
+/// the framework's queue part by part.
+fn cut(asset: &AVURLAsset, keep: &[(f64, f64)]) -> Result<Retained<AVMutableComposition>, VzError> {
+    // SAFETY: a new, empty composition.
+    let comp = unsafe { AVMutableComposition::composition() };
+    let mut at = 0.0;
+    for &(from, to) in keep.iter().filter(|k| k.1 > k.0) {
+        let (tx, rx) = mpsc::channel::<Option<String>>();
+        let done = RcBlock::new(move |e: *mut NSError| {
+            // SAFETY: the framework passes an error or null.
+            let _ = tx.send(unsafe { Retained::retain(e) }.map(|e| describe(&e)));
+        });
+        let range = CMTimeRange {
+            start: ms_time(from)?,
+            duration: ms_time(to - from)?,
+        };
+        // SAFETY: inserting a part of a live asset into the composition only this thread holds;
+        // the block only sends on a channel.
+        unsafe {
+            comp.insertTimeRange_ofAsset_atTime_completionHandler(
+                range,
+                asset,
+                ms_time(at)?,
+                &done,
+            );
+        }
+        if let Some(e) = rx
+            .recv_timeout(COMPOSE)
+            .map_err(|_late| VzError::new("a part of the recording was not cut in time"))?
+        {
+            return Err(VzError::new(e));
+        }
+        at += to - from;
+    }
+    Ok(comp)
+}
+
 /// The video composition that draws the film, made on the framework's queue.
 fn composition(
-    asset: &AVURLAsset,
+    asset: &AVAsset,
     job: &Film,
 ) -> Result<Retained<AVMutableVideoComposition>, VzError> {
     let (tx, rx) = mpsc::channel::<Handed<Result<Retained<AVMutableVideoComposition>, String>>>();
@@ -170,11 +221,6 @@ fn composition(
     Ok(c)
 }
 
-/// A count of ms as the time framework wants it.
-fn ms_time(ms: u64) -> Result<i64, VzError> {
-    i64::try_from(ms).map_err(|e| VzError::new(e.to_string()))
-}
-
 /// Writes the film; answers its size in bytes.
 ///
 /// # Errors
@@ -185,7 +231,8 @@ pub fn film(job: &Film) -> Result<u64, VzError> {
     }
     let (input, output) = (url(&job.input)?, url(&job.output)?);
     // SAFETY: an asset over a file; nothing is read until it is asked.
-    let asset = unsafe { AVURLAsset::URLAssetWithURL_options(&input, None) };
+    let source = unsafe { AVURLAsset::URLAssetWithURL_options(&input, None) };
+    let asset = cut(&source, &job.keep)?;
     let comp = composition(&asset, job)?;
     // SAFETY: reading framework constants.
     let preset = unsafe {
@@ -214,13 +261,6 @@ pub fn film(job: &Film) -> Result<u64, VzError> {
         session.setOutputURL(Some(&output));
         session.setOutputFileType(AVFileTypeMPEG4);
         session.setVideoComposition(Some(&comp));
-        if let Some((from, to)) = job.range {
-            let (from, to) = (ms_time(from)?, ms_time(to.saturating_sub(from))?);
-            session.setTimeRange(CMTimeRange {
-                start: CMTime::new(from, 1000),
-                duration: CMTime::new(to, 1000),
-            });
-        }
         session.exportAsynchronouslyWithCompletionHandler(&finished);
     }
     rx.recv_timeout(EXPORT)

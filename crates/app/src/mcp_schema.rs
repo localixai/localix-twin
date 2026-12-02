@@ -195,8 +195,8 @@ fn record_tools() -> Vec<Value> {
         ),
         tool(
             "twin_record_camera",
-            "Film a recording twin made again through the live camera, into <name>-camera.mp4 beside it (or out): in close where something was done, on the line while text is typed, after the pointer, out once quiet. A preset or any zoom and shape, the whole recording or a part, as often as wanted; the recording stays as it is.",
-            json!({ "path": s("the recording's file on this Mac"), "preset": json!({ "type": "string", "enum": ["short", "demo", "square", "screen"], "description": "short: 9:16 at 2.2 for Shorts and Reels; demo: 16:9 at 1.8; square: 1:1 at 2.0; screen: the screen's shape at 1.8. zoom and aspect override it." }), "zoom": zoom, "aspect": aspect, "from": n("Film from this ms of the recording (0)."), "to": n("Film up to this ms of the recording (its end)."), "out": s("the film's file (<name>-camera.mp4 beside the recording)"), "codec": codec }),
+            "Film a recording twin made again through the live camera, into <name>-camera.mp4 beside it (or out): in close where something was done, on the line while text is typed, after the pointer, out once quiet. Dead time (nothing done, the screen still) is cut to a breath. A preset or any zoom and shape, the whole recording or a part, as often as wanted; the recording stays as it is.",
+            json!({ "path": s("the recording's file on this Mac"), "preset": json!({ "type": "string", "enum": ["short", "demo", "square", "screen"], "description": "short: 9:16 at 2.2 for Shorts and Reels; demo: 16:9 at 1.8; square: 1:1 at 2.0; screen: the screen's shape at 1.8. zoom and aspect override it." }), "zoom": zoom, "aspect": aspect, "from": n("Film from this ms of the recording (0)."), "to": n("Film up to this ms of the recording (its end)."), "out": s("the film's file (<name>-camera.mp4 beside the recording)"), "keepPauses": flag("Keep the dead time, where nothing is done and the screen stands still, instead of cutting it to a breath (false)."), "codec": codec }),
             &["path"],
         ),
         tool(

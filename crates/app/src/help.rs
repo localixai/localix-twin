@@ -36,7 +36,7 @@ Screen (points and regions are in the last full screenshot's pixels)
                     [--camera] [--zoom z] [--aspect source|16:9|9:16|1:1]
   twin record stop <name>          twin record status <name>
   twin record camera <video> [--preset short|demo|square|screen] [--zoom z] [--aspect a]
-                     [--from ms] [--to ms] [--out file]   the live camera's film, again
+                     [--from ms] [--to ms] [--out file] [--keep-pauses]   the live camera's film
   twin record sheet <video> [--count n] [--width px] [--out file]   frames of a video in one PNG
 
 Commands in the twin

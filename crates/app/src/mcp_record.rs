@@ -48,6 +48,7 @@ pub(crate) fn call(twins: &Twins, tool: &str, a: &Value) -> Result<Vec<Value>, F
             hevc: hevc(a.get("codec").and_then(Value::as_str))?,
             range: range(opt_u64(a, "from"), opt_u64(a, "to")),
             out: out(),
+            keep_pauses: a.get("keepPauses").and_then(Value::as_bool) == Some(true),
         };
         let f = twins_film::film(Path::new(arg(a, "path")?), &cut)?;
         return Ok(vec![text(filmed(&f).to_string())]);

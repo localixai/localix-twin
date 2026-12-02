@@ -32,7 +32,8 @@ pub enum Act {
         t: f64,
         /// When it ended.
         until: f64,
-        /// Where the typed text appeared on the screen, when the video shows it (`typed_area`).
+        /// Where the typed text appeared on the screen, when the video shows it (`typed_area`);
+        /// for a key (typing shorter than `KEY_MS`), what the key changed.
         area: Option<Area>,
     },
 }
@@ -70,6 +71,10 @@ impl Act {
         }
     }
 }
+
+/// Typing shorter than this is a key (Return, a shortcut) or a paste: what it changes is a result
+/// to show whole, not a line of text to follow.
+pub const KEY_MS: f64 = 100.0;
 
 /// The shape of the film.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

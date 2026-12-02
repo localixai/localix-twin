@@ -24,6 +24,11 @@
   is scaled with a Lanczos filter and sharpened as much as it is enlarged. `--preset short|demo|
   square|screen` names a lens, `--from` and `--to` film a part, `--out` names the file. MCP:
   `preset`, `from`, `to`, `out` on `twin_record_camera`.
+- The live camera holds still and cuts dead time (T51): presses near each other in time and place
+  are one shot, filmed from their middle; a key shows what it changed (an app that opened, a
+  panel), only as close as shows all of it; stretches where nothing is done and the screen stands
+  still are cut down to a breath, the camera decided on the film's own time so it never jumps at
+  a cut. `--keep-pauses` (MCP `keepPauses`) keeps them.
 - `twin record sheet <video>` (T52): frames spread over any video in one PNG with their times, to
   check a recording or a film without playing it. MCP: `twin_record_sheet`, which also shows it.
 - The plugin's `record-a-demo` skill: the recipe from scene to finished cuts, with step templates

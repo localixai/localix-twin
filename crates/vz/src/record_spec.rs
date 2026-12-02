@@ -67,9 +67,9 @@ pub struct Film {
     pub hevc: bool,
     /// Where the camera is on each frame: x, y, width, height from the top left.
     pub crops: Vec<[f64; 4]>,
-    /// Only this part of the recording, ms from its start to ms from its start; all of it when
-    /// none.
-    pub range: Option<(u64, u64)>,
+    /// The parts of the recording the film is made of, in order, ms from its start; crop `i` is
+    /// the camera at `i / fps` seconds of the film, these parts played one after another.
+    pub keep: Vec<(f64, f64)>,
 }
 
 /// A frame: `width`×`height` pixels of red, green, blue, row after row.

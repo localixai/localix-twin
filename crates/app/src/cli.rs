@@ -63,7 +63,7 @@ const SPECS: &[Spec] = &[
         &[
             "--preset", "--zoom", "--aspect", "--from", "--to", "--out", "--codec",
         ],
-        &[],
+        &["--keep-pauses"],
     ),
     spec(
         &["record", "sheet"],

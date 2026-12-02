@@ -91,7 +91,8 @@ Plugins core reads `plugin.json` and `mcp.json` from `plugin/`.
   recording, as often as you like) makes a second video beside it: the camera comes in where
   something is clicked or typed, follows the pointer and goes back out when things are quiet,
   in 16:9, 9:16 or 1:1. What `twin` did on the screen is kept beside the video, so the camera
-  is decided from that and never from guessing; the recording itself stays as it was. Presets
+  is decided from that and never from guessing; the recording itself stays as it was. It holds
+  still over clicks close together and cuts the dead time where nothing happens. Presets
   cut a short, a demo or a square from one take, `--from`/`--to` keep a part, and
   `twin record sheet` shows a video's frames in one picture to check it.
 - **Waits for the screen, not for a timer.** `twin wait` returns once nothing on the screen has

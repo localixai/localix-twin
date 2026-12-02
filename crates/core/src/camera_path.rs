@@ -1,12 +1,14 @@
 //! Where the live camera goes (T51): from the acts of a recording, one crop per frame. It comes in
-//! towards a press a little before it, keeps a typed line in view with room to its right, follows
+//! towards a press a little before it, on the middle of the press's shot (`camera_shots`), so
+//! presses near each other keep it still, keeps a typed line in view with room to its right, follows
 //! the pointer only as far as needed to keep it near the middle, and goes back out once things
 //! are quiet; actions close together keep it in. Every move goes through two critically damped
 //! springs in a row, solved exactly, so it starts and ends softly at any frame rate. The position
 //! is a share of the room the crop has to move in, so a crop changing size never meets the frame's
 //! edge. Pure: the same acts always give the same film.
 
-use crate::camera::{Act, Area, Crop, Lens};
+use crate::camera::{Act, Area, Crop, KEY_MS, Lens};
+use crate::camera_shots;
 
 /// How long before a press or typing the camera starts to come in.
 const LEAD_MS: f64 = 900.0;
@@ -29,6 +31,10 @@ const MARGIN: f64 = 0.08;
 const CARET_ACROSS: f64 = 0.75;
 /// And down, for text taller than the crop.
 const CARET_DOWN: f64 = 0.6;
+/// How much larger than what a key changed the crop showing it is.
+const FIT_ROOM: f64 = 1.3;
+/// How soon after a key a press decides which part of a wide change the camera shows.
+const NEXT_MS: f64 = 3000.0;
 
 /// A critically damped spring, stepped exactly: the same path whatever the frame rate.
 #[derive(Clone, Copy, Debug)]
@@ -117,14 +123,36 @@ fn typing(area: Area, p: f64, crop: (f64, f64)) -> (f64, f64) {
     )
 }
 
+/// Where an act points the camera, and, for a key, all of what it changed, to be shown whole.
+type Focus = ((f64, f64), Option<Area>);
+
 /// What the camera should look at, if an action decides it at `t`: the press or typing whose
-/// stretch began last; a press at its point, typing at the text it made when the video shows
-/// where, else where the pointer was when it began.
-fn act_focus(acts: &[Act], t: f64, crop: (f64, f64)) -> Option<(f64, f64)> {
-    let mut best: Option<(f64, (f64, f64))> = None;
-    for a in acts {
+/// stretch began last; a press at the middle of its shot (`shots`), typing at the text it made
+/// when the video shows where, else at its shot.
+fn act_focus(
+    acts: &[Act],
+    shots: &[Option<(f64, f64)>],
+    t: f64,
+    crop: (f64, f64),
+) -> Option<Focus> {
+    let mut best: Option<(f64, Focus)> = None;
+    for (i, a) in acts.iter().enumerate() {
+        let shot = shots.get(i).copied().flatten();
         let (from, to, focus) = match *a {
-            Act::Press { t: at, x, y } => (at - LEAD_MS, at + HOLD_MS, (x, y)),
+            Act::Press { t: at, x, y } => {
+                (at - LEAD_MS, at + HOLD_MS, (shot.unwrap_or((x, y)), None))
+            }
+            Act::Type {
+                t: at,
+                until,
+                area: Some(area),
+            } if until - at < KEY_MS => {
+                let mid = (
+                    f64::midpoint(area.x0, area.x1),
+                    f64::midpoint(area.y0, area.y1),
+                );
+                (at, at + HOLD_MS, (mid, Some(area)))
+            }
             Act::Type { t: at, until, area } => {
                 let p = if until > at {
                     ((t - at) / (until - at)).clamp(0.0, 1.0)
@@ -133,12 +161,12 @@ fn act_focus(acts: &[Act], t: f64, crop: (f64, f64)) -> Option<(f64, f64)> {
                 };
                 let focus = match area {
                     Some(area) => typing(area, p, crop),
-                    None => match place_before(acts, at) {
+                    None => match shot.or_else(|| place_before(acts, at)) {
                         Some(place) => place,
                         None => continue,
                     },
                 };
-                (at - LEAD_MS, until.max(at) + HOLD_MS, focus)
+                (at - LEAD_MS, until.max(at) + HOLD_MS, (focus, None))
             }
             Act::Point { .. } => continue,
         };
@@ -147,6 +175,31 @@ fn act_focus(acts: &[Act], t: f64, crop: (f64, f64)) -> Option<(f64, f64)> {
         }
     }
     best.map(|b| b.1)
+}
+
+/// Where the next press after `t` is, if one comes soon.
+fn next_press(acts: &[Act], t: f64) -> Option<(f64, f64)> {
+    acts.iter().find_map(|a| match *a {
+        Act::Press { t: at, x, y } if at > t && at - t <= NEXT_MS => Some((x, y)),
+        Act::Press { .. } | Act::Point { .. } | Act::Type { .. } => None,
+    })
+}
+
+/// Where to look to show what a key changed, `a`, with a crop of `crop`: its middle when it fits;
+/// when it is wider or taller, the part of it where the next press will be, so a window that
+/// opened is filmed rather than the empty middle between it and what closed.
+fn within(a: Area, crop: (f64, f64), next: Option<(f64, f64)>) -> (f64, f64) {
+    let axis = |lo: f64, hi: f64, size: f64, want: Option<f64>| {
+        let mid = f64::midpoint(lo, hi);
+        match want {
+            Some(w) if hi - lo > size => w.clamp(lo + size / 2.0, hi - size / 2.0),
+            Some(_) | None => mid,
+        }
+    };
+    (
+        axis(a.x0, a.x1, crop.0, next.map(|n| n.0)),
+        axis(a.y0, a.y1, crop.1, next.map(|n| n.1)),
+    )
 }
 
 /// Where typing at `t` began: the last press or pointer place at or before it.
@@ -159,6 +212,16 @@ fn place_before(acts: &[Act], t: f64) -> Option<(f64, f64)> {
         })
         .max_by(|a, b| a.0.total_cmp(&b.0))
         .map(|(_, x, y)| (x, y))
+}
+
+/// How close the camera may come and still show all of what a key changed, with room around it:
+/// as close as the lens goes for a small change, all the way out for one across the screen.
+fn fit_scale(a: Area, base: (f64, f64), top: f64) -> f64 {
+    let (w, h) = (
+        (a.x1 - a.x0).max(1.0) * FIT_ROOM,
+        (a.y1 - a.y0).max(1.0) * FIT_ROOM,
+    );
+    (base.0 / w).min(base.1 / h).clamp(1.0, top)
 }
 
 /// The share of the room a crop of `size` has in `whole` that puts its centre at `centre`.
@@ -202,6 +265,7 @@ pub fn path(
     let frames = ((ms as f64) * fps / 1000.0).ceil().max(1.0);
     let dt = 1.0 / fps;
     let top = lens.zoom.max(1.0);
+    let shots = camera_shots::centers(&acts, (bw / top, bh / top), |t| place_before(&acts, t));
     let mut focus = place_before(&acts, LOOK_MS).unwrap_or((vw / 2.0, vh / 2.0));
     let mut state: Option<(Smooth, Smooth, Smooth)> = None;
     let mut out = Vec::new();
@@ -213,9 +277,15 @@ pub fn path(
         } else {
             1.0
         };
-        let (tw, th) = (bw / scale, bh / scale);
-        if let Some(f) = act_focus(&acts, t, (tw, th)) {
+        let (mut tw, mut th) = (bw / scale, bh / scale);
+        let mut scale = scale;
+        if let Some((f, fit)) = act_focus(&acts, &shots, t, (tw, th)) {
             focus = f;
+            if let Some(a) = fit {
+                scale = fit_scale(a, (bw, bh), top);
+                (tw, th) = (bw / scale, bh / scale);
+                focus = within(a, (tw, th), next_press(&acts, t));
+            }
         } else if let Some(p) = place_before(&acts, t + LOOK_MS) {
             let roam = (tw * DEADZONE / 2.0, th * DEADZONE / 2.0);
             let (dx, dy) = (p.0 - focus.0, p.1 - focus.1);

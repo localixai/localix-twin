@@ -34,7 +34,9 @@ made afterwards. Tools are `twin_*` from this plugin, the same as the `twin` com
    | `screen` | the screen's shape, zoom 1.8 | an exact record of the screen |
    `zoom` (1 to 4) and `aspect` override a preset. Give each cut its own `out` file, or each one
    replaces `<name>-camera.mp4`. `from` and `to` (ms) keep only a part: drop the set-up at the
-   start or a slow end without recording again.
+   start or a slow end without recording again. Dead time, where nothing was done and the screen
+   stood still (you checking a screenshot, a wait longer than needed), is cut down to a breath on
+   its own, so you may stop mid-take to look; `keepPauses: true` keeps it.
 5. **Check before you hand it over.** `twin_record_sheet` on the film shows 12 frames of it in
    one picture, each with its time: the camera should be in on each click and on the typed line,
    and nothing should be cut off. Look at the first and the last tiles for a tidy start and end.
@@ -44,6 +46,11 @@ Tell the person where each file is. The recording itself never changes, so a cut
 only filmed again.
 
 ## What makes it look good
+
+- Keep related clicks close together in place and time (within 2.5 s): the camera films them as
+  one shot and holds still, instead of moving to each.
+- After a key that opens something (Return in Spotlight, a shortcut), click in what opened within
+  3 s: the camera shows that part of the screen.
 
 - One idea per film; under 30 s for a short, under 60 s for a demo.
 - Big text reads in 9:16: make the app's text larger, or use `short`'s zoom.

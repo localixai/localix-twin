@@ -2,10 +2,11 @@
 //! it ends, and the film made from the two, the camera's path decided by `twin_core::camera` and
 //! each frame drawn by `twin_vz::film`.
 
-use crate::{tape, twins_typed};
+use crate::{tape, twins_quiet, twins_typed};
 use serde_json::{Map, Value, json};
 use std::path::{Path, PathBuf};
 use twin_core::camera::Lens;
+use twin_core::camera_edit;
 use twin_core::camera_path;
 use twin_core::camera_tape;
 use twin_core::code::{Code, Failure};
@@ -117,20 +118,6 @@ fn failed(e: &twin_vz::VzError) -> Failure {
     Failure::new(code, e.to_string())
 }
 
-/// How many of `count` frames at `fps` fall in `range` (ms), all of them when none.
-fn frames_in(count: usize, fps: u32, range: Option<(u64, u64)>) -> u64 {
-    let all = u64::try_from(count).unwrap_or(u64::MAX);
-    let Some((from, to)) = range else {
-        return all;
-    };
-    let fps = u64::from(fps.max(1));
-    (0..all)
-        .filter(|i| (from..to).contains(&(i.saturating_mul(1000) / fps)))
-        .count()
-        .try_into()
-        .unwrap_or(u64::MAX)
-}
-
 /// How to film a recording: the lens, the codec, which part and where to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Cut {
@@ -142,6 +129,8 @@ pub struct Cut {
     pub range: Option<(u64, u64)>,
     /// The film's file; `<name>-camera.mp4` beside the recording when none.
     pub out: Option<PathBuf>,
+    /// Keep the dead time (nothing done, the screen still) instead of cutting it to a breath.
+    pub keep_pauses: bool,
 }
 
 impl Cut {
@@ -153,6 +142,7 @@ impl Cut {
             hevc: false,
             range: None,
             out: None,
+            keep_pauses: false,
         }
     }
 }
@@ -191,7 +181,39 @@ pub fn film(video: &Path, cut: &Cut) -> Result<Filmed, Failure> {
         .map_err(|e| Failure::usage(format!("{}: {e}", acts_file.display())))?;
     let mut acts = camera_tape::read(&v)?;
     twins_typed::with_typed_areas(video, &mut acts);
-    let crops = camera_path::path(&acts.acts, lens, acts.video, acts.screen, acts.ms, acts.fps);
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a recording's length in ms, far below 2^52"
+    )]
+    let ms = acts.ms as f64;
+    #[expect(clippy::cast_precision_loss, reason = "times in ms, far below 2^52")]
+    let range = cut.range.map(|(a, b)| (a as f64, b as f64));
+    let still = (!cut.keep_pauses)
+        .then(|| twins_quiet::still(video, ms))
+        .flatten();
+    let edit = camera_edit::plan(
+        &acts.acts,
+        ms,
+        range,
+        still.as_deref().map(|s| (s, twins_quiet::STEP_MS)),
+    );
+    if edit.keep().is_empty() {
+        return Err(Failure::usage("the range holds none of the recording"));
+    }
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "a film's length in ms, positive and far below u64::MAX"
+    )]
+    let film_ms = edit.ms().ceil() as u64;
+    let crops = camera_path::path(
+        &edit.acts(&acts.acts),
+        lens,
+        acts.video,
+        acts.screen,
+        film_ms,
+        acts.fps,
+    );
     let size = lens.out_size(acts.video.0, acts.video.1);
     let out = cut.out.clone().unwrap_or_else(|| film_path(video));
     let partial = out.with_extension("partial.mp4");
@@ -204,7 +226,7 @@ pub fn film(video: &Path, cut: &Cut) -> Result<Filmed, Failure> {
         fps: acts.fps,
         hevc,
         crops: crops.iter().map(|c| [c.x, c.y, c.w, c.h]).collect(),
-        range: cut.range,
+        keep: edit.keep().to_vec(),
     };
     let bytes = twin_vz::film(&job).map_err(|e| failed(&e))?;
     std::fs::rename(&partial, &out)
@@ -212,11 +234,7 @@ pub fn film(video: &Path, cut: &Cut) -> Result<Filmed, Failure> {
     Ok(Filmed {
         path: out,
         bytes,
-        frames: frames_in(crops.len(), acts.fps, cut.range),
+        frames: u64::try_from(crops.len()).unwrap_or(u64::MAX),
         size,
     })
 }
-
-#[cfg(test)]
-#[path = "twins_film_tests.rs"]
-mod tests;

@@ -19,7 +19,7 @@ const CRATES: &[(&str, &[&str])] = &[
 #[rustfmt::skip]
 const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("lib", &[
-        "access", "agent_wire", "bundle", "cadence", "camera", "camera_path", "camera_tape", "typed_area", "code", "details", "display", "flicker", "frame", "geometry", "keys", "motion", "name", "pixels",
+        "access", "agent_wire", "bundle", "cadence", "camera", "camera_edit", "camera_path", "camera_shots", "camera_tape", "typed_area", "code", "details", "display", "flicker", "frame", "geometry", "keys", "motion", "name", "pixels",
         "plan", "pointer", "prepare", "profile", "record", "render", "rfb_reader", "rfb_wire", "shell", "steps", "video_wire",
         "style_linux", "style_macos", "styling", "url",
     ]),
@@ -34,8 +34,10 @@ const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("cadence", &["code", "keys", "motion"]),
     ("steps", &["code", "pointer"]),
     ("camera", &["code"]),
-    ("camera_path", &["camera"]),
+    ("camera_shots", &["camera"]),
+    ("camera_path", &["camera", "camera_shots"]),
     ("typed_area", &["camera"]),
+    ("camera_edit", &["camera", "typed_area"]),
     ("camera_tape", &["camera", "code"]),
     ("flicker", &[]),
     ("record", &["code", "name", "url"]),

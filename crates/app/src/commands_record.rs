@@ -145,6 +145,7 @@ pub(crate) fn run(twins: &Twins, a: &Args) -> Result<Done, Failure> {
                 hevc: hevc(a.value("--codec"))?,
                 range: range(opt_num(a, "--from")?, opt_num(a, "--to")?),
                 out: a.value("--out").map(PathBuf::from),
+                keep_pauses: a.has("--keep-pauses"),
             };
             let f = twins_film::film(Path::new(a.at(0)), &cut)?;
             let text = format!("film: {}", f.path.display());
