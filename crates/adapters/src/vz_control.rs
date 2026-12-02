@@ -55,6 +55,12 @@ pub(crate) fn serve_control(
             if BufReader::new(read).read_line(&mut line).is_err() {
                 continue;
             }
+            if line.trim() == "unready" {
+                up.unmark();
+                let mut c = conn;
+                let _ = writeln!(c, "{{\"ok\":true}}");
+                continue;
+            }
             if let Some(within) = vz_ready::parse(&line) {
                 // Its own thread: a wait for the guest holds no other command up.
                 let up = Arc::clone(&up);

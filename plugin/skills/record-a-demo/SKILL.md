@@ -11,8 +11,11 @@ made afterwards. Tools are `twin_*` from this plugin, the same as the `twin` com
 
 ## The recipe
 
-1. **Set the scene.** Open the app, place its window, close what should not be seen, then
-   `twin_wait` and a `twin_screenshot` to check. A styled twin (`style-a-twin`) looks cleaner.
+1. **Set the scene.** `twin_up` with `wait: true` (it also brings the twin's agent up to date
+   and makes it ready to record). Open the app, place its window, close what should not be seen,
+   then `twin_wait` and a `twin_screenshot` to check. Run the steps once without recording first:
+   apps show first-run screens (Spotlight's tips, a welcome window) only once, so the rehearsal
+   clears them and the take stays clean. A styled twin (`style-a-twin`) looks cleaner.
    Note the coordinates you will click from that screenshot.
 2. **Write the steps** as one `twin_do` list, so the rhythm is even. Start from a template in
    `steps/` beside this file and put in your coordinates and text:

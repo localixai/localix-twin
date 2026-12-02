@@ -29,6 +29,11 @@
   panel), only as close as shows all of it; stretches where nothing is done and the screen stands
   still are cut down to a breath, the camera decided on the film's own time so it never jumps at
   a cut. `--keep-pauses` (MCP `keepPauses`) keeps them.
+- Ready on a twin from any image (T53, T43): `up --wait` and `record start` replace a guest agent
+  older than this `twin` (its protocol is in `ping`), its permissions kept; the agent's screen
+  captures are approved on the disk, so macOS never asks to "bypass the private window picker";
+  the "App Background Activity" alert is turned off and closed, and alerts are closed before
+  every recording.
 - `twin record sheet <video>` (T52): frames spread over any video in one PNG with their times, to
   check a recording or a film without playing it. MCP: `twin_record_sheet`, which also shows it.
 - The plugin's `record-a-demo` skill: the recipe from scene to finished cuts, with step templates

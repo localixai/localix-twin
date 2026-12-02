@@ -14,7 +14,7 @@ use std::path::Path;
 use std::process::Stdio;
 use twin_core::code::{Code, Failure};
 use twin_core::details::Machine;
-use twin_core::record::{EngineKind, Record};
+use twin_core::record::{EngineKind, Os, Record};
 
 /// Apple's Virtualization framework on this Mac.
 pub struct Vz;
@@ -30,6 +30,24 @@ fn log_tail(path: &Path) -> String {
         .get(lines.len().saturating_sub(5)..)
         .unwrap_or_default()
         .join("\n")
+}
+
+/// Marks a machine whose disk approves the agent's screen captures.
+const APPROVED: &str = "capture-approved";
+
+/// Writes the agent's screen-capture approval onto a stopped machine's disk once (T43): a twin
+/// made from an image prepared before the approval was, so its first recording never asks.
+fn approve_once(vm: &Path) -> Result<(), Failure> {
+    let mark = vm.join(APPROVED);
+    if mark.exists() {
+        return Ok(());
+    }
+    let m = crate::vm_disk::Mounted::open(&vm.join(vm_store::DISK), &vm.join("mnt"))?;
+    let wrote = crate::twins_prepare::approve_capture(&m);
+    m.close()?;
+    wrote?;
+    std::fs::write(&mark, b"")
+        .map_err(|e| Failure::new(Code::Engine, format!("{}: {e}", mark.display())))
 }
 
 impl Engine for Vz {
@@ -54,6 +72,9 @@ impl Engine for Vz {
         vm_store::read(&vm)?;
         if vm_store::running(&vm).is_some() {
             return Ok(());
+        }
+        if rec.os == Os::Macos && (how.fresh || !vm.join(vm_store::STATE).exists()) {
+            approve_once(&vm)?;
         }
         let exe = std::env::current_exe()
             .map_err(|e| Failure::new(Code::Engine, format!("cannot find the twin binary: {e}")))?;

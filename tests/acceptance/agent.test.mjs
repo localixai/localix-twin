@@ -24,7 +24,7 @@ test('agent: port 0 picks a port and the first stdout line is "listening <url>"'
   assert.match(g.firstLine, /^listening tcp:\/\/127\.0\.0\.1:\d+$/)
 })
 
-test('agent: ping answers os, arch and version under the request\'s id', T, async (t) => {
+test('agent: ping answers os, arch, version and protocol under the request\'s id', T, async (t) => {
   const { c } = await agent(t)
   const r = await c.request({ id: 1, op: 'ping' })
   assert.equal(r.id, 1)
@@ -32,6 +32,7 @@ test('agent: ping answers os, arch and version under the request\'s id', T, asyn
   assert.equal(typeof r.arch, 'string')
   assert.ok(r.arch.length > 0)
   assert.equal(typeof r.version, 'string')
+  assert.equal(r.protocol, 2, 'T53: the agent says what it can do')
   const named = await c.request({ id: 'abc-7', op: 'ping' })
   assert.equal(named.id, 'abc-7', 'a string id is echoed')
 })

@@ -38,6 +38,13 @@ impl Readiness {
         self.changed.notify_all();
     }
 
+    /// The guest's agent is about to start again: the next announcement is waited for.
+    pub fn unmark(&self) {
+        if let Ok(mut up) = self.up.lock() {
+            *up = false;
+        }
+    }
+
     /// Waits until the guest is up or `within` passes; whether it is up.
     #[must_use]
     pub fn wait(&self, within: Duration) -> bool {
@@ -96,4 +103,31 @@ pub fn wait(dir: &Path, within: Duration) -> Result<(), Failure> {
             within.as_secs()
         ),
     ))
+}
+
+/// Tells the runner of the bundle in `dir` that the guest's agent is about to start again, so a
+/// `wait` after it answers on the new agent's announcement.
+///
+/// # Errors
+/// `engine` when no runner answers, or one too old to know the command.
+pub fn unready(dir: &Path) -> Result<(), Failure> {
+    let mut s = UnixStream::connect(dir.join(crate::vm_store::CONTROL)).map_err(|e| {
+        Failure::new(
+            Code::Engine,
+            format!("the machine's runner does not answer: {e}"),
+        )
+    })?;
+    writeln!(s, "unready").map_err(|e| Failure::new(Code::Engine, e.to_string()))?;
+    let mut line = String::new();
+    BufReader::new(s)
+        .read_line(&mut line)
+        .map_err(|e| Failure::new(Code::Engine, e.to_string()))?;
+    if line.contains("\"ok\":true") {
+        Ok(())
+    } else {
+        Err(Failure::new(
+            Code::Engine,
+            "the machine's runner is older than this twin: stop the twin and start it again",
+        ))
+    }
 }

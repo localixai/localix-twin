@@ -187,6 +187,7 @@ fn perform(op: &Op) -> Result<Value, Failure> {
             "os": if cfg!(target_os = "macos") { "macos" } else { "linux" },
             "arch": std::env::consts::ARCH,
             "version": env!("CARGO_PKG_VERSION"),
+            "protocol": twin_core::agent_wire::PROTOCOL,
         })),
         Op::Exec {
             argv,

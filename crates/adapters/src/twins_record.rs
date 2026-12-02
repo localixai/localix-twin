@@ -122,6 +122,8 @@ impl Twins {
                 format!("{name} is already recording"),
             ));
         }
+        self.refresh_agent(name)?;
+        self.close_alerts(name);
         std::fs::create_dir_all(to).map_err(|e| host(to, &e))?;
         let to = std::path::absolute(to).map_err(|e| host(to, &e))?;
         let path = to.join(video_wire::file_name(name, clock::unix_now()));

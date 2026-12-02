@@ -22,6 +22,35 @@ pub const SYSTEM_TCC: &str = "Library/Application Support/com.apple.TCC/TCC.db";
 /// The user's: Automation.
 pub const USER_TCC: &str = "Users/twin/Library/Application Support/com.apple.TCC/TCC.db";
 
+/// Where macOS 15 and later keep which programs may capture the screen without its picker, from
+/// the Data volume: a program's first capture asks "bypass the system private window picker"
+/// on the screen, and again every 30 days. It is keyed by the program's path, so an agent replaced
+/// at the same path keeps it.
+pub const CAPTURE_APPROVALS: &str =
+    "Users/twin/Library/Group Containers/group.com.apple.replayd/ScreenCaptureApprovals.plist";
+/// The agent's approval, last asked and next reminded in 2100 and reminded once a century: macOS
+/// asks again once the last question is older than the reminder's period, so every date is ahead.
+pub const CAPTURE_APPROVAL: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>/usr/local/bin/twin</key>
+	<dict>
+		<key>kScreenCaptureAlertableUsageCount</key>
+		<integer>1</integer>
+		<key>kScreenCaptureApprovalLastAlerted</key>
+		<date>2100-01-01T00:00:00Z</date>
+		<key>kScreenCaptureApprovalLastUsed</key>
+		<date>2100-01-01T00:00:00Z</date>
+		<key>kScreenCapturePrivacyHintDate</key>
+		<date>2100-01-01T00:00:00Z</date>
+		<key>kScreenCapturePrivacyHintPolicy</key>
+		<integer>3153600000</integer>
+	</dict>
+</dict>
+</plist>
+"#;
+
 /// What the tools' install leaves for a person, cleared while the machine is stopped: the
 /// catalogue scan `dev.sh` needs for Xcode's command line tools finds macOS updates, and
 /// `softwareupdated` posts "Software Update Available" to the user's follow-ups, which badges

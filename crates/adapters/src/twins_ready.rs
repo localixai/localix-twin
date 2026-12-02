@@ -12,8 +12,9 @@ const ASK_MS: u64 = 5_000;
 
 impl Twins {
     /// Waits until twin `name`'s agent can run a command, and says how long that took. A `vz`
-    /// twin's guest announces its agent when it boots, and its runner answers on that event; a
-    /// twin somebody else runs is asked once.
+    /// twin's guest announces its agent when it boots, and its runner answers on that event; an
+    /// agent older than this `twin` is then replaced (`refresh_agent`). A twin somebody else runs
+    /// is asked once.
     ///
     /// # Errors
     /// `not_found`; `timeout` when a `vz` guest has not announced itself within `within`; the
@@ -23,6 +24,7 @@ impl Twins {
         let start = clock::now();
         if rec.engine == EngineKind::Vz {
             vz_ready::wait(&self.store.dir(&rec.name).join("vm"), within)?;
+            self.refresh_agent(name)?;
         } else {
             self.exec(name, &["/usr/bin/true".to_owned()], None, Some(ASK_MS))?;
         }

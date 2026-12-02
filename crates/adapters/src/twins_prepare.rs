@@ -41,7 +41,7 @@ fn engine(what: &str, why: impl std::fmt::Display) -> Failure {
 }
 
 /// This `twin`, signed as the guest's agent (`ai.localix.twin`), at `to`.
-fn signed_agent(to: &Path) -> Result<(), Failure> {
+pub(crate) fn signed_agent(to: &Path) -> Result<(), Failure> {
     let me = std::env::current_exe().map_err(|e| engine("cannot find this twin", e))?;
     std::fs::copy(&me, to).map_err(|e| engine("cannot copy this twin", e))?;
     let out = std::process::Command::new("codesign")
@@ -114,6 +114,24 @@ fn clear_followups(m: &Mounted) -> Result<(), Failure> {
     Ok(())
 }
 
+/// Approves the agent's screen captures without the picker (`prepare::CAPTURE_APPROVAL`), while
+/// the twin is stopped; the user's container is made if the user never captured.
+///
+/// # Errors
+/// `engine` when the file cannot be written.
+pub(crate) fn approve_capture(m: &Mounted) -> Result<(), Failure> {
+    let path = m.root().join(prepare::CAPTURE_APPROVALS);
+    if path.is_file() {
+        return vm_disk::rewrite(&path, prepare::CAPTURE_APPROVAL.as_bytes());
+    }
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)
+            .map_err(|e| engine("cannot make the capture approvals' folder", e))?;
+    }
+    std::fs::write(&path, prepare::CAPTURE_APPROVAL)
+        .map_err(|e| engine("cannot write the capture approvals", e))
+}
+
 impl Twins {
     /// Prepares image `name` from the fresh install `from` (T43), saying each step.
     ///
@@ -175,10 +193,11 @@ impl Twins {
         self.put_data(work, WALLPAPER, "/tmp/localix.heic")?;
         self.run_script(work, "golden", GOLDEN, deadline, say)?;
         self.run_script(work, "lean", LEAN, deadline, say)?;
-        say("clearing the update notice the tools' install left");
+        say("clearing the update notice the tools' install left, approving the agent's captures");
         self.down(work, Down::Stop)?;
         let m = Mounted::open(&vm.join(crate::vm_store::DISK), &mount)?;
         clear_followups(&m)?;
+        approve_capture(&m)?;
         m.close()?;
         say("one more start, until the desktop is drawn, so a clone's first boot is quick");
         self.boot(work, deadline)?;

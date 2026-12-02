@@ -6,6 +6,10 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
+/// What the guest's agent can do, counted up whenever an op is added or changes: 1 the first
+/// agent (no number), 2 with recording. A host whose number is higher replaces an older agent.
+pub const PROTOCOL: u64 = 2;
+
 /// Output kept per stream; more is cut and the answer says `truncated`.
 pub const MAX_OUTPUT: usize = 16 * 1024 * 1024;
 
