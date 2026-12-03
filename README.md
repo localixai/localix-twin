@@ -12,12 +12,12 @@
 </p>
 
 <p align="center">
-  A twin is a macOS machine on your Mac that you can see, click, type into and run commands in, without touching your own screen. One binary, <code>twin</code>: a command line, an MCP server for any agent, and a plugin.
+  A twin is a macOS virtual machine on a Mac with Apple silicon that you or an agent can see, click, type into and run commands in, without touching your own screen: for computer use, testing desktop apps, CI jobs and demo videos. One binary, <code>twin</code>: a command line, an MCP server for any agent, and a Claude Code plugin.
 </p>
 
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black" alt="MIT License"></a>
-  <img src="https://img.shields.io/badge/Apple%20silicon%20%C2%B7%20Linux-black" alt="Apple silicon and Linux">
+  <img src="https://img.shields.io/badge/macOS%2015%2B%20%C2%B7%20Apple%20silicon-black" alt="macOS 15 or newer on Apple silicon">
   <a href="https://buymeacoffee.com/localix"><img src="https://img.shields.io/badge/Buy%20us%20a%20coffee-black?logo=buymeacoffee&logoColor=white" alt="Buy us a coffee"></a>
 </p>
 
