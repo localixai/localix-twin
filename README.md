@@ -40,15 +40,14 @@ needs no Screen Recording or Accessibility rights on your Mac, and you keep work
 
 ## Quick start
 
-On a Mac with Apple silicon and Rust:
+On a Mac with Apple silicon and macOS 15 or newer:
 
-1. Build `twin` and put it on your `PATH`:
+1. Install `twin`, signed and notarized, into `~/.local/bin` (add it to your `PATH` if it is not):
 
    ```sh
-   git clone https://github.com/localixai/localix-twin && cd localix-twin
-   cargo build --release
-   scripts/sign target/release/twin    # the virtualization entitlement: without it no VM starts
-   install -d ~/.local/bin && install target/release/twin ~/.local/bin/
+   mkdir -p ~/.local/bin && curl -fsSL \
+     https://github.com/localixai/localix-twin/releases/latest/download/twin-macos-arm64.tar.gz |
+     tar -xz -C ~/.local/bin
    ```
 
 2. Install macOS from Apple, once. It takes about 30 minutes, most of it the download:
@@ -68,8 +67,8 @@ On a Mac with Apple silicon and Rust:
 <summary><strong>In Claude Code, or any MCP client</strong></summary>
 
 ```sh
-claude plugin marketplace add localixai/localix-twin
-claude plugin install localix-twin@localix-twin
+claude plugin marketplace add localixai/plugins
+claude plugin install localix-twin@localix-lab
 ```
 
 The plugin starts `twin mcp` from `$TWIN_BIN`, `twin` on `PATH`, or the checkout's
@@ -77,6 +76,20 @@ The plugin starts `twin mcp` from `$TWIN_BIN`, `twin` on `PATH`, or the checkout
 
 ```json
 { "mcpServers": { "twin": { "command": "twin", "args": ["mcp"] } } }
+```
+
+</details>
+
+<details>
+<summary><strong>From source</strong></summary>
+
+With Rust:
+
+```sh
+git clone https://github.com/localixai/localix-twin && cd localix-twin
+cargo build --release
+scripts/sign target/release/twin    # the virtualization entitlement: without it no VM starts
+install -d ~/.local/bin && install target/release/twin ~/.local/bin/
 ```
 
 </details>

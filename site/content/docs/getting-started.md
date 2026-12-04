@@ -1,15 +1,29 @@
 # Getting started
 
-Build twin, install macOS from Apple once, and make a twin that answers commands.
+Install twin, install macOS from Apple once, and make a twin that answers commands.
 
 ## What it needs
 
 - A Mac with Apple silicon, on macOS 15 or newer.
-- Rust (the version in `rust-toolchain.toml` is installed by `rustup` on the first build).
 - About 25 GB of free disk for the first image: the download from Apple is 18 GB and is removed
   once the image is made.
 
-## Build
+## Install twin
+
+```sh
+mkdir -p ~/.local/bin && curl -fsSL \
+  https://github.com/localixai/localix-twin/releases/latest/download/twin-macos-arm64.tar.gz |
+  tar -xz -C ~/.local/bin
+```
+
+The latest release: one binary for Apple silicon, signed with a Developer ID and
+notarized by Apple. `SHA256SUMS` beside it on the
+[release page](https://github.com/localixai/localix-twin/releases/latest) holds its checksum.
+Put `~/.local/bin` on your `PATH` if it is not.
+
+## Build from source
+
+With Rust (the version in `rust-toolchain.toml` is installed by `rustup` on the first build):
 
 ```sh
 git clone https://github.com/localixai/localix-twin
@@ -21,8 +35,6 @@ scripts/sign target/release/twin
 A program that runs virtual machines needs Apple's virtualization entitlement, and a build
 removes it: `scripts/sign` signs the binary with it again. Run it after every build. Without it,
 `twin up` stops with a message that names the fix.
-
-Put `target/release/twin` on your `PATH`, or call it by its path.
 
 ## Install macOS
 

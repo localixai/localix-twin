@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 — unreleased
+## 0.1.0 — 2026-12-04
 
 - `twin record start|stop|status` (T49, T50): the twin's main display as video into a new file in
   a folder on this Mac, `<twin>-<UTC time>.mp4`, captured inside the guest by its agent

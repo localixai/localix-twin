@@ -17,12 +17,12 @@ const site: SiteConfig = {
   // The binary first (the engine), then the plugin, its first client.
   install: [
     [
-      'Build twin',
-      'git clone https://github.com/localixai/localix-twin && cd localix-twin\ncargo build --release && scripts/sign target/release/twin',
+      'Install twin',
+      'mkdir -p ~/.local/bin && curl -fsSL \\\n  https://github.com/localixai/localix-twin/releases/latest/download/twin-macos-arm64.tar.gz |\n  tar -xz -C ~/.local/bin',
     ],
     [
       'Claude Code',
-      'claude plugin marketplace add localixai/localix-twin\nclaude plugin install localix-twin@localix-twin',
+      'claude plugin marketplace add localixai/plugins\nclaude plugin install localix-twin@localix-lab',
     ],
   ],
   image: {

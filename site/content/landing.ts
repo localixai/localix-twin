@@ -161,7 +161,7 @@ const landing: LandingContent = {
     title: 'Give your agent its own Mac',
     aside: 'Free · MIT license',
     steps: [
-      { title: 'Build twin', text: '`cargo build --release`, then `scripts/sign target/release/twin` to give it the right to run virtual machines.' },
+      { title: 'Install twin', text: 'One signed, notarized binary from the latest release, into `~/.local/bin`; or build it from source.' },
       { title: 'Install macOS', text: '`twin image install tahoe` downloads macOS from Apple, installs it and makes it ready, about 25 minutes once.' },
       { title: 'Make a twin', text: '`twin create work --from tahoe` and `twin up work --wait`; add the plugin to drive it from Claude Code.' },
     ],
