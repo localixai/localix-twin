@@ -55,9 +55,9 @@ fn lifecycle() -> Vec<Value> {
         ),
         tool(
             "twin_create",
-            "Make a vz twin (a macOS VM of this Mac) from an image, another twin or a Tart VM folder: an instant copy-on-write clone.",
+            "Make a vz twin (a VM of this Mac) of the OS you need: `os` alone picks the newest image of that OS (a Linux one, Ubuntu with an Xfce desktop, is made the first time, in about two minutes), or `from` names an image, another twin or a Tart VM folder. An instant copy-on-write clone; then twin_up with wait.",
             create_props(),
-            &["name", "from"],
+            &["name"],
         ),
         tool(
             "twin_up",
@@ -212,7 +212,8 @@ fn record_tools() -> Vec<Value> {
 fn create_props() -> Value {
     json!({
         "name": name(),
-        "from": s("an image name, a twin name, or a Tart VM folder"),
+        "os": json!({ "type": "string", "enum": ["macos", "linux"], "description": "the guest OS; the newest image of it when `from` is left out (give one of the two)" }),
+        "from": s("an image name, a twin name, or a Tart VM folder; the OS's newest image when left out"),
         "cpus": json!({ "type": "integer", "minimum": 2, "description": "processors; the source's when left out" }),
         "memoryMib": json!({ "type": "integer", "minimum": 2048, "description": "memory in MiB; the source's when left out" }),
         "display": s("the display in pixels, <width>x<height>[@ppi] (254 ppi by default), e.g. 3024x1964 for 1512x982 points at 2x; the source's when left out")

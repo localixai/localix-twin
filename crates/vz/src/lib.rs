@@ -1,5 +1,5 @@
 //! The edge of the OS: Apple's Virtualization framework behind a safe interface (describe a macOS
-//! machine as a [`MachineSpec`], start or restore it as a [`Machine`], give it a VNC screen,
+//! or Linux machine as a [`MachineSpec`], start or restore it as a [`Machine`], give it a VNC screen,
 //! connect to its vsock ports, stop or suspend it), install macOS on it from Apple's restore image,
 //! [`vsock`] sockets for hosts and guests, and what a guest's agent may do on its screen
 //! ([`access`]) and its display's modes ([`display`]).
@@ -14,13 +14,15 @@ pub mod display;
 pub mod vsock;
 
 mod spec;
-pub use spec::{Display, MachineSpec, RestoreImage, Share};
+pub use spec::{Display, MachineSpec, Platform, RestoreImage, Share};
 
 mod record_spec;
 pub use record_spec::{Codec, Film, Piece, RecordSpec, RecordStats, Sink, Still};
 
 #[cfg(target_os = "macos")]
 mod config;
+#[cfg(target_os = "macos")]
+mod config_linux;
 #[cfg(target_os = "macos")]
 mod delegate;
 #[cfg(target_os = "macos")]

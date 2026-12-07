@@ -1,0 +1,4 @@
+# The agent a Linux guest runs is `twin` built for aarch64-unknown-linux-musl (docs/CONTRACT.md
+# T54): one static binary, linked by Rust's own lld, so no Linux toolchain is needed on the Mac.
+[target.aarch64-unknown-linux-musl]
+linker = "rust-lld"

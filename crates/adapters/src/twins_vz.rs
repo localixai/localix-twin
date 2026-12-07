@@ -32,7 +32,7 @@ impl Twins {
         let src = self.bundle_of(from)?;
         let dir = self.store.dir(&name);
         let agent = format!("unix:{}", dir.join("vm").join(AGENT).display());
-        let rec = Record {
+        let mut rec = Record {
             name,
             engine: EngineKind::Vz,
             os: Os::Macos,
@@ -44,8 +44,10 @@ impl Twins {
             Source::Bundle(p) => vm_store::clone(&p, &dir.join("vm"), size),
             Source::Tart(p) => vm_store::import_tart(&p, &dir.join("vm"), size),
         };
-        // Where it came from, for `list` and `show` (T40).
-        let made = made.and_then(|_| {
+        // The guest's OS is the bundle's; where it came from goes to `list` and `show` (T40).
+        let made = made.and_then(|b| {
+            rec.os = b.os();
+            self.store.save(&rec)?;
             fs::write(dir.join("vm").join(vm_store::ORIGIN), format!("{from}\n"))
                 .map_err(|e| Failure::new(Code::Engine, format!("cannot write the origin: {e}")))
         });

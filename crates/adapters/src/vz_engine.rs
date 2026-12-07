@@ -128,7 +128,17 @@ impl Engine for Vz {
 
     fn down(&self, _: &Record, dir: &Path, how: Down) -> Result<(), Failure> {
         let vm = vm(dir);
-        vm_store::read(&vm)?;
+        let bundle = vm_store::read(&vm)?;
+        if how == Down::Suspend && !bundle.can_suspend() {
+            return Err(Failure::new(
+                Code::Unsupported,
+                format!(
+                    "a {} twin cannot be suspended: the framework cannot restore its USB pointer; \
+                     `twin down` shuts it down, and it starts again in about two seconds",
+                    bundle.os().as_str()
+                ),
+            ));
+        }
         if vm_store::running(&vm).is_none() {
             return Ok(());
         }

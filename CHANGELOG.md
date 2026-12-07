@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Linux twins (T54, T55): `twin image install ubuntu --os linux` makes an Ubuntu 24.04 image
+  with an Xfce desktop, unattended, in about a minute: Ubuntu's minimal cloud image, pinned and
+  checked against its SHA-256, written as a sparse raw disk, booted through EFI with a virtio
+  screen and the agent on vsock, then set up by the steps in `images/linux/` (the user `twin`
+  logging in by itself, the lab's dark wallpaper, no screen blanking, notifications, updates or
+  boot waits). A clone is up, agent answering, in about 1.3 s, with its own machine identifier
+  and address. `twin create <name> --os linux` (and `os` on MCP's `twin_create`, where `from` is
+  now optional) picks the newest image of that OS and makes `ubuntu` the first time. The `twin`
+  release carries the agent for `linux-arm64`.
+- `twin style apply` on a Linux twin (T56) styles its Xfce desktop: theme, wallpaper, desktop
+  icons, resolution, and packages through apt.
+
 - `twin permissions` (T41) says whether a twin of this Mac approves the agent's screen captures
   without macOS's "bypass the system private window picker" question (`captureWithoutPicker`),
   which no synthetic click answers. A twin started by a `twin` older than 0.1.0 and running since

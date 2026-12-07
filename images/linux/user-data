@@ -1,0 +1,11 @@
+#cloud-config
+# localix-twin's Linux image, first boot only (docs/CONTRACT.md T54): no default user, the root
+# file system grown to the disk, then seed.sh from this seed disk (labelled cidata) as root. The
+# seed turns cloud-init off for good, so clones boot without it.
+users: []
+ssh_pwauth: false
+growpart:
+  mode: auto
+  devices: ["/"]
+runcmd:
+  - [sh, -c, "mkdir -p /mnt/seed && { mount -o ro LABEL=cidata /mnt/seed || mount -o ro LABEL=CIDATA /mnt/seed; } && sh /mnt/seed/seed.sh > /var/log/twin-seed.log 2>&1"]

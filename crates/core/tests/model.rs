@@ -1,5 +1,7 @@
 //! Properties of the core for any input (LS-EVID-3): an RFB stream read in any split gives the
-//! same events, shot pixels always map inside the screen, typing releases every key it presses.
+//! same events, shot pixels always map inside the screen, typing releases every key it presses;
+//! and Windows' pieces (T57-T62): a FAT32 plan reads back, QMP cut anywhere reads the same, the
+//! catalog picks what its model says, readiness holds exactly when every fact does.
 
 #![expect(
     clippy::unwrap_used,
@@ -7,6 +9,15 @@
     clippy::wildcard_enum_match_arm,
     reason = "a test's helpers: a panic is its failure"
 )]
+
+#[path = "model/fat32.rs"]
+mod fat32;
+#[path = "model/fat32_read.rs"]
+mod fat32_read;
+#[path = "model/qmp.rs"]
+mod qmp;
+#[path = "model/win.rs"]
+mod win;
 
 use proptest::prelude::*;
 use twin_core::geometry::{Region, Shot, ShotSpec};

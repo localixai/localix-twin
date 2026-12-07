@@ -189,10 +189,10 @@ impl Twins {
         m.close()?;
         self.boot(work, deadline)?;
         say("the developer tools, the golden settings, the services nobody at the screen uses off");
-        self.run_script(work, "dev", DEV, deadline, say)?;
+        self.run_script(work, ("dev", DEV, false), deadline, say)?;
         self.put_data(work, WALLPAPER, "/tmp/localix.heic")?;
-        self.run_script(work, "golden", GOLDEN, deadline, say)?;
-        self.run_script(work, "lean", LEAN, deadline, say)?;
+        self.run_script(work, ("golden", GOLDEN, false), deadline, say)?;
+        self.run_script(work, ("lean", LEAN, false), deadline, say)?;
         say("clearing the update notice the tools' install left, approving the agent's captures");
         self.down(work, Down::Stop)?;
         let m = Mounted::open(&vm.join(crate::vm_store::DISK), &mount)?;
@@ -228,7 +228,7 @@ impl Twins {
     }
 
     /// Starts `name` and waits for its agent until `deadline`.
-    fn boot(&mut self, name: &str, deadline: Instant) -> Result<(), Failure> {
+    pub(crate) fn boot(&mut self, name: &str, deadline: Instant) -> Result<(), Failure> {
         self.up(
             name,
             &Up {
@@ -240,12 +240,12 @@ impl Twins {
             .map(|_| ())
     }
 
-    /// Puts `script` in and runs it with `sh`, its lines said as they come; its exit must be 0.
-    fn run_script(
+    /// Puts `script` in and runs it with `sh` (as root with `sudo`), its lines said as they come;
+    /// its exit must be 0.
+    pub(crate) fn run_script(
         &self,
         name: &str,
-        what: &str,
-        script: &str,
+        (what, script, sudo): (&str, &str, bool),
         deadline: Instant,
         say: &mut dyn FnMut(&str),
     ) -> Result<(), Failure> {
@@ -256,6 +256,7 @@ impl Twins {
         let req = ShRequest {
             command: &command,
             timeout_ms: Some(u64::try_from(left.as_millis()).unwrap_or(u64::MAX)),
+            sudo,
             ..ShRequest::default()
         };
         let mut said = Vec::new();

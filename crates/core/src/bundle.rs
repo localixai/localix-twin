@@ -1,8 +1,9 @@
 //! A VM bundle's files, as values (docs/CONTRACT.md T12): `vm.json` says what the machine is,
 //! `run.json` where a running one's screen and sockets are. A Tart VM's `config.json` reads into a
-//! bundle too. The disk and auxiliary storage sit beside them; the adapters clone and run them.
+//! bundle too (`bundle_tart`). The disk and auxiliary storage sit beside them; the adapters clone and run them.
 
 use crate::code::{Code, Failure};
+use crate::record::Os;
 use serde::{Deserialize, Serialize};
 
 /// The format version of `vm.json`.
@@ -48,6 +49,14 @@ impl DisplaySize {
         ppi: DEFAULT_PPI,
     };
 
+    /// A new Linux machine's display: 1280x800 pixels, read at 1x, so a screenshot is the screen
+    /// itself. A virtio screen has no pixels per inch; the value is kept for the record.
+    pub const LINUX: Self = Self {
+        width: 1280,
+        height: 800,
+        ppi: 96,
+    };
+
     /// Reads `<width>x<height>[@<ppi>]`, at [`DEFAULT_PPI`] without `@`.
     ///
     /// # Errors
@@ -72,30 +81,121 @@ impl DisplaySize {
     }
 }
 
+/// What only one guest OS's machine carries.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Platform {
+    /// macOS on Apple's Mac platform: bound to the hardware model and the machine identifier the
+    /// install was made for. The auxiliary file is the Mac's auxiliary storage.
+    Mac {
+        /// The hardware model's data representation, base64.
+        hardware_model: String,
+        /// The machine identifier's data representation (the ECID), base64. The install was made
+        /// for it, so clones keep it, as Tart's clones do; only the MAC changes.
+        machine_id: String,
+    },
+    /// Linux on a generic arm64 machine, booted by EFI: the auxiliary file is the EFI variable
+    /// store, as `nvram.bin` is in a Tart VM.
+    Linux,
+}
+
+impl Platform {
+    /// The guest OS this platform runs.
+    #[must_use]
+    pub const fn os(&self) -> Os {
+        match self {
+            Self::Mac { .. } => Os::Macos,
+            Self::Linux => Os::Linux,
+        }
+    }
+}
+
 /// What a machine is: `vm.json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[serde(try_from = "BundleJson", into = "BundleJson")]
 pub struct Bundle {
     /// The format version.
     pub version: u32,
-    /// The guest OS: `macos`.
-    pub os: String,
+    /// The guest OS and what only its machine carries.
+    pub platform: Platform,
     /// Virtual CPUs.
     pub cpus: u32,
     /// Memory in MiB.
     pub memory_mib: u64,
     /// The display.
     pub display: DisplaySize,
-    /// The hardware model's data representation, base64.
-    pub hardware_model: String,
-    /// The machine identifier's data representation (the ECID), base64. The install was made
-    /// for it, so clones keep it, as Tart's clones do; only the MAC changes.
-    pub machine_id: String,
     /// The network card's MAC address; every clone has its own.
     pub mac: String,
 }
 
-fn bad(what: &str, why: impl std::fmt::Display) -> Failure {
+/// `vm.json` as written: the platform's fields sit beside the rest, present for macOS only.
+#[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BundleJson {
+    version: u32,
+    os: String,
+    cpus: u32,
+    memory_mib: u64,
+    display: DisplaySize,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    hardware_model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    machine_id: Option<String>,
+    mac: String,
+}
+
+impl TryFrom<BundleJson> for Bundle {
+    type Error = String;
+
+    fn try_from(j: BundleJson) -> Result<Self, String> {
+        let platform = match (Os::parse(&j.os), j.hardware_model, j.machine_id) {
+            (Ok(Os::Macos), Some(hardware_model), Some(machine_id)) => Platform::Mac {
+                hardware_model,
+                machine_id,
+            },
+            (Ok(Os::Linux), None, None) => Platform::Linux,
+            (Ok(Os::Macos), _, _) => {
+                return Err("a macOS machine needs hardwareModel and machineId".into());
+            }
+            (Ok(Os::Linux), _, _) => {
+                return Err("a Linux machine has no hardwareModel or machineId".into());
+            }
+            (Err(e), _, _) => return Err(e.message),
+        };
+        Ok(Self {
+            version: j.version,
+            platform,
+            cpus: j.cpus,
+            memory_mib: j.memory_mib,
+            display: j.display,
+            mac: j.mac,
+        })
+    }
+}
+
+impl From<Bundle> for BundleJson {
+    fn from(b: Bundle) -> Self {
+        let os = b.os().as_str().into();
+        let (hardware_model, machine_id) = match b.platform {
+            Platform::Mac {
+                hardware_model,
+                machine_id,
+            } => (Some(hardware_model), Some(machine_id)),
+            Platform::Linux => (None, None),
+        };
+        Self {
+            version: b.version,
+            os,
+            cpus: b.cpus,
+            memory_mib: b.memory_mib,
+            display: b.display,
+            hardware_model,
+            machine_id,
+            mac: b.mac,
+        }
+    }
+}
+
+pub(crate) fn bad(what: &str, why: impl std::fmt::Display) -> Failure {
     Failure::new(Code::Engine, format!("{what}: {why}"))
 }
 
@@ -114,13 +214,60 @@ impl Bundle {
         let min_mib = min_memory.div_ceil(1024 * 1024);
         Self {
             version: BUNDLE_VERSION,
-            os: "macos".into(),
+            platform: Platform::Mac {
+                hardware_model,
+                machine_id,
+            },
             cpus: cpus.max(min_cpus).max(1),
             memory_mib: memory_mib.max(min_mib),
             display: display.unwrap_or(DisplaySize::INSTALL),
-            hardware_model,
-            machine_id,
             mac,
+        }
+    }
+
+    /// A new Linux machine: `cpus` and `memory_mib` as asked, at least [`MIN_CPUS`] and
+    /// [`MIN_MEMORY_MIB`]; `display`, or [`DisplaySize::LINUX`].
+    #[must_use]
+    pub fn for_linux(
+        mac: String,
+        cpus: u32,
+        memory_mib: u64,
+        display: Option<DisplaySize>,
+    ) -> Self {
+        Self {
+            version: BUNDLE_VERSION,
+            platform: Platform::Linux,
+            cpus: cpus.max(MIN_CPUS),
+            memory_mib: memory_mib.max(MIN_MEMORY_MIB),
+            display: display.unwrap_or(DisplaySize::LINUX),
+            mac,
+        }
+    }
+
+    /// The guest OS.
+    #[must_use]
+    pub const fn os(&self) -> Os {
+        self.platform.os()
+    }
+
+    /// Whether the auxiliary file is made by the machine's first boot (a Linux guest's EFI
+    /// variable store) rather than before it (the Mac's auxiliary storage, made for the install).
+    #[must_use]
+    pub const fn aux_made_at_boot(&self) -> bool {
+        match self.platform {
+            Platform::Mac { .. } => false,
+            Platform::Linux => true,
+        }
+    }
+
+    /// Whether the machine can save its state (`down --suspend`): a Linux guest's USB pointer
+    /// cannot be restored (the framework saves it, then refuses the restore as an invalid
+    /// argument), so only a macOS guest can.
+    #[must_use]
+    pub const fn can_suspend(&self) -> bool {
+        match self.platform {
+            Platform::Mac { .. } => true,
+            Platform::Linux => false,
         }
     }
 
@@ -176,58 +323,6 @@ impl Bundle {
             ..self.clone()
         }
     }
-
-    /// A bundle from a Tart VM's `config.json`: its hardware model, machine identifier and size,
-    /// its display in points at 2x (a Retina guest), and a new MAC address.
-    ///
-    /// # Errors
-    /// `engine` for text that is not a Tart config, `unsupported` for a Linux one.
-    pub fn from_tart(config: &str, mac: String) -> Result<Self, Failure> {
-        let c: TartConfig = serde_json::from_str(config).map_err(|e| bad("config.json", e))?;
-        let (Some(model), Some(machine_id), "darwin") = (c.hardware_model, c.ecid, c.os.as_str())
-        else {
-            return Err(Failure::new(
-                Code::Unsupported,
-                "only macOS Tart VMs can be imported",
-            ));
-        };
-        let d = c.display.unwrap_or(TartDisplay {
-            width: 1024,
-            height: 768,
-        });
-        Ok(Self {
-            version: BUNDLE_VERSION,
-            os: "macos".into(),
-            cpus: c.cpu_count,
-            memory_mib: c.memory_size / (1024 * 1024),
-            display: DisplaySize {
-                width: d.width.saturating_mul(2),
-                height: d.height.saturating_mul(2),
-                ppi: 144,
-            },
-            hardware_model: model,
-            machine_id,
-            mac,
-        })
-    }
-}
-
-/// The parts of a Tart `config.json` a bundle needs; the rest is not read.
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct TartConfig {
-    os: String,
-    cpu_count: u32,
-    memory_size: u64,
-    hardware_model: Option<String>,
-    ecid: Option<String>,
-    display: Option<TartDisplay>,
-}
-
-#[derive(Deserialize)]
-struct TartDisplay {
-    width: u32,
-    height: u32,
 }
 
 /// What a running machine's runner says: `run.json`, present while it runs.

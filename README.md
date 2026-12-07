@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  A twin is a macOS virtual machine on a Mac with Apple silicon that you or an agent can see, click, type into and run commands in, without touching your own screen: for computer use, testing desktop apps, CI jobs and demo videos. One binary, <code>twin</code>: a command line, an MCP server for any agent, and a Claude Code plugin.
+  A twin is a macOS or Ubuntu virtual machine on a Mac with Apple silicon that you or an agent can see, click, type into and run commands in, without touching your own screen: for computer use, testing desktop apps, CI jobs and demo videos. One binary, <code>twin</code>: a command line, an MCP server for any agent, and a Claude Code plugin.
 </p>
 
 <p align="center">
@@ -62,6 +62,22 @@ On a Mac with Apple silicon and macOS 15 or newer:
    twin create work --from tahoe && twin up work --wait
    twin screenshot work    # prints the PNG's path
    ```
+
+<details>
+<summary><strong>A Linux twin instead</strong></summary>
+
+Ubuntu 24.04 with an Xfce desktop, made unattended in about a minute from Ubuntu's cloud image
+(a 230 MB download). A twin of it is up in about 1.5 seconds:
+
+```sh
+twin create box --os linux && twin up box --wait    # makes the ubuntu image the first time
+twin sh box -- 'uname -a'
+```
+
+`--os` picks the newest image of that OS, so an agent only says which system it needs.
+`twin image install ubuntu --os linux` makes the image on its own.
+
+</details>
 
 <details>
 <summary><strong>In Claude Code, or any MCP client</strong></summary>
@@ -114,6 +130,7 @@ and `twin bench` measures them.
 
 ```sh
 twin create work --from tahoe            # an instant copy-on-write clone of the image
+twin create box --os linux               # or: the newest image of an OS
 twin up work --wait                      # answers once macOS inside is up, in 20 to 35 s
 twin screenshot work --max 1200          # prints the PNG's path
 twin click work 412 230                  # in that screenshot's pixels

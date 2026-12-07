@@ -50,3 +50,47 @@ fn services_go_back_on_through_the_guests_lean_step_before_run() {
             .contains("services")
     );
 }
+
+#[test]
+fn linux_styles_xfce_with_argv_only() {
+    let p = Profile::from_json(
+        r##"{"packages":["jq"],"appearance":"dark","wallpaper":{"color":"#101010"},"desktopIcons":false,"resolution":{"width":1920,"height":1080}}"##,
+    )
+    .unwrap();
+    let steps = to_json(Os::Linux, &plan(Os::Linux, &p).unwrap());
+    let ids: Vec<&str> = steps["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        [
+            "packages-update",
+            "packages",
+            "appearance",
+            "wallpaper-image",
+            "wallpaper-set-0",
+            "wallpaper-set-1",
+            "wallpaper-set-2",
+            "wallpaper-set-3",
+            "desktop",
+            "resolution"
+        ]
+    );
+    assert_eq!(steps["steps"][1]["argv"][0], "sudo");
+    assert_eq!(steps["steps"][2]["argv"][9], "Adwaita-dark");
+    assert_eq!(
+        steps["steps"][4]["argv"][5],
+        "/backdrop/screen0/monitorVirtual-1/workspace0/last-image"
+    );
+    assert_eq!(
+        steps["steps"][9]["argv"]
+            .as_array()
+            .unwrap()
+            .last()
+            .unwrap(),
+        "1920x1080"
+    );
+}

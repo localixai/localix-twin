@@ -13,14 +13,14 @@ use nix::unistd::Pid;
 use std::fs;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use twin_core::bundle::{Bundle, RunRecord, Size};
+use twin_core::bundle::{Bundle, Platform, RunRecord, Size};
 use twin_core::code::{Code, Failure};
 
 /// The bundle's description.
 pub const VM_JSON: &str = "vm.json";
 /// The boot disk.
 pub const DISK: &str = "disk.img";
-/// The auxiliary storage (NVRAM).
+/// The auxiliary storage: the Mac's NVRAM, or a Linux guest's EFI variable store.
 pub const AUX: &str = "aux.img";
 /// The runner's record.
 pub const RUN_JSON: &str = "run.json";
@@ -32,6 +32,8 @@ pub const CONTROL: &str = "control.sock";
 pub const AGENT: &str = "agent.sock";
 /// The runner's log.
 pub const LOG: &str = "run.log";
+/// A first boot's seed disk (a Linux guest's cloud-init data), attached read-only while present.
+pub const SEED: &str = "seed.iso";
 /// The name of the image or twin a twin was made from, one line.
 pub const ORIGIN: &str = "origin";
 
@@ -140,14 +142,22 @@ pub fn clone(from: &Path, to: &Path, size: Size) -> Result<Bundle, Failure> {
     }
     // The machine identifier stays: the guest's macOS is bound to it. Only the MAC is new.
     let b = b.with_mac(random_mac()?).sized(size)?;
-    make(to, &b, &[(from.join(DISK), DISK), (from.join(AUX), AUX)])?;
+    let mut files = vec![(from.join(DISK), DISK)];
+    // A Linux guest's EFI variable store is made on its first boot: a bundle never started has none.
+    if from.join(AUX).is_file() || !b.aux_made_at_boot() {
+        files.push((from.join(AUX), AUX));
+    }
+    if from.join(SEED).is_file() {
+        files.push((from.join(SEED), SEED));
+    }
+    make(to, &b, &files)?;
     Ok(b)
 }
 
 /// Makes a bundle at `to` from a Tart VM folder.
 ///
 /// # Errors
-/// `engine` for a folder that is no Tart VM, `unsupported` for a Linux one, then as `make`.
+/// `engine` for a folder that is no Tart VM, `unsupported` for one of another OS, then as `make`.
 pub fn import_tart(from: &Path, to: &Path, size: Size) -> Result<Bundle, Failure> {
     let missing: Vec<&str> = ["config.json", "disk.img", "nvram.bin"]
         .into_iter()
@@ -221,9 +231,21 @@ pub fn machine_spec(
             ppi: b.display.ppi,
         },
         disk: dir.join(DISK),
-        aux: dir.join(AUX),
-        hardware_model: decode("hardwareModel", &b.hardware_model)?,
-        machine_id: decode("machineId", &b.machine_id)?,
+        extra_disks: [dir.join(SEED)]
+            .into_iter()
+            .filter(|p| p.is_file())
+            .collect(),
+        platform: match &b.platform {
+            Platform::Mac {
+                hardware_model,
+                machine_id,
+            } => twin_vz::Platform::Mac {
+                aux: dir.join(AUX),
+                hardware_model: decode("hardwareModel", hardware_model)?,
+                machine_id: decode("machineId", machine_id)?,
+            },
+            Platform::Linux => twin_vz::Platform::Linux { efi: dir.join(AUX) },
+        },
         mac: b.mac.clone(),
         shares,
         suspendable,

@@ -37,8 +37,8 @@ fn engine(what: &str, e: impl std::fmt::Display) -> Failure {
 }
 
 /// Downloads `url` to `to`, resuming a cut download, through the system's curl.
-fn download(url: &str, to: &Path, say: &dyn Fn(&str)) -> Result<(), Failure> {
-    let part = to.with_extension("ipsw.part");
+pub(crate) fn download(url: &str, to: &Path, say: &dyn Fn(&str)) -> Result<(), Failure> {
+    let part = PathBuf::from(format!("{}.part", to.display()));
     say(&format!("downloading {url}"));
     let status = Command::new("/usr/bin/curl")
         .args(["--fail", "--location", "--retry", "3", "--continue-at", "-"])
@@ -50,7 +50,7 @@ fn download(url: &str, to: &Path, say: &dyn Fn(&str)) -> Result<(), Failure> {
     if !status.success() {
         return Err(Failure::new(
             Code::Engine,
-            format!("downloading the restore image failed ({status}); run again to resume"),
+            format!("downloading {url} failed ({status}); run again to resume"),
         ));
     }
     fs::rename(&part, to).map_err(|e| engine("cannot keep the download", e))

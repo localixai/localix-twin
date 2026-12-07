@@ -86,6 +86,8 @@ jobs:
         run: rustup toolchain install --no-self-update
       - name: Build
         run: cargo build --release --locked -p twin
+      - name: Build the Linux guest's agent
+        run: scripts/guest-linux
       - name: The executable runs and says its version
         env:
           VERSION: ${{ needs.gate.outputs.version }}
@@ -184,7 +186,8 @@ jobs:
       - name: Pack
         run: |
           mkdir -p dist
-          tar -C target/release -czf dist/twin-macos-arm64.tar.gz twin
+          cp target/aarch64-unknown-linux-musl/release/twin target/release/twin-linux-arm64
+          tar -C target/release -czf dist/twin-macos-arm64.tar.gz twin twin-linux-arm64
           (cd dist && shasum -a 256 twin-macos-arm64.tar.gz > SHA256SUMS)
           cat dist/SHA256SUMS
       - name: Remove the signing keychain

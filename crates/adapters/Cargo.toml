@@ -24,5 +24,7 @@ serde_json.workspace = true
 base64.workspace = true
 # Screenshots as PNG (T9).
 png.workspace = true
+# Inflating a cloud image's compressed clusters into its raw disk (T54).
+miniz_oxide.workspace = true
 # A timed-out program's process group is killed (T25).
 nix.workspace = true

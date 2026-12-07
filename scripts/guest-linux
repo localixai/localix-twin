@@ -1,0 +1,9 @@
+#!/bin/sh
+# Builds the agent a Linux twin runs (docs/CONTRACT.md T54): `twin` for aarch64-unknown-linux-musl,
+# one static binary in target/aarch64-unknown-linux-musl/<profile>/twin, where the host's `twin`
+# of the same profile looks for it. Usage: scripts/guest-linux [--debug] (release by default).
+set -eu
+cd "$(dirname "$0")/.."
+if [ "${1:-}" = "--debug" ]; then profile=debug; flag=; else profile=release; flag=--release; fi
+cargo build $flag --locked -p twin --target aarch64-unknown-linux-musl
+echo "target/aarch64-unknown-linux-musl/$profile/twin"

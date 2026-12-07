@@ -152,7 +152,7 @@ pub fn run(
         .iter()
         .map(|s| parse_share(s))
         .collect::<Result<Vec<_>, _>>()?;
-    let suspendable = shares.is_empty();
+    let suspendable = shares.is_empty() && bundle.can_suspend();
     let restore = suspendable && state.is_file();
     let spec = vm_store::machine_spec(dir, &bundle, suspendable, shares)?;
     let (tx, rx) = channel::<Msg>();

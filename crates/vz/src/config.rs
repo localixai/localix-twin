@@ -1,25 +1,28 @@
-//! A `VZVirtualMachineConfiguration` from a [`MachineSpec`]: Apple silicon's Mac platform, its boot
-//! loader, one Retina-capable display, the Mac keyboard and trackpad (both save with the machine),
-//! a virtio disk, NAT networking, one vsock device, a sound card with one output stream and no host
-//! sink (the guest expects one; nothing reaches the host's speakers or microphone), and shared
-//! folders and an entropy device unless the machine must be suspendable.
+//! A `VZVirtualMachineConfiguration` from a [`MachineSpec`]. What depends on the guest is its
+//! platform's: for macOS, Apple silicon's Mac platform, its boot loader, one Retina-capable display,
+//! the Mac keyboard and trackpad (both save with the machine) and a sound card with one output
+//! stream and no host sink (the guest expects one; nothing reaches the host's speakers or
+//! microphone); for Linux, `config_linux`. Every machine has its virtio disks, NAT networking, one
+//! vsock device, the clipboard's console, and shared folders and an entropy device unless it must
+//! be suspendable.
 
 use crate::objc::{data, describe, file_url, string};
-use crate::{MachineSpec, VzError};
+use crate::{MachineSpec, Platform, VzError};
 use objc2::AllocAnyThread;
 use objc2::rc::Retained;
 use objc2_foundation::{NSArray, NSDictionary, NSInteger, NSString};
 use objc2_virtualization::{
-    VZDiskImageStorageDeviceAttachment, VZMACAddress, VZMacAuxiliaryStorage,
-    VZMacGraphicsDeviceConfiguration, VZMacGraphicsDisplayConfiguration, VZMacHardwareModel,
-    VZMacKeyboardConfiguration, VZMacMachineIdentifier, VZMacOSBootLoader,
-    VZMacPlatformConfiguration, VZMacTrackpadConfiguration, VZMultipleDirectoryShare,
-    VZNATNetworkDeviceAttachment, VZSharedDirectory, VZSpiceAgentPortAttachment,
-    VZVirtioBlockDeviceConfiguration, VZVirtioConsoleDeviceConfiguration,
-    VZVirtioConsolePortConfiguration, VZVirtioEntropyDeviceConfiguration,
-    VZVirtioFileSystemDeviceConfiguration, VZVirtioNetworkDeviceConfiguration,
-    VZVirtioSocketDeviceConfiguration, VZVirtioSoundDeviceConfiguration,
-    VZVirtioSoundDeviceOutputStreamConfiguration, VZVirtualMachine, VZVirtualMachineConfiguration,
+    VZDiskImageCachingMode, VZDiskImageStorageDeviceAttachment, VZDiskImageSynchronizationMode,
+    VZMACAddress, VZMacAuxiliaryStorage, VZMacGraphicsDeviceConfiguration,
+    VZMacGraphicsDisplayConfiguration, VZMacHardwareModel, VZMacKeyboardConfiguration,
+    VZMacMachineIdentifier, VZMacOSBootLoader, VZMacPlatformConfiguration,
+    VZMacTrackpadConfiguration, VZMultipleDirectoryShare, VZNATNetworkDeviceAttachment,
+    VZSharedDirectory, VZSpiceAgentPortAttachment, VZVirtioBlockDeviceConfiguration,
+    VZVirtioConsoleDeviceConfiguration, VZVirtioConsolePortConfiguration,
+    VZVirtioEntropyDeviceConfiguration, VZVirtioFileSystemDeviceConfiguration,
+    VZVirtioNetworkDeviceConfiguration, VZVirtioSocketDeviceConfiguration,
+    VZVirtioSoundDeviceConfiguration, VZVirtioSoundDeviceOutputStreamConfiguration,
+    VZVirtualMachine, VZVirtualMachineConfiguration,
 };
 
 /// Whether this Mac can run virtual machines.
@@ -40,13 +43,20 @@ fn int(n: u32) -> NSInteger {
     NSInteger::try_from(n).unwrap_or(NSInteger::MAX)
 }
 
-fn platform(spec: &MachineSpec) -> Result<Retained<VZMacPlatformConfiguration>, VzError> {
+/// What a macOS guest's machine carries.
+struct Mac<'a> {
+    aux: &'a std::path::Path,
+    hardware_model: &'a [u8],
+    machine_id: &'a [u8],
+}
+
+fn platform(spec: &Mac<'_>) -> Result<Retained<VZMacPlatformConfiguration>, VzError> {
     // SAFETY: every call takes values built here and alive for the call; the framework copies
     // what it keeps.
     unsafe {
         let model = VZMacHardwareModel::initWithDataRepresentation(
             VZMacHardwareModel::alloc(),
-            &data(&spec.hardware_model),
+            &data(spec.hardware_model),
         )
         .ok_or_else(|| VzError::new("the hardware model in the bundle cannot be read"))?;
         if !model.isSupported() {
@@ -56,13 +66,11 @@ fn platform(spec: &MachineSpec) -> Result<Retained<VZMacPlatformConfiguration>, 
         }
         let id = VZMacMachineIdentifier::initWithDataRepresentation(
             VZMacMachineIdentifier::alloc(),
-            &data(&spec.machine_id),
+            &data(spec.machine_id),
         )
         .ok_or_else(|| VzError::new("the machine identifier in the bundle cannot be read"))?;
-        let aux = VZMacAuxiliaryStorage::initWithURL(
-            VZMacAuxiliaryStorage::alloc(),
-            &file_url(&spec.aux),
-        );
+        let aux =
+            VZMacAuxiliaryStorage::initWithURL(VZMacAuxiliaryStorage::alloc(), &file_url(spec.aux));
         let p = VZMacPlatformConfiguration::new();
         p.setHardwareModel(&model);
         p.setMachineIdentifier(&id);
@@ -78,14 +86,37 @@ fn platform(spec: &MachineSpec) -> Result<Retained<VZMacPlatformConfiguration>, 
 pub(crate) fn configuration(
     spec: &MachineSpec,
 ) -> Result<Retained<VZVirtualMachineConfiguration>, VzError> {
-    let p = platform(spec)?;
-    // SAFETY: as in `platform`: values built here, alive across each call.
+    // SAFETY: a new configuration, filled below.
+    let c = unsafe { VZVirtualMachineConfiguration::new() };
+    match &spec.platform {
+        Platform::Mac {
+            aux,
+            hardware_model,
+            machine_id,
+        } => mac(
+            &c,
+            spec,
+            &Mac {
+                aux,
+                hardware_model,
+                machine_id,
+            },
+        )?,
+        Platform::Linux { efi } => crate::config_linux::linux(&c, spec, efi)?,
+    }
+    let cached = matches!(spec.platform, Platform::Linux { .. });
+    common(&c, spec, cached)?;
+    validate(&c, spec.suspendable)?;
+    Ok(c)
+}
+
+/// The Mac platform, its boot loader, display, keyboard, trackpad and sound.
+fn mac(c: &VZVirtualMachineConfiguration, spec: &MachineSpec, m: &Mac<'_>) -> Result<(), VzError> {
+    let p = platform(m)?;
+    // SAFETY: values built here, alive across each call; the framework copies what it keeps.
     unsafe {
-        let c = VZVirtualMachineConfiguration::new();
         c.setPlatform(&p);
         c.setBootLoader(Some(&VZMacOSBootLoader::new()));
-        c.setCPUCount(usize::try_from(spec.cpus).unwrap_or(1));
-        c.setMemorySize(spec.memory);
         let d = spec.display;
         let display =
             VZMacGraphicsDisplayConfiguration::initWithWidthInPixels_heightInPixels_pixelsPerInch(
@@ -103,19 +134,71 @@ pub(crate) fn configuration(
         c.setPointingDevices(&NSArray::from_retained_slice(&[Retained::into_super(
             VZMacTrackpadConfiguration::new(),
         )]));
-        let disk = VZDiskImageStorageDeviceAttachment::initWithURL_readOnly_error(
-            VZDiskImageStorageDeviceAttachment::alloc(),
-            &file_url(&spec.disk),
-            false,
-        )
-        .map_err(|e| VzError::new(format!("the disk cannot be attached: {}", describe(&e))))?;
-        let block = VZVirtioBlockDeviceConfiguration::initWithAttachment(
+        let sound = VZVirtioSoundDeviceConfiguration::new();
+        sound.setStreams(&NSArray::from_retained_slice(&[Retained::into_super(
+            VZVirtioSoundDeviceOutputStreamConfiguration::new(),
+        )]));
+        c.setAudioDevices(&NSArray::from_retained_slice(&[Retained::into_super(
+            sound,
+        )]));
+    }
+    Ok(())
+}
+
+/// A virtio disk. A Linux guest's is cached by the host: uncached raw disks have been corrupted
+/// under Linux guests on Apple silicon.
+fn block(
+    path: &std::path::Path,
+    read_only: bool,
+    cached: bool,
+) -> Result<Retained<VZVirtioBlockDeviceConfiguration>, VzError> {
+    // SAFETY: values built here, alive across each call.
+    unsafe {
+        let disk = if cached {
+            VZDiskImageStorageDeviceAttachment::initWithURL_readOnly_cachingMode_synchronizationMode_error(
+                VZDiskImageStorageDeviceAttachment::alloc(),
+                &file_url(path),
+                read_only,
+                VZDiskImageCachingMode::Cached,
+                VZDiskImageSynchronizationMode::Fsync,
+            )
+        } else {
+            VZDiskImageStorageDeviceAttachment::initWithURL_readOnly_error(
+                VZDiskImageStorageDeviceAttachment::alloc(),
+                &file_url(path),
+                read_only,
+            )
+        }
+        .map_err(|e| {
+            VzError::new(format!(
+                "the disk {} cannot be attached: {}",
+                path.display(),
+                describe(&e)
+            ))
+        })?;
+        Ok(VZVirtioBlockDeviceConfiguration::initWithAttachment(
             VZVirtioBlockDeviceConfiguration::alloc(),
             &disk,
-        );
-        c.setStorageDevices(&NSArray::from_retained_slice(&[Retained::into_super(
-            block,
-        )]));
+        ))
+    }
+}
+
+/// What every machine has: processors, memory, disks, network, vsock, the clipboard's console,
+/// entropy and shared folders.
+fn common(
+    c: &VZVirtualMachineConfiguration,
+    spec: &MachineSpec,
+    cached: bool,
+) -> Result<(), VzError> {
+    let mut disks = vec![Retained::into_super(block(&spec.disk, false, cached)?)];
+    for extra in &spec.extra_disks {
+        disks.push(Retained::into_super(block(extra, true, cached)?));
+    }
+    // SAFETY: values built here, alive across each call.
+    unsafe {
+        c.setCPUCount(usize::try_from(spec.cpus).unwrap_or(1));
+        c.setMemorySize(spec.memory);
+        c.setStorageDevices(&NSArray::from_retained_slice(&disks));
         let mac = VZMACAddress::initWithString(VZMACAddress::alloc(), &string(&spec.mac))
             .ok_or_else(|| VzError::new(format!("{:?} is not a MAC address", spec.mac)))?;
         let net = VZVirtioNetworkDeviceConfiguration::new();
@@ -128,13 +211,6 @@ pub(crate) fn configuration(
         c.setConsoleDevices(&NSArray::from_retained_slice(&[Retained::into_super(
             console(),
         )]));
-        let sound = VZVirtioSoundDeviceConfiguration::new();
-        sound.setStreams(&NSArray::from_retained_slice(&[Retained::into_super(
-            VZVirtioSoundDeviceOutputStreamConfiguration::new(),
-        )]));
-        c.setAudioDevices(&NSArray::from_retained_slice(&[Retained::into_super(
-            sound,
-        )]));
         if !spec.suspendable {
             c.setEntropyDevices(&NSArray::from_retained_slice(&[Retained::into_super(
                 VZVirtioEntropyDeviceConfiguration::new(),
@@ -145,6 +221,13 @@ pub(crate) fn configuration(
                 shares(spec),
             )]));
         }
+    }
+    Ok(())
+}
+
+fn validate(c: &VZVirtualMachineConfiguration, suspendable: bool) -> Result<(), VzError> {
+    // SAFETY: a configuration built above.
+    unsafe {
         c.validateWithError().map_err(|e| {
             let why = describe(&e);
             let hint = if why.contains("com.apple.security.virtualization") {
@@ -154,13 +237,13 @@ pub(crate) fn configuration(
             };
             VzError::new(format!("the machine is not valid: {why}{hint}"))
         })?;
-        if spec.suspendable {
+        if suspendable {
             c.validateSaveRestoreSupportWithError().map_err(|e| {
                 VzError::new(format!("the machine cannot be suspended: {}", describe(&e)))
             })?;
         }
-        Ok(c)
     }
+    Ok(())
 }
 
 /// A virtio console with the SPICE agent's port: the guest's clipboard agent talks to it.

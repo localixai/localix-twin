@@ -103,7 +103,7 @@ const SPECS: &[Spec] = &[
     spec(
         &["create"],
         1,
-        &["--from", "--cpus", "--memory", "--display"],
+        &["--from", "--os", "--cpus", "--memory", "--display"],
         &[],
     ),
     spec(
@@ -124,6 +124,7 @@ const SPECS: &[Spec] = &[
         &["image", "install"],
         1,
         &[
+            "--os",
             "--ipsw",
             "--disk",
             "--cpus",

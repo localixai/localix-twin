@@ -9,10 +9,12 @@ use std::path::PathBuf;
 use twin_adapters::engine::{Down, Up};
 use twin_adapters::twins::Twins;
 use twin_adapters::twins_install::Install;
+use twin_adapters::twins_linux::LinuxInstall;
 use twin_adapters::twins_prepare::Prepare;
 use twin_adapters::vz_runner::Options;
 use twin_core::bundle::{DisplaySize, Size};
 use twin_core::code::{Code, Failure};
+use twin_core::record::Os;
 
 fn shares(a: &Args) -> Vec<String> {
     a.value("--share")
@@ -61,6 +63,9 @@ pub(crate) fn run_machine(home: PathBuf, a: &Args) -> Result<Done, Failure> {
 pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
     let name = a.at(0).to_owned();
     let bare = a.has("--bare");
+    if a.value("--os").map(Os::parse).transpose()? == Some(Os::Linux) {
+        return install_linux(home, a, &name, bare);
+    }
     let n = |flag: &str, default: u64| {
         a.value(flag)
             .map_or(Ok(default), |t| crate::commands::num(flag, t))
@@ -112,6 +117,44 @@ pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
     )
 }
 
+/// The Linux guest's agent named by `$TWIN_GUEST_LINUX`, if any (T54).
+pub(crate) fn guest_linux() -> Option<String> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the app is where the environment is read (LS-CORE-3)"
+    )]
+    std::env::var("TWIN_GUEST_LINUX")
+        .ok()
+        .filter(|v| !v.is_empty())
+}
+
+/// `twin image install <name> --os linux` (T54): Ubuntu's cloud image made into the ready Linux
+/// image unless `--bare`; progress on stderr.
+fn install_linux(home: PathBuf, a: &Args, name: &str, bare: bool) -> Result<Done, Failure> {
+    let n = |flag: &str, default: u64| {
+        a.value(flag)
+            .map_or(Ok(default), |t| crate::commands::num(flag, t))
+    };
+    let how = LinuxInstall {
+        disk_gib: n("--disk", twin_core::linux_image::DEFAULT_DISK_GIB)?,
+        cpus: u32::try_from(n("--cpus", 4)?).map_err(|e| Failure::usage(format!("--cpus: {e}")))?,
+        memory_mib: n("--memory", 4096)?,
+        display: display(a)?,
+        agent: guest_linux(),
+    };
+    let timeout = std::time::Duration::from_millis(n("--timeout", 1_800_000)?);
+    let start = twin_adapters::clock::now();
+    let mut twins = Twins::new(home);
+    twins.image_install_linux(name, &how, (bare, timeout), &|line| {
+        let _ = writeln!(std::io::stderr(), "prepare: {line}");
+    })?;
+    let ms = start.elapsed().as_millis();
+    out(
+        json!({ "image": name, "os": "linux", "bare": bare, "ms": ms }),
+        format!("image {name} (linux) installed in {} s", ms / 1000),
+    )
+}
+
 /// How `image prepare` (and `image install`) make the ready image: `--memory`, `--display`,
 /// `--timeout`.
 fn prepare_how(a: &Args) -> Result<Prepare, Failure> {
@@ -129,7 +172,7 @@ fn prepare_how(a: &Args) -> Result<Prepare, Failure> {
 /// Prepares `name` from `from`, each step said on stderr; answers the milliseconds it took.
 fn run_prepare(twins: &mut Twins, name: &str, from: &str, how: &Prepare) -> Result<u128, Failure> {
     let start = twin_adapters::clock::now();
-    twins.image_prepare(name, from, how, &mut |line| {
+    twins.image_prepare_any(name, from, how, &mut |line| {
         let mut e = std::io::stderr();
         let _ = writeln!(e, "prepare: {line}");
     })?;
@@ -144,13 +187,15 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
     let name = a.at(0);
     match a.command.as_slice() {
         ["create"] => {
-            let from = a
-                .value("--from")
-                .ok_or_else(|| Failure::usage("create needs --from <image|twin|tart-vm-folder>"))?;
-            let r = twins.create(name, from, size(a)?)?;
+            let os = a.value("--os").map(Os::parse).transpose()?;
+            let linux = LinuxInstall::standard(guest_linux());
+            let (r, from) =
+                twins.create_for(name, (a.value("--from"), os), size(a)?, &linux, &|l| {
+                    let _ = writeln!(std::io::stderr(), "{l}");
+                })?;
             out(
-                json!({ "created": r.name.as_str() }),
-                format!("created {name} from {from}"),
+                json!({ "created": r.name.as_str(), "os": r.os.as_str(), "from": from }),
+                format!("created {name} ({}) from {from}", r.os.as_str()),
             )
         }
         ["up"] => {
@@ -208,8 +253,13 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
                 .map(|(n, b)| {
                     let d = b.display;
                     format!(
-                        "{n}  {} cpus, {} MiB, display {}x{} at {} ppi",
-                        b.cpus, b.memory_mib, d.width, d.height, d.ppi
+                        "{n}  {}, {} cpus, {} MiB, display {}x{} at {} ppi",
+                        b.os().as_str(),
+                        b.cpus,
+                        b.memory_mib,
+                        d.width,
+                        d.height,
+                        d.ppi
                     )
                 })
                 .collect::<Vec<_>>()
@@ -266,7 +316,7 @@ pub(crate) fn images_json(twins: &Twins) -> serde_json::Value {
     let v: Vec<_> = twins
         .images()
         .iter()
-        .map(|(n, b)| json!({ "name": n, "os": b.os, "cpus": b.cpus, "memoryMiB": b.memory_mib, "display": b.display }))
+        .map(|(n, b)| json!({ "name": n, "os": b.os().as_str(), "cpus": b.cpus, "memoryMiB": b.memory_mib, "display": b.display }))
         .collect();
     json!(v)
 }

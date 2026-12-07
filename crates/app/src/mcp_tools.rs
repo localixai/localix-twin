@@ -5,6 +5,7 @@
 use crate::commands::exec_json;
 pub(crate) use crate::mcp_schema::tools;
 use serde_json::{Value, json};
+use std::io::Write;
 use std::time::Duration;
 use twin_adapters::clock;
 use twin_adapters::engine::{Down, Up};
@@ -141,23 +142,7 @@ fn lifecycle(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fai
             )?;
             Ok(vec![text(format!("attached {}", r.name))])
         }
-        "twin_create" => {
-            let size = Size {
-                cpus: a
-                    .get("cpus")
-                    .and_then(Value::as_u64)
-                    .map(|c| u32::try_from(c).unwrap_or(u32::MAX)),
-                memory_mib: a.get("memoryMib").and_then(Value::as_u64),
-                display: a
-                    .get("display")
-                    .and_then(Value::as_str)
-                    .map(DisplaySize::parse)
-                    .transpose()?,
-            };
-            twins
-                .create(arg(a, "name")?, arg(a, "from")?, size)
-                .map(|r| vec![text(format!("created {}", r.name))])
-        }
+        "twin_create" => create(twins, a),
         "twin_up" => {
             let fresh = a.get("fresh").and_then(Value::as_bool).unwrap_or(false);
             let name = arg(a, "name")?;
@@ -221,5 +206,37 @@ fn style(twins: &Twins, a: &Value) -> Result<Vec<Value>, Failure> {
             .map(|s| s.id.as_str())
             .collect::<Vec<_>>()
             .join(", ")
+    ))])
+}
+
+/// `twin_create` (T55): a twin of the OS asked for, or from the source named.
+fn create(twins: &mut Twins, a: &Value) -> Result<Vec<Value>, Failure> {
+    let size = Size {
+        cpus: a
+            .get("cpus")
+            .and_then(Value::as_u64)
+            .map(|c| u32::try_from(c).unwrap_or(u32::MAX)),
+        memory_mib: a.get("memoryMib").and_then(Value::as_u64),
+        display: a
+            .get("display")
+            .and_then(Value::as_str)
+            .map(DisplaySize::parse)
+            .transpose()?,
+    };
+    let os = a
+        .get("os")
+        .and_then(Value::as_str)
+        .map(Os::parse)
+        .transpose()?;
+    let from = a.get("from").and_then(Value::as_str);
+    let linux =
+        twin_adapters::twins_linux::LinuxInstall::standard(crate::commands_vz::guest_linux());
+    let (r, from) = twins.create_for(arg(a, "name")?, (from, os), size, &linux, &|l| {
+        let _ = writeln!(std::io::stderr(), "{l}");
+    })?;
+    Ok(vec![text(format!(
+        "created {} ({}) from {from}",
+        r.name,
+        r.os.as_str()
     ))])
 }
