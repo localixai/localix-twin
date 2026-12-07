@@ -3,7 +3,7 @@
 //! bundle too (`bundle_tart`). The disk and auxiliary storage sit beside them; the adapters clone and run them.
 
 use crate::code::{Code, Failure};
-use crate::record::Os;
+use crate::record::{EngineKind, Os};
 use serde::{Deserialize, Serialize};
 
 /// The format version of `vm.json`.
@@ -57,6 +57,13 @@ impl DisplaySize {
         ppi: 96,
     };
 
+    /// A new Windows machine's display (T58): 2560x1600 pixels at Windows' 200 %.
+    pub const WINDOWS: Self = Self {
+        width: crate::win_request::DEFAULT_DISPLAY.0,
+        height: crate::win_request::DEFAULT_DISPLAY.1,
+        ppi: 192,
+    };
+
     /// Reads `<width>x<height>[@<ppi>]`, at [`DEFAULT_PPI`] without `@`.
     ///
     /// # Errors
@@ -96,6 +103,9 @@ pub enum Platform {
     /// Linux on a generic arm64 machine, booted by EFI: the auxiliary file is the EFI variable
     /// store, as `nvram.bin` is in a Tart VM.
     Linux,
+    /// Windows on QEMU's generic arm64 machine (§11): its disk is `disk.qcow2`, its firmware's
+    /// variables `vars.fd`, beside the agent's token.
+    Windows,
 }
 
 impl Platform {
@@ -105,6 +115,16 @@ impl Platform {
         match self {
             Self::Mac { .. } => Os::Macos,
             Self::Linux => Os::Linux,
+            Self::Windows => Os::Windows,
+        }
+    }
+
+    /// The engine a machine of this platform runs on: the OS picks it (§1).
+    #[must_use]
+    pub const fn engine(&self) -> EngineKind {
+        match self {
+            Self::Mac { .. } | Self::Linux => EngineKind::Vz,
+            Self::Windows => EngineKind::Qemu,
         }
     }
 }
@@ -153,11 +173,12 @@ impl TryFrom<BundleJson> for Bundle {
                 machine_id,
             },
             (Ok(Os::Linux), None, None) => Platform::Linux,
+            (Ok(Os::Windows), None, None) => Platform::Windows,
             (Ok(Os::Macos), _, _) => {
                 return Err("a macOS machine needs hardwareModel and machineId".into());
             }
-            (Ok(Os::Linux), _, _) => {
-                return Err("a Linux machine has no hardwareModel or machineId".into());
+            (Ok(Os::Linux | Os::Windows), _, _) => {
+                return Err("only a macOS machine has a hardwareModel and a machineId".into());
             }
             (Err(e), _, _) => return Err(e.message),
         };
@@ -180,7 +201,7 @@ impl From<Bundle> for BundleJson {
                 hardware_model,
                 machine_id,
             } => (Some(hardware_model), Some(machine_id)),
-            Platform::Linux => (None, None),
+            Platform::Linux | Platform::Windows => (None, None),
         };
         Self {
             version: b.version,
@@ -244,6 +265,23 @@ impl Bundle {
         }
     }
 
+    /// A new Windows machine (T58): the contract's CPUs, memory and display at Windows' 200 %
+    /// (192 ppi) unless `size` names them.
+    ///
+    /// # Errors
+    /// `usage` below [`MIN_CPUS`] or [`MIN_MEMORY_MIB`].
+    pub fn for_windows(mac: String, size: Size) -> Result<Self, Failure> {
+        Self {
+            version: BUNDLE_VERSION,
+            platform: Platform::Windows,
+            cpus: crate::win_request::DEFAULT_CPUS,
+            memory_mib: crate::win_request::DEFAULT_MEMORY_MIB,
+            display: DisplaySize::WINDOWS,
+            mac,
+        }
+        .sized(size)
+    }
+
     /// The guest OS.
     #[must_use]
     pub const fn os(&self) -> Os {
@@ -255,7 +293,7 @@ impl Bundle {
     #[must_use]
     pub const fn aux_made_at_boot(&self) -> bool {
         match self.platform {
-            Platform::Mac { .. } => false,
+            Platform::Mac { .. } | Platform::Windows => false,
             Platform::Linux => true,
         }
     }
@@ -266,7 +304,7 @@ impl Bundle {
     #[must_use]
     pub const fn can_suspend(&self) -> bool {
         match self.platform {
-            Platform::Mac { .. } => true,
+            Platform::Mac { .. } | Platform::Windows => true,
             Platform::Linux => false,
         }
     }

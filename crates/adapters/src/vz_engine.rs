@@ -4,22 +4,28 @@
 //! `down` asks the runner through its control socket. The state is whether a live runner holds
 //! the bundle.
 
-use crate::engine::{Down, Engine, TwinState, Up};
+use crate::engine::{Down, Engine, OnRun, TwinState, Up};
+use crate::twins::Twins;
 use crate::vm_store::{self, LOG};
+use crate::vz_runner::Options;
 use crate::vz_runner::{self, Command};
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
+use std::path::PathBuf;
 use std::process::Stdio;
+use std::time::Duration;
+use twin_core::bundle::{Bundle, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::details::Machine;
+use twin_core::ready::AgentReady;
 use twin_core::record::{EngineKind, Os, Record};
 
 /// Apple's Virtualization framework on this Mac.
 pub struct Vz;
 
-fn vm(dir: &Path) -> std::path::PathBuf {
+fn vm(dir: &Path) -> PathBuf {
     dir.join("vm")
 }
 
@@ -82,48 +88,7 @@ impl Engine for Vz {
         if rec.os == Os::Macos && (how.fresh || !vm.join(vm_store::STATE).exists()) {
             approve_once(&vm)?;
         }
-        let exe = std::env::current_exe()
-            .map_err(|e| Failure::new(Code::Engine, format!("cannot find the twin binary: {e}")))?;
-        let log = OpenOptions::new()
-            .create(true)
-            .append(true)
-            .open(vm.join(LOG))
-            .map_err(|e| {
-                Failure::new(Code::Engine, format!("cannot open the runner's log: {e}"))
-            })?;
-        let mut cmd = std::process::Command::new(exe);
-        cmd.args(["run", rec.name.as_str(), "--json"]);
-        if how.fresh {
-            cmd.arg("--fresh");
-        }
-        for s in &how.shares {
-            cmd.args(["--share", s]);
-        }
-        let mut child = cmd
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(log)
-            .process_group(0)
-            .spawn()
-            .map_err(|e| Failure::new(Code::Engine, format!("cannot start the runner: {e}")))?;
-        let first = child.stdout.take().and_then(|out| {
-            let mut line = String::new();
-            BufReader::new(out).read_line(&mut line).ok().map(|_| line)
-        });
-        let line = first.unwrap_or_default();
-        let v: serde_json::Value = serde_json::from_str(line.trim()).unwrap_or_default();
-        if v.get("ready").is_some() {
-            return Ok(());
-        }
-        let _ = child.wait();
-        let message = v
-            .pointer("/error/message")
-            .and_then(serde_json::Value::as_str)
-            .map_or_else(
-                || format!("the runner stopped: {}", log_tail(&vm.join(LOG))),
-                str::to_owned,
-            );
-        Err(Failure::new(Code::Engine, message))
+        start_runner(rec, &vm, how)
     }
 
     fn down(&self, _: &Record, dir: &Path, how: Down) -> Result<(), Failure> {
@@ -149,4 +114,84 @@ impl Engine for Vz {
         };
         vz_runner::control(&vm, cmd)
     }
+
+    fn clone_bundle(&self, from: &Path, to: &Path, size: Size) -> Result<Bundle, Failure> {
+        vm_store::clone(from, to, size)
+    }
+
+    fn agent_before_run(&self, dir: &Path) -> Option<String> {
+        Some(format!("unix:{}", vm(dir).join(vm_store::AGENT).display()))
+    }
+
+    fn run(
+        &self,
+        home: PathBuf,
+        rec: &Record,
+        opts: Options,
+        on_run: OnRun,
+    ) -> Result<(), Failure> {
+        Twins::run_from_main(home, rec.name.as_str().to_owned(), opts, on_run)
+    }
+
+    /// The guest announces its agent when it boots and the runner answers on that event; an
+    /// agent older than this `twin` is then replaced (`refresh_agent`).
+    fn wait_ready(
+        &self,
+        twins: &Twins,
+        rec: &Record,
+        within: Duration,
+    ) -> Result<Option<AgentReady>, Failure> {
+        crate::vz_ready::wait(&vm(&twins.store.dir(&rec.name)), within)?;
+        twins.refresh_agent(rec.name.as_str())?;
+        Ok(None)
+    }
+}
+
+/// Starts the runner of twin `rec` (`twin run <name>`) as its own process group, so it outlives
+/// the command that started it, its stderr appended to the log in `vm`; returns once the
+/// runner says the machine runs. Every engine that runs machines on this Mac starts it so.
+///
+/// # Errors
+/// `engine` with the runner's own failure, or the log's last lines when it stopped saying none.
+pub(crate) fn start_runner(rec: &Record, vm: &Path, how: &Up) -> Result<(), Failure> {
+    let exe = std::env::current_exe()
+        .map_err(|e| Failure::new(Code::Engine, format!("cannot find the twin binary: {e}")))?;
+    let log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(vm.join(LOG))
+        .map_err(|e| Failure::new(Code::Engine, format!("cannot open the runner's log: {e}")))?;
+    let mut cmd = std::process::Command::new(exe);
+    cmd.args(["run", rec.name.as_str(), "--json"]);
+    if how.fresh {
+        cmd.arg("--fresh");
+    }
+    for s in &how.shares {
+        cmd.args(["--share", s]);
+    }
+    let mut child = cmd
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(log)
+        .process_group(0)
+        .spawn()
+        .map_err(|e| Failure::new(Code::Engine, format!("cannot start the runner: {e}")))?;
+    let first = child.stdout.take().and_then(|out| {
+        let mut line = String::new();
+        BufReader::new(out).read_line(&mut line).ok().map(|_| line)
+    });
+    let line = first.unwrap_or_default();
+    let v: serde_json::Value = serde_json::from_str(line.trim()).unwrap_or_default();
+    if v.get("ready").is_some() {
+        return Ok(());
+    }
+    let _ = child.wait();
+    let message = v
+        .pointer("/error/message")
+        .and_then(serde_json::Value::as_str)
+        .map_or_else(
+            || format!("the runner stopped: {}", log_tail(&vm.join(LOG))),
+            str::to_owned,
+        );
+    Err(Failure::new(Code::Engine, message))
 }

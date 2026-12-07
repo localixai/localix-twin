@@ -88,6 +88,7 @@ impl Twins {
         match source.platform {
             Platform::Mac { .. } => self.image_prepare(name, from, how, say),
             Platform::Linux => self.image_prepare_linux(name, from, how.timeout, say),
+            Platform::Windows => Err(crate::twins_windows::prepare_needs_agent(from)),
         }
     }
 
@@ -111,7 +112,7 @@ impl Twins {
             (None, Some(os)) => self.image_for(os, linux, say)?,
             (None, None) => {
                 return Err(Failure::usage(
-                    "create needs --from <image|twin|tart-vm-folder> or --os macos|linux",
+                    "create needs --from <image|twin|tart-vm-folder> or --os macos|linux|windows",
                 ));
             }
         };
@@ -147,6 +148,12 @@ impl Twins {
             Os::Macos => Err(Failure::new(
                 Code::NotFound,
                 "no macOS image yet: `twin image install tahoe` makes one (about 30 minutes, once)",
+            )),
+            // About 4.5 GB and 20 minutes: never started unasked (T55).
+            Os::Windows => Err(Failure::new(
+                Code::NotFound,
+                "no Windows image yet: `twin image install windows-11 --os windows` makes one \
+                 (a download of about 4.5 GB and some 20 minutes, once)",
             )),
         }
     }

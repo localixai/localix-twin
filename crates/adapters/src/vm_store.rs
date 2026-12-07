@@ -41,7 +41,7 @@ fn io(what: &str, path: &Path, e: &std::io::Error) -> Failure {
     Failure::new(Code::Engine, format!("{what} {}: {e}", path.display()))
 }
 
-fn random(n: usize) -> Result<Vec<u8>, Failure> {
+pub(crate) fn random(n: usize) -> Result<Vec<u8>, Failure> {
     let mut buf = vec![0; n];
     let dev = Path::new("/dev/urandom");
     fs::File::open(dev)
@@ -245,6 +245,12 @@ pub fn machine_spec(
                 machine_id: decode("machineId", machine_id)?,
             },
             Platform::Linux => twin_vz::Platform::Linux { efi: dir.join(AUX) },
+            Platform::Windows => {
+                return Err(Failure::new(
+                    Code::Unsupported,
+                    "a Windows machine runs on the qemu engine, not vz",
+                ));
+            }
         },
         mac: b.mac.clone(),
         shares,

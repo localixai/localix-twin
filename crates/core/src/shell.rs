@@ -13,12 +13,18 @@ use std::collections::BTreeMap;
 
 /// The program that runs `command` in the guest's login shell, so `PATH` is what a terminal
 /// there has; with `sudo`, as root through `sudo -n` (no prompt), the variables passed by `env`
-/// because `sudo` resets them.
+/// because `sudo` resets them. On Windows PowerShell runs it, and `sudo` changes nothing: the
+/// agent already runs elevated (T64).
 #[must_use]
 pub fn argv(os: Os, command: &str, sudo: bool, env: &BTreeMap<String, String>) -> Vec<String> {
     let shell = match os {
         Os::Macos => "/bin/zsh",
         Os::Linux => "/bin/bash",
+        Os::Windows => {
+            return ["powershell", "-NoLogo", "-NoProfile", "-Command", command]
+                .map(str::to_owned)
+                .to_vec();
+        }
     };
     let run = [shell, "-l", "-c", command].map(str::to_owned);
     if !sudo {

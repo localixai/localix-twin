@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Windows 11 on Arm, first half (T55, T57-T63): a second engine, `qemu`, runs a Windows twin
+  under QEMU on Apple's hypervisor. `twin image install <name> --os windows [--lang] [--edition]
+  [--key] [--iso]` checks its request before it asks the network for anything, brings QEMU and
+  wimlib through Homebrew when they are missing, reads Microsoft's media catalog (or
+  `$TWIN_WINDOWS_CATALOG`), downloads the edition's ESD in parallel ranges that resume, checks
+  its SHA-1, writes the install medium as a FAT32 disk, and runs Windows Setup unattended. A
+  twin of a Windows image has its own disk, firmware variables and agent token; `up` loads the
+  image's saved state on the first start, puts its screen on this Mac's loopback with a new VNC
+  password every time, and `down --suspend` saves the state for the next `up`. `up --wait`
+  waits until the twin is ready (T57) and answers `ready`. `os` on MCP's tools takes `windows`.
+  Not yet: the Windows agent itself (so `image prepare`, `sh`, `put` and styling on Windows),
+  and a pinned virtio-win disc, which `$TWIN_VIRTIO_WIN` names for now.
 - Linux twins (T54, T55): `twin image install ubuntu --os linux` makes an Ubuntu 24.04 image
   with an Xfce desktop, unattended, in about a minute: Ubuntu's minimal cloud image, pinned and
   checked against its SHA-256, written as a sparse raw disk, booted through EFI with a virtio

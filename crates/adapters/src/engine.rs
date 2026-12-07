@@ -1,14 +1,23 @@
-//! Engines, the strategies that give twins their life (docs/CONTRACT.md T1, T12): `attach` for a
-//! machine somebody else runs, `vz` for a VM of this Mac (`vz_engine`). This is the one module
-//! that names each engine; everything else asks `for_kind`.
+//! Engines, the strategies that give twins their life (docs/CONTRACT.md T1, T12, T62): `attach`
+//! for a machine somebody else runs, `vz` for a VM of this Mac (`vz_engine`), `qemu` for a guest
+//! `vz` cannot run (`qemu_engine`). This is the one module that names each engine; everything
+//! else asks `for_kind`.
 
+pub use crate::qemu_engine::Qemu;
+use crate::twins::Twins;
 pub use crate::vz_engine::Vz;
+use crate::vz_runner::Options;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use twin_core::bundle::{Bundle, RunRecord, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::details::Machine;
+use twin_core::ready::AgentReady;
 use twin_core::record::{EngineKind, Record};
+
+/// What a runner tells the one who started it, once the machine runs.
+pub type OnRun = Box<dyn FnOnce(&RunRecord) -> Result<(), Failure> + Send>;
 
 /// What a twin is doing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,7 +88,64 @@ pub trait Engine {
     /// # Errors
     /// `unsupported` when the engine does not stop twins, `engine` when stopping fails.
     fn down(&self, rec: &Record, dir: &Path, how: Down) -> Result<(), Failure>;
+    /// Where the machine's bundle of the twin in `dir` is.
+    fn bundle(&self, dir: &Path) -> PathBuf {
+        dir.join("vm")
+    }
+    /// Clones the bundle at `from` into `to` at `size`.
+    ///
+    /// # Errors
+    /// `unsupported` for an engine that runs no machine here, else the clone's failure.
+    fn clone_bundle(&self, _from: &Path, _to: &Path, _size: Size) -> Result<Bundle, Failure> {
+        Err(Failure::new(
+            Code::Unsupported,
+            "this engine keeps no machine on this Mac",
+        ))
+    }
+    /// The agent's address of the twin in `dir` before its first run, where it is known then.
+    fn agent_before_run(&self, _dir: &Path) -> Option<String> {
+        None
+    }
+    /// Runs the twin's machine in this process until it stops (`twin run`): the runner.
+    ///
+    /// # Errors
+    /// `unsupported` for an engine that runs no machine here, else the runner's failure.
+    fn run(
+        &self,
+        home: PathBuf,
+        rec: &Record,
+        opts: Options,
+        on_run: OnRun,
+    ) -> Result<(), Failure> {
+        let _ = (home, opts, on_run);
+        Err(Failure::new(
+            Code::Unsupported,
+            format!("{} is not run by this twin", rec.name),
+        ))
+    }
+    /// Waits until the twin is ready (T57); the agent's own account where it gave one.
+    ///
+    /// # Errors
+    /// `timeout`, `guest` as T57 says, or the agent's failure.
+    fn wait_ready(
+        &self,
+        twins: &Twins,
+        rec: &Record,
+        within: Duration,
+    ) -> Result<Option<AgentReady>, Failure> {
+        let _ = within;
+        twins.exec(
+            rec.name.as_str(),
+            &["/usr/bin/true".to_owned()],
+            None,
+            Some(ASK_MS),
+        )?;
+        Ok(None)
+    }
 }
+
+/// How long one command may take on a twin somebody else runs, asked whether it is up.
+const ASK_MS: u64 = 5_000;
 
 /// A machine somebody else runs.
 pub struct Attach;
@@ -126,10 +192,11 @@ pub fn for_kind(kind: EngineKind) -> &'static dyn Engine {
     match kind {
         EngineKind::Attach => &Attach,
         EngineKind::Vz => &Vz,
+        EngineKind::Qemu => &Qemu,
     }
 }
 
-/// Where a `vz` twin may come from: an image of this store, another `vz` twin, or a Tart VM
+/// Where a twin may come from: an image of this store, another twin of this Mac, or a Tart VM
 /// folder.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Source {
@@ -144,7 +211,11 @@ pub enum Source {
 /// # Errors
 /// `not_found` when nothing is called that, `engine` for a folder that is no VM image.
 pub fn source(from: &str, images: &Path, twins: &Path) -> Result<Source, Failure> {
-    for dir in [images.join(from), twins.join(from).join("vm")] {
+    for dir in [
+        images.join(from),
+        twins.join(from).join("vm"),
+        twins.join(from),
+    ] {
         if valid_leaf(from) && dir.join(crate::vm_store::VM_JSON).is_file() {
             return Ok(Source::Bundle(dir));
         }

@@ -5,8 +5,8 @@
 //! or a command on `vm/control.sock` (stop, suspend, kill). Waiting is on events, never a timer.
 
 use crate::vm_store::{self, AGENT, CONTROL, STATE};
-use crate::vz_control::serve_control;
 pub use crate::vz_control::{Command, control};
+use crate::vz_control::{Reply, serve_control};
 use crate::vz_ready::{READY_PORT, Readiness};
 use std::io::Write;
 use std::net::{Shutdown, TcpListener};
@@ -32,6 +32,8 @@ pub struct Options {
     /// Host folders shared with the guest, `name=path[:ro]`, seen under
     /// `/Volumes/My Shared Files/<name>`; a machine with shares cannot be suspended.
     pub shares: Vec<String>,
+    /// The `PATH` the app read, where the `qemu` engine finds QEMU (T62).
+    pub path: String,
 }
 
 /// Reads `name=path[:ro]`.
@@ -60,7 +62,7 @@ pub fn parse_share(text: &str) -> Result<twin_vz::Share, Failure> {
 
 pub(crate) enum Msg {
     Vm(Event),
-    Control(Command, Sender<Result<(), Failure>>),
+    Control(Command, Reply),
 }
 
 fn engine(e: &twin_vz::VzError) -> Failure {
@@ -75,7 +77,7 @@ pub(crate) fn spawn(name: &str, f: impl FnOnce() + Send + 'static) -> Result<(),
         .map_err(|e| Failure::new(Code::Engine, format!("cannot start {name}: {e}")))
 }
 
-fn listen(path: &Path) -> Result<UnixListener, Failure> {
+pub(crate) fn listen(path: &Path) -> Result<UnixListener, Failure> {
     let _ = std::fs::remove_file(path);
     UnixListener::bind(path).map_err(|e| {
         Failure::new(
@@ -86,7 +88,7 @@ fn listen(path: &Path) -> Result<UnixListener, Failure> {
 }
 
 /// A port nobody listens on now, for the screen.
-fn free_port() -> Result<u16, Failure> {
+pub(crate) fn free_port() -> Result<u16, Failure> {
     TcpListener::bind(("127.0.0.1", 0))
         .and_then(|l| l.local_addr())
         .map(|a| a.port())
@@ -204,7 +206,7 @@ fn serve(
 ) -> Result<(), Failure> {
     let agent: PathBuf = dir.join(AGENT);
     serve_agent(listen(&agent)?, Arc::clone(machine))?;
-    serve_control(listen(&dir.join(CONTROL))?, tx, up)?;
+    serve_control(listen(&dir.join(CONTROL))?, tx, up, Msg::Control)?;
     let rec = RunRecord {
         pid: i32::try_from(std::process::id()).unwrap_or(i32::MAX),
         screen,
@@ -233,7 +235,7 @@ fn wait(dir: &Path, machine: &Machine, rx: &Receiver<Msg>) -> Result<(), Failure
         ),
         Msg::Control(Command::Stop, reply) => (shut_down(machine, rx), reply),
     };
-    let _ = reply.send(r.clone());
+    reply.send(r.clone());
     r
 }
 
@@ -247,7 +249,7 @@ fn shut_down(machine: &Machine, rx: &Receiver<Msg>) -> Result<(), Failure> {
         match rx.recv_timeout(SHUTDOWN) {
             Ok(Msg::Vm(_)) => return Ok(()),
             Ok(Msg::Control(_, reply)) => {
-                let _ = reply.send(Err(Failure::new(
+                reply.send(Err(Failure::new(
                     Code::Engine,
                     "the machine is shutting down",
                 )));

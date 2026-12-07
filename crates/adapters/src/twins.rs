@@ -136,7 +136,7 @@ impl Twins {
     pub fn remove(&mut self, name: &str) -> Result<(), Failure> {
         let r = self.record(name)?;
         self.sessions.remove(name);
-        if r.engine == EngineKind::Vz {
+        if r.engine != EngineKind::Attach {
             for_kind(r.engine).down(&r, &self.store.dir(&r.name), Down::Kill)?;
         }
         self.store.remove(&r.name)

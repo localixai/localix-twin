@@ -50,7 +50,7 @@ fn lifecycle() -> Vec<Value> {
         tool(
             "twin_attach",
             "Record a twin somebody else runs, reached by its screen (vnc://[:password@]host:port) and optionally its agent.",
-            json!({ "name": name(), "screen": s("vnc://[:password@]host:port"), "agent": s("tcp://host:port, unix:<path> or vsock:<port>"), "os": json!({ "type": "string", "enum": ["macos", "linux"] }) }),
+            json!({ "name": name(), "screen": s("vnc://[:password@]host:port"), "agent": s("tcp://host:port, unix:<path> or vsock:<port>"), "os": json!({ "type": "string", "enum": ["macos", "linux", "windows"] }) }),
             &["name", "screen"],
         ),
         tool(
@@ -212,7 +212,7 @@ fn record_tools() -> Vec<Value> {
 fn create_props() -> Value {
     json!({
         "name": name(),
-        "os": json!({ "type": "string", "enum": ["macos", "linux"], "description": "the guest OS; the newest image of it when `from` is left out (give one of the two)" }),
+        "os": json!({ "type": "string", "enum": ["macos", "linux", "windows"], "description": "the guest OS; the newest image of it when `from` is left out (give one of the two)" }),
         "from": s("an image name, a twin name, or a Tart VM folder; the OS's newest image when left out"),
         "cpus": json!({ "type": "integer", "minimum": 2, "description": "processors; the source's when left out" }),
         "memoryMib": json!({ "type": "integer", "minimum": 2048, "description": "memory in MiB; the source's when left out" }),
@@ -225,6 +225,6 @@ fn up_props() -> Value {
     json!({
         "name": name(),
         "fresh": json!({ "type": "boolean", "description": "boot afresh, discarding a saved state" }),
-        "wait": json!({ "type": "boolean", "description": "answer once the guest's agent runs commands (about 20 s from a cold boot), not as soon as the machine starts" })
+        "wait": json!({ "type": "boolean", "description": "answer once the twin is ready: its agent runs commands and, on Windows, its user is signed in with no dialog open (about 20 s from a cold boot), not as soon as the machine starts" })
     })
 }

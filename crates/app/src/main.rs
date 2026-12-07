@@ -9,6 +9,7 @@ mod commands_motion;
 mod commands_record;
 mod commands_sh;
 mod commands_vz;
+mod commands_windows;
 mod help;
 mod mcp;
 mod mcp_motion;

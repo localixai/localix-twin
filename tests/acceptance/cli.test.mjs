@@ -32,7 +32,7 @@ test('cli: an unknown flag is usage, exit 2', T, async (t) => {
 test('cli: a bad --os value is usage, exit 2', T, async (t) => {
   const home = scope(t).tmp()
   const port = await closedPort()
-  failsWith(await twin(['attach', 'demo', '--screen', `vnc://127.0.0.1:${port}`, '--os', 'windows', '--json'], { home }), 'usage', 2)
+  failsWith(await twin(['attach', 'demo', '--screen', `vnc://127.0.0.1:${port}`, '--os', 'beos', '--json'], { home }), 'usage', 2)
 })
 
 test('cli: a coordinate that is not a number is usage, exit 2', T, async (t) => {

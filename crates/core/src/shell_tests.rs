@@ -64,3 +64,17 @@ fn a_line_that_is_no_frame_is_refused() {
     );
     assert_eq!(parse_frame("nope").map_err(|f| f.code), Err(Code::Guest));
 }
+
+#[test]
+fn windows_runs_powershell_and_sudo_changes_nothing() {
+    let env = BTreeMap::from([("A".to_owned(), "1".to_owned())]);
+    let want = [
+        "powershell",
+        "-NoLogo",
+        "-NoProfile",
+        "-Command",
+        "Get-Date",
+    ];
+    assert_eq!(argv(Os::Windows, "Get-Date", false, &env), want);
+    assert_eq!(argv(Os::Windows, "Get-Date", true, &env), want);
+}

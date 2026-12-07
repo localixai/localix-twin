@@ -1,4 +1,4 @@
-//! What can be learned about a `vz` twin's machine without disturbing it (docs/CONTRACT.md T40):
+//! What can be learned about a machine of this Mac (`vz`, `qemu`) without disturbing it (docs/CONTRACT.md T40):
 //! its bundle, the disk's size and its blocks on the host, its origin and age from the files, the
 //! runner's process and start from `run.json`, whether the guest is up from the runner's control
 //! socket (a wait of no time), and its address from the leases of the host's DHCP server.
@@ -18,13 +18,20 @@ const LEASES: &str = "/var/db/dhcpd_leases";
 /// empty, so a half-made twin still lists.
 #[must_use]
 pub fn machine(twin: &Path, vm: &Path) -> Machine {
+    machine_in(twin, vm, DISK, vm.join(STATE).is_file())
+}
+
+/// The machine in `vm`, its disk the file `disk` there, `saved` when a state waits; the facts of
+/// every engine that runs machines on this Mac (T40).
+#[must_use]
+pub fn machine_in(twin: &Path, vm: &Path, disk: &str, saved: bool) -> Machine {
     let mut m = Machine {
         created: created(&twin.join("twin.json")),
         image: std::fs::read_to_string(vm.join(ORIGIN))
             .ok()
             .map(|s| s.trim().to_owned())
             .filter(|s| !s.is_empty()),
-        saved: vm.join(STATE).is_file(),
+        saved,
         ..Machine::default()
     };
     if let Ok(b) = vm_store::read(vm) {
@@ -33,7 +40,7 @@ pub fn machine(twin: &Path, vm: &Path) -> Machine {
         m.display = Some((b.display.width, b.display.height, b.display.ppi));
         m.mac = Some(b.mac);
     }
-    m.disk = std::fs::metadata(vm.join(DISK)).ok().map(|d| Disk {
+    m.disk = std::fs::metadata(vm.join(disk)).ok().map(|d| Disk {
         size: d.len(),
         // st_blocks counts 512-byte units whatever the file system's block size.
         allocated: d.blocks().saturating_mul(512),

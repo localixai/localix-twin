@@ -37,10 +37,11 @@ pub(crate) fn run_machine(home: PathBuf, a: &Args) -> Result<Done, Failure> {
     let opts = Options {
         fresh: a.has("--fresh"),
         shares: shares(a),
+        path: crate::commands_windows::path(),
     };
     let json = a.json;
     let who = name.clone();
-    Twins::run_from_main(home, name.clone(), opts, move |rec| {
+    Twins::run_any(home, &name, opts, move |rec| {
         let line = if json {
             json!({ "ready": { "screen": rec.screen, "agent": rec.agent, "pid": rec.pid } })
                 .to_string()
@@ -63,8 +64,12 @@ pub(crate) fn run_machine(home: PathBuf, a: &Args) -> Result<Done, Failure> {
 pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
     let name = a.at(0).to_owned();
     let bare = a.has("--bare");
-    if a.value("--os").map(Os::parse).transpose()? == Some(Os::Linux) {
-        return install_linux(home, a, &name, bare);
+    let os = a.value("--os").map(Os::parse).transpose()?;
+    crate::commands_windows::refuse_windows_flags(a, os)?;
+    match os {
+        Some(Os::Linux) => return install_linux(home, a, &name, bare),
+        Some(Os::Windows) => return crate::commands_windows::install(home, a, &name),
+        Some(Os::Macos) | None => {}
     }
     let n = |flag: &str, default: u64| {
         a.value(flag)
@@ -215,12 +220,15 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
             };
             let (r, s) = twins.show(name)?;
             let mut v = crate::commands::described(&r, s);
-            if let (Some(d), serde_json::Value::Object(m)) = (ready, &mut v) {
+            if let (Some((d, seen)), serde_json::Value::Object(m)) = (&ready, &mut v) {
                 m.insert("readyMs".into(), json!(d.as_millis()));
+                if let Some(seen) = seen {
+                    m.insert("ready".into(), seen.to_json());
+                }
             }
             let human = ready.map_or_else(
                 || format!("{name} is up: {}", r.screen.as_str()),
-                |d| format!("{name} is up and ready in {:.1} s", d.as_secs_f64()),
+                |(d, _)| format!("{name} is up and ready in {:.1} s", d.as_secs_f64()),
             );
             out(v, human)
         }

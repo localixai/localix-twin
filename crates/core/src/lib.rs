@@ -43,6 +43,7 @@ pub mod shell;
 pub mod steps;
 pub mod style_linux;
 pub mod style_macos;
+pub mod style_windows;
 pub mod styling;
 pub mod typed_area;
 pub mod unattend;

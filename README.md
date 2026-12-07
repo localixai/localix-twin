@@ -201,6 +201,11 @@ guest over a virtual socket, with no window and no typing on its screen. `twin a
 machine somebody else runs: a VM in UTM or Parallels, a cloud Mac, a Linux box with a VNC server.
 The rest is in [How it works](https://twin.localix.ai/docs/how-it-works).
 
+Windows 11 on Arm is coming as a second engine, QEMU on Apple's hypervisor: `twin image install
+win --os windows` makes the image from Microsoft's own media, and `twin create box --os windows`
+then `twin up box` start a twin of it with its screen on this Mac's loopback. Commands inside
+Windows wait for its agent, which is not in this release yet.
+
 ## Documentation
 
 | Doc | What it covers |

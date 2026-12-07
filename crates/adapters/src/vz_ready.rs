@@ -80,6 +80,24 @@ pub fn parse(line: &str) -> Option<Duration> {
 /// # Errors
 /// `engine` when no runner answers, `timeout` when the guest has not announced itself in time.
 pub fn wait(dir: &Path, within: Duration) -> Result<(), Failure> {
+    if announced(dir, within)? {
+        return Ok(());
+    }
+    Err(Failure::new(
+        Code::Timeout,
+        format!(
+            "the guest's agent did not announce itself within {} s (an agent older than this \
+             twin never does: put this twin in the image as /usr/local/bin/twin)",
+            within.as_secs()
+        ),
+    ))
+}
+
+/// Whether the guest of the runner in `dir` announced itself within `within`.
+///
+/// # Errors
+/// `engine` when no runner answers.
+pub fn announced(dir: &Path, within: Duration) -> Result<bool, Failure> {
     let mut s = UnixStream::connect(dir.join(crate::vm_store::CONTROL)).map_err(|e| {
         Failure::new(
             Code::Engine,
@@ -92,17 +110,7 @@ pub fn wait(dir: &Path, within: Duration) -> Result<(), Failure> {
     BufReader::new(s)
         .read_line(&mut line)
         .map_err(|e| Failure::new(Code::Engine, e.to_string()))?;
-    if line.contains("\"ok\":true") {
-        return Ok(());
-    }
-    Err(Failure::new(
-        Code::Timeout,
-        format!(
-            "the guest's agent did not announce itself within {} s (an agent older than this \
-             twin never does: put this twin in the image as /usr/local/bin/twin)",
-            within.as_secs()
-        ),
-    ))
+    Ok(line.contains("\"ok\":true"))
 }
 
 /// Tells the runner of the bundle in `dir` that the guest's agent is about to start again, so a

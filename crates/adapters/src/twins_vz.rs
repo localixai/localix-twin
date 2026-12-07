@@ -1,9 +1,10 @@
-//! The operations of `vz` twins and images (docs/CONTRACT.md T12): making a twin from an image,
-//! another twin or a Tart VM; starting and stopping it; the runner's own entry; keeping images.
+//! The operations of twins and images of this Mac (docs/CONTRACT.md T12, T62): making a twin from
+//! an image, another twin or a Tart VM, on the engine its OS runs on; starting and stopping it;
+//! the runner's own entry; keeping images.
 
 use crate::engine::{Down, Source, Up, for_kind, source};
 use crate::twins::Twins;
-use crate::vm_store::{self, AGENT};
+use crate::vm_store;
 use crate::vz_runner::{self, Options};
 use std::fs;
 use std::path::PathBuf;
@@ -30,25 +31,34 @@ impl Twins {
     pub fn create(&self, name: &str, from: &str, size: Size) -> Result<Record, Failure> {
         let name = TwinName::parse(name)?;
         let src = self.bundle_of(from)?;
+        // The OS picks the engine (§1): a Tart VM is always a `vz` machine.
+        let kind = match &src {
+            Source::Bundle(p) => vm_store::read(p)?.platform.engine(),
+            Source::Tart(_) => EngineKind::Vz,
+        };
+        let engine = for_kind(kind);
         let dir = self.store.dir(&name);
-        let agent = format!("unix:{}", dir.join("vm").join(AGENT).display());
+        let vm = engine.bundle(&dir);
         let mut rec = Record {
             name,
-            engine: EngineKind::Vz,
+            engine: kind,
             os: Os::Macos,
             screen: ScreenUrl::parse(NOT_YET)?,
-            agent: Some(AgentUrl::parse(&agent)?),
+            agent: engine
+                .agent_before_run(&dir)
+                .map(|a| AgentUrl::parse(&a))
+                .transpose()?,
         };
         self.store.create(&rec)?;
         let made = match src {
-            Source::Bundle(p) => vm_store::clone(&p, &dir.join("vm"), size),
-            Source::Tart(p) => vm_store::import_tart(&p, &dir.join("vm"), size),
+            Source::Bundle(p) => engine.clone_bundle(&p, &vm, size),
+            Source::Tart(p) => vm_store::import_tart(&p, &vm, size),
         };
         // The guest's OS is the bundle's; where it came from goes to `list` and `show` (T40).
         let made = made.and_then(|b| {
             rec.os = b.os();
             self.store.save(&rec)?;
-            fs::write(dir.join("vm").join(vm_store::ORIGIN), format!("{from}\n"))
+            fs::write(vm.join(vm_store::ORIGIN), format!("{from}\n"))
                 .map_err(|e| Failure::new(Code::Engine, format!("cannot write the origin: {e}")))
         });
         if let Err(e) = made {
@@ -75,6 +85,20 @@ impl Twins {
         let r = self.record(name)?;
         self.forget_session(name);
         for_kind(r.engine).down(&r, &self.store.dir(&r.name), how)
+    }
+
+    /// Runs twin `name`'s machine in this process until it stops (`twin run`), as its engine does.
+    ///
+    /// # Errors
+    /// `not_found`, `unsupported` for an engine that runs no machine here, or the runner's failure.
+    pub fn run_any(
+        home: PathBuf,
+        name: &str,
+        opts: Options,
+        ready: impl FnOnce(&RunRecord) -> Result<(), Failure> + Send + 'static,
+    ) -> Result<(), Failure> {
+        let rec = Self::new(home.clone()).record(name)?;
+        for_kind(rec.engine).run(home, &rec, opts, Box::new(ready))
     }
 
     /// Runs a `vz` twin's machine in this process until it stops (`twin run`): the runner. Once
@@ -138,7 +162,9 @@ impl Twins {
             Failure::new(Code::Engine, format!("cannot make the images' folder: {e}"))
         })?;
         match self.bundle_of(from)? {
-            Source::Bundle(p) => vm_store::clone(&p, &to, size),
+            Source::Bundle(p) => {
+                for_kind(vm_store::read(&p)?.platform.engine()).clone_bundle(&p, &to, size)
+            }
             Source::Tart(p) => vm_store::import_tart(&p, &to, size),
         }
     }
