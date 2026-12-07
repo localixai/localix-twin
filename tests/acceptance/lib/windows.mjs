@@ -7,7 +7,10 @@ import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
 import { join } from 'node:path'
 
-// The fake QEMU: logs {argv}, then {qmp} per command, as JSON lines into $FAKE_QEMU_LOG.
+// The fake QEMU: logs {argv}, then {qmp} per command, as JSON lines into $FAKE_QEMU_LOG. With
+// $FAKE_GUEST_AGENT it also runs a guest: that \`twin\` serves the agent on the port QEMU would
+// forward to the guest's 7000, keeps its token in $FAKE_GUEST_TOKEN (the guest's disk), and
+// announces itself to a bridge that hands the connection to the \`ready\` chardev, as guestfwd does.
 const FAKE_QEMU = `
 const net = require('node:net'), fs = require('node:fs')
 const log = (v) => fs.appendFileSync(process.env.FAKE_QEMU_LOG, JSON.stringify(v) + '\\n')
@@ -15,7 +18,23 @@ const argv = process.argv.slice(2)
 log({ argv })
 const qmp = argv[argv.indexOf('-qmp') + 1] || ''
 const path = qmp.replace(/^unix:/, '').split(',')[0]
-const end = () => { log({ exit: true }); process.exit(0) }
+let guest = null
+const end = () => { log({ exit: true }); if (guest) guest.kill('SIGKILL'); process.exit(0) }
+if (process.env.FAKE_GUEST_AGENT) {
+  const port = /hostfwd=tcp:127\\.0\\.0\\.1:(\\d+)-/.exec(argv[argv.indexOf('-netdev') + 1])[1]
+  const ready = /path=(.*)$/.exec(argv[argv.indexOf('-chardev') + 1])[1].replace(/,,/g, ',')
+  const bridge = net.createServer((g) => {
+    const h = net.connect(ready)
+    g.pipe(h); h.pipe(g)
+    h.on('error', () => g.destroy()); g.on('error', () => h.destroy())
+  })
+  bridge.listen(0, '127.0.0.1', () => {
+    const to = 'tcp://127.0.0.1:' + bridge.address().port
+    guest = require('node:child_process').spawn(process.env.FAKE_GUEST_AGENT,
+      ['guest', 'serve', '--listen', 'tcp://127.0.0.1:' + port, '--token-file', process.env.FAKE_GUEST_TOKEN, '--announce', to],
+      { stdio: 'ignore' })
+  })
+}
 try { fs.unlinkSync(path) } catch {}
 const server = net.createServer((c) => {
   const send = (v) => c.write(JSON.stringify(v) + '\\r\\n')

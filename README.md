@@ -203,8 +203,10 @@ The rest is in [How it works](https://twin.localix.ai/docs/how-it-works).
 
 Windows 11 on Arm is coming as a second engine, QEMU on Apple's hypervisor: `twin image install
 win --os windows` makes the image from Microsoft's own media, and `twin create box --os windows`
-then `twin up box` start a twin of it with its screen on this Mac's loopback. Commands inside
-Windows wait for its agent, which is not in this release yet.
+then `twin up box` start a twin of it with its screen on this Mac's loopback. `twin sh box`
+runs PowerShell inside it, and `put`, `get` and `exec` reach it through twin's agent, built
+for Windows from a checkout with `scripts/guest-windows` (zig and cargo-zigbuild, which the script
+names when they are missing). The agent answers only the image's own token.
 
 ## Documentation
 

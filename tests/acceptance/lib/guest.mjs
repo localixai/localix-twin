@@ -3,9 +3,10 @@ import assert from 'node:assert/strict'
 import { connect as netConnect } from 'node:net'
 import { BIN, startProcess, twinEnv } from './proc.mjs'
 
-// Starts the agent; with port 0 resolves the URL from its first stdout line.
-export async function startGuest(s, home, listen = 'tcp://127.0.0.1:0') {
-  const child = startProcess(s, BIN, ['guest', 'serve', '--listen', listen], { env: twinEnv(home) })
+// Starts the agent, `more` added to its arguments; with port 0 resolves the URL from its first
+// stdout line.
+export async function startGuest(s, home, listen = 'tcp://127.0.0.1:0', more = []) {
+  const child = startProcess(s, BIN, ['guest', 'serve', '--listen', listen, ...more], { env: twinEnv(home) })
   if (!listen.startsWith('tcp://') || !listen.endsWith(':0')) return { child, url: listen }
   const firstLine = await new Promise((done, fail) => {
     let text = ''

@@ -38,6 +38,45 @@ pub fn argv(os: Os, command: &str, sudo: bool, env: &BTreeMap<String, String>) -
     out
 }
 
+/// How a whole directory travels in and out of a guest (T18, T64): a tar stream through the
+/// guest's own shell (`sh`), the guest's path always read from `$TWIN_TREE`, never written into
+/// the command's text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Tree {
+    /// Unpacks standard input into the path, made when missing.
+    pub unpack: &'static str,
+    /// Packs what the path holds onto standard output.
+    pub pack: &'static str,
+    /// A program (run with `exec`) that exits 0 when the path is a directory.
+    pub is_dir: &'static [&'static str],
+}
+
+/// The directory copy of a guest of `os`. On Windows `tar.exe` is the system's own; PowerShell
+/// passes a native program's standard input and output through untouched when it is the whole
+/// pipeline, so the bytes arrive as they left.
+#[must_use]
+pub const fn tree(os: Os) -> Tree {
+    match os {
+        Os::Macos | Os::Linux => Tree {
+            unpack: r#"mkdir -p "$TWIN_TREE" && tar -xpf - -C "$TWIN_TREE""#,
+            pack: r#"tar --no-xattrs -cf - -C "$TWIN_TREE" ."#,
+            is_dir: &["/bin/sh", "-c", r#"test -d "$TWIN_TREE""#],
+        },
+        Os::Windows => Tree {
+            unpack: "New-Item -ItemType Directory -Force -Path $env:TWIN_TREE | Out-Null; \
+                     tar.exe -xpf - -C $env:TWIN_TREE; exit $LASTEXITCODE",
+            pack: "tar.exe -cf - -C $env:TWIN_TREE .; exit $LASTEXITCODE",
+            is_dir: &[
+                "powershell",
+                "-NoLogo",
+                "-NoProfile",
+                "-Command",
+                "if (Test-Path -LiteralPath $env:TWIN_TREE -PathType Container) { exit 0 } else { exit 1 }",
+            ],
+        },
+    }
+}
+
 /// Which output a chunk came from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stream {

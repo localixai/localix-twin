@@ -10,6 +10,7 @@ use crate::vz_runner::Options;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use twin_core::agent_token::Token;
 use twin_core::bundle::{Bundle, RunRecord, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::details::Machine;
@@ -105,6 +106,13 @@ pub trait Engine {
     /// The agent's address of the twin in `dir` before its first run, where it is known then.
     fn agent_before_run(&self, _dir: &Path) -> Option<String> {
         None
+    }
+    /// The token the twin in `dir`'s agent asks for, when it asks for one (T64).
+    ///
+    /// # Errors
+    /// `engine` when the twin's token cannot be read.
+    fn agent_token(&self, _dir: &Path) -> Result<Option<Token>, Failure> {
+        Ok(None)
     }
     /// Runs the twin's machine in this process until it stops (`twin run`): the runner.
     ///

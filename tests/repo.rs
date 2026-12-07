@@ -19,7 +19,7 @@ const CRATES: &[(&str, &[&str])] = &[
 #[rustfmt::skip]
 const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("lib", &[
-        "access", "agent_wire", "bundle", "bundle_tart", "cadence", "camera", "camera_edit", "camera_path", "camera_shots", "camera_tape", "typed_area", "code", "details", "display", "flicker", "frame", "geometry", "keys", "linux_image", "motion", "name", "pixels",
+        "access", "agent_token", "agent_wire", "bundle", "bundle_tart", "cadence", "camera", "camera_edit", "camera_path", "camera_shots", "camera_tape", "typed_area", "code", "details", "display", "flicker", "frame", "geometry", "keys", "linux_image", "motion", "name", "pixels",
         "plan", "pointer", "prepare", "profile", "qcow2", "record", "render", "rfb_reader", "rfb_wire", "shell", "steps", "video_wire",
         "style_linux", "style_macos", "style_windows", "styling", "url",
         "fat32", "fat32_boot", "fat32_name", "qemu_args", "qmp_wire", "ready", "unattend", "win_catalog", "win_media", "win_request",
@@ -46,6 +46,7 @@ const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("access", &["code"]),
     ("display", &["code"]),
     ("agent_wire", &["code"]),
+    ("agent_token", &["code"]),
     ("video_wire", &["agent_wire", "code"]),
     ("shell", &["agent_wire", "code", "record"]),
     ("bundle", &["code", "record", "win_request"]), ("bundle_tart", &["bundle", "code"]), ("qcow2", &["code"]), ("linux_image", &[]),

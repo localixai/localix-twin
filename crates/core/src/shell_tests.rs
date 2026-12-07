@@ -78,3 +78,21 @@ fn windows_runs_powershell_and_sudo_changes_nothing() {
     assert_eq!(argv(Os::Windows, "Get-Date", false, &env), want);
     assert_eq!(argv(Os::Windows, "Get-Date", true, &env), want);
 }
+
+#[test]
+fn a_directory_travels_through_tar_in_the_guests_own_shell_its_path_never_in_the_text() {
+    let unix = tree(Os::Linux);
+    assert_eq!(tree(Os::Macos), unix);
+    assert!(unix.unpack.contains("tar -xpf - -C \"$TWIN_TREE\""));
+    assert!(unix.pack.contains("--no-xattrs"));
+    assert_eq!(unix.is_dir, ["/bin/sh", "-c", "test -d \"$TWIN_TREE\""]);
+    let win = tree(Os::Windows);
+    assert!(win.unpack.contains("tar.exe -xpf - -C $env:TWIN_TREE"));
+    assert!(win.unpack.ends_with("exit $LASTEXITCODE"));
+    assert!(win.pack.contains("tar.exe -cf - -C $env:TWIN_TREE ."));
+    assert_eq!(
+        win.is_dir[..4],
+        ["powershell", "-NoLogo", "-NoProfile", "-Command"]
+    );
+    assert!(win.is_dir[4].contains("Test-Path -LiteralPath $env:TWIN_TREE -PathType Container"));
+}

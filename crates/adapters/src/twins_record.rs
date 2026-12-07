@@ -8,7 +8,6 @@
 use crate::agent_client;
 use crate::store::write_atomic;
 use crate::twins::Twins;
-use crate::twins_agent::agent;
 use crate::twins_film::{self, Filmed};
 use crate::{clock, tape};
 use serde_json::{Value, json};
@@ -98,7 +97,7 @@ fn read_json(path: &Path) -> Option<Value> {
 impl Twins {
     fn twin_dir(&self, name: &str) -> Result<PathBuf, Failure> {
         let rec = self.record(name)?;
-        agent(&rec)?;
+        self.agent(&rec)?;
         Ok(self.store.dir(&rec.name))
     }
 
@@ -176,7 +175,7 @@ impl Twins {
         ready: &mut dyn Write,
     ) -> Result<Stopped, Failure> {
         let rec = self.record(name)?;
-        let url = agent(&rec)?.clone();
+        let url = self.agent(&rec)?;
         let dir = self.store.dir(&rec.name);
         let lock = lock_file(&dir)?;
         lock.try_lock()
@@ -242,7 +241,7 @@ impl Twins {
     /// `not_found` when none runs, the agent's failure, or the recording's own.
     pub fn record_stop(&self, name: &str) -> Result<Stopped, Failure> {
         let rec = self.record(name)?;
-        let url = agent(&rec)?;
+        let url = self.agent(&rec)?;
         let dir = self.store.dir(&rec.name);
         if !is_recording(&dir)? {
             return Err(Failure::new(
@@ -250,7 +249,7 @@ impl Twins {
                 format!("{name} is not recording"),
             ));
         }
-        agent_client::call(url, json!({ "op": "record.stop" }))?;
+        agent_client::call(&url, json!({ "op": "record.stop" }))?;
         // The pump holds the lock until the file is whole and its outcome written.
         let lock = lock_file(&dir)?;
         lock.lock()

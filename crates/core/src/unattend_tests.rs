@@ -119,6 +119,15 @@ fn twin_signs_in_by_itself_and_the_first_sign_in_sets_the_machine_up_in_order() 
     let found: Vec<Option<usize>> = order.iter().map(|n| at(n)).collect();
     assert!(found.iter().all(Option::is_some), "{found:?} in {first:#?}");
     assert!(found.windows(2).all(|w| w[0] < w[1]), "{found:?}");
+    let task = first
+        .iter()
+        .find(|c| c.contains("schtasks /Create"))
+        .unwrap();
+    assert!(
+        task.contains(r#"--token-file \"C:\Program Files\localix-twin\agent.token\""#)
+            && task.ends_with("--announce tcp://10.0.2.100:7001\""),
+        "the agent keeps its token and announces itself (T64): {task}"
+    );
     let orders: Vec<String> = texts(&xml, "Order");
     assert!(orders.iter().all(|o| o.parse::<u32>().is_ok_and(|n| n > 0)));
 }

@@ -63,18 +63,6 @@ fn engine(what: &str, e: impl std::fmt::Display) -> Failure {
     Failure::new(Code::Engine, format!("{what}: {e}"))
 }
 
-/// Why a bare Windows image cannot be prepared by this `twin` yet (T61 runs through the agent).
-#[must_use]
-pub fn prepare_needs_agent(from: &str) -> Failure {
-    Failure::new(
-        Code::Unsupported,
-        format!(
-            "image prepare on Windows runs through the Windows agent, which this twin does not \
-             carry yet; the install stays as {from}"
-        ),
-    )
-}
-
 /// The Mac's language as a tag, when it reads as one.
 fn host_lang() -> Option<Lang> {
     let out = Command::new("/usr/bin/defaults")
@@ -92,9 +80,9 @@ impl Twins {
     /// # Errors
     /// `invalid_name`, `exists`, `usage` for a language or edition the source lacks, `engine` for
     /// a catalog refused, a missing program or agent, a digest that differs, `timeout` past
-    /// `how.timeout`, `unsupported` for the prepare without `--bare`.
+    /// `how.timeout`, then as `image_prepare_windows` without `--bare`.
     pub fn image_install_windows(
-        &self,
+        &mut self,
         name: &str,
         how: &WindowsInstall,
         say: &dyn Fn(&str),
@@ -120,7 +108,7 @@ impl Twins {
         let cache = self.store.cache().join("windows");
         let (source, lang) = self.windows_source(how, catalog.as_ref(), &cache, say)?;
         let into = if how.bare {
-            name
+            name.clone()
         } else {
             format!("{name}-bare")
         };
@@ -150,7 +138,9 @@ impl Twins {
         if how.bare {
             return Ok(());
         }
-        Err(prepare_needs_agent(&into))
+        // Prepared into `name` (T61); the bare image stays when preparing fails, to try again.
+        self.image_prepare_windows(&name, &into, how.timeout, &mut |l| say(l))?;
+        self.image_remove(&into)
     }
 
     /// The source file and its kind, and the language installed.

@@ -85,7 +85,7 @@ const FIRST_LOGON: &[(&str, &str)] = &[
         "Defender leaves the agent and the work folder alone",
     ),
     (
-        r#"schtasks /Create /F /TN localix-twin /SC ONLOGON /RU twin /RL HIGHEST /IT /TR "\"C:\Program Files\localix-twin\twin.exe\" guest serve --listen tcp://0.0.0.0:7000""#,
+        r#"schtasks /Create /F /TN localix-twin /SC ONLOGON /RU twin /RL HIGHEST /IT /TR "\"C:\Program Files\localix-twin\twin.exe\" guest serve --listen tcp://0.0.0.0:7000 --token-file \"C:\Program Files\localix-twin\agent.token\" --announce tcp://10.0.2.100:7001""#,
         "the agent starts at every sign-in, elevated",
     ),
     (

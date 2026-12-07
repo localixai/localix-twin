@@ -5,7 +5,6 @@
 //! granted to, so they stay), and started again, the new agent's announcement awaited as at boot.
 
 use crate::twins::Twins;
-use crate::twins_agent::agent;
 use crate::{agent_client, twins_prepare, vz_ready};
 use serde_json::{Value, json};
 use std::time::Duration;
@@ -63,7 +62,7 @@ impl Twins {
     /// The protocol of twin `name`'s agent: 1 for an agent that does not say.
     fn agent_protocol(&self, name: &str) -> Result<u64, Failure> {
         let rec = self.record(name)?;
-        let v = agent_client::call(agent(&rec)?, json!({ "op": "ping" }))?;
+        let v = agent_client::call(&self.agent(&rec)?, json!({ "op": "ping" }))?;
         Ok(v.get("protocol").and_then(Value::as_u64).unwrap_or(1))
     }
 

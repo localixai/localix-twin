@@ -2,3 +2,9 @@
 # T54): one static binary, linked by Rust's own lld, so no Linux toolchain is needed on the Mac.
 [target.aarch64-unknown-linux-musl]
 linker = "rust-lld"
+
+# The agent a Windows guest runs is `twin` built for aarch64-pc-windows-gnullvm (T64), linked by
+# zig through cargo-zigbuild (`scripts/guest-windows`), so no Windows toolchain is needed on the
+# Mac; zig links its own libunwind only when asked to.
+[target.aarch64-pc-windows-gnullvm]
+rustflags = ["-C", "link-arg=-lunwind"]

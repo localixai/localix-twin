@@ -1,8 +1,9 @@
-// T21, T24-T26: the agent protocol of `twin guest serve`, spoken directly over TCP and unix sockets.
+// T21, T24-T26, T64: the agent protocol of `twin guest serve`, spoken directly over TCP and unix sockets.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { createConnection, createServer } from 'node:net'
 import { scope, sleep, until } from './lib/proc.mjs'
 import { connectAgent, startGuest } from './lib/guest.mjs'
 
@@ -155,4 +156,60 @@ test('agent: listens on a unix socket', T, async (t) => {
   const c = await connectAgent(s, `unix:${sock}`)
   const r = await c.request({ id: 'u', op: 'exec', argv: ['/bin/echo', 'over unix'] })
   assert.equal(r.stdout, 'over unix\n')
+})
+
+// A raw connection that sends `lines` and resolves what came back once the agent closed it, or
+// after `wait` ms with it still open.
+function exchange(port, lines, wait = 1500) {
+  return new Promise((done) => {
+    const c = createConnection(port, '127.0.0.1')
+    let got = ''
+    const timer = setTimeout(() => { c.destroy(); done({ got, closed: false }) }, wait)
+    c.on('connect', () => c.write(lines.map((l) => l + '\n').join('')))
+    c.on('data', (b) => { got += b })
+    c.on('error', () => {})
+    c.on('close', () => { clearTimeout(timer); done({ got, closed: true }) })
+  })
+}
+
+const hello = (token) => JSON.stringify({ token })
+const PING = JSON.stringify({ id: 1, op: 'ping' })
+
+test('agent: with --token-file it answers nobody until it knows the token, learns it from the answer to --announce, keeps it, and then answers only it (T24, T64)', T, async (t) => {
+  const s = scope(t)
+  const token = 'c3'.repeat(32)
+  const heard = []
+  const host = createServer((c) => {
+    c.on('data', (b) => {
+      heard.push(String(b))
+      if (String(b).includes('ready')) c.write(hello(token) + '\n')
+    })
+  })
+  await new Promise((r) => host.listen(0, '127.0.0.1', r))
+  s.defer(() => new Promise((r) => host.close(r)))
+  const file = join(s.tmp(), 'agent.token')
+  const g = await startGuest(s, s.tmp(), 'tcp://127.0.0.1:0', ['--token-file', file, '--announce', `tcp://127.0.0.1:${host.address().port}`])
+  await until(() => existsSync(file), 5000, 'the token kept in its file')
+  assert.deepEqual(heard, ['ready\n'], 'one announcement, the line ready')
+  assert.equal(readFileSync(file, 'utf8').trim(), token)
+  const none = await exchange(g.port, [PING])
+  assert.deepEqual(none, { got: '', closed: true }, 'no hello: closed unanswered')
+  const wrong = await exchange(g.port, [hello('d4'.repeat(32)), PING])
+  assert.deepEqual(wrong, { got: '', closed: true }, 'another token: closed unanswered')
+  const right = await exchange(g.port, [hello(token), PING])
+  assert.equal(JSON.parse(right.got.split('\n')[0]).id, 1, `the token's hello, then answers: ${right.got}`)
+})
+
+test('agent: a token file already there is the token; an announcement answering another changes nothing (T24, T64)', T, async (t) => {
+  const s = scope(t)
+  const file = join(s.tmp(), 'agent.token')
+  writeFileSync(file, 'e5'.repeat(32))
+  const host = createServer((c) => c.on('data', () => c.write(hello('f6'.repeat(32)) + '\n')))
+  await new Promise((r) => host.listen(0, '127.0.0.1', r))
+  s.defer(() => new Promise((r) => host.close(r)))
+  const g = await startGuest(s, s.tmp(), 'tcp://127.0.0.1:0', ['--token-file', file, '--announce', `tcp://127.0.0.1:${host.address().port}`])
+  await sleep(300)
+  assert.equal((await exchange(g.port, [hello('f6'.repeat(32)), PING])).got, '')
+  assert.match((await exchange(g.port, [hello('e5'.repeat(32)), PING])).got, /"id":1/)
+  assert.equal(readFileSync(file, 'utf8').trim(), 'e5'.repeat(32))
 })

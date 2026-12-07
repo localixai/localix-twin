@@ -1,10 +1,12 @@
 //! Whole directories in and out of a twin (docs/CONTRACT.md T18): a tar stream through the agent's
 //! `sh` (T38), so modes, symbolic links and the files an app's signature covers arrive as they
 //! are. Extended attributes stay behind: a quarantine flag carried into a guest would stop the app
-//! there. The guest's path travels in a variable, so no shell text is built from it.
+//! there. The guest's path travels in a variable, so no shell text is built from it; the guest's
+//! commands are its OS's (`shell::tree`: `tar.exe` under PowerShell on Windows, T64).
 
 use crate::twins::Twins;
 use crate::twins_agent::ShRequest;
+use serde_json::json;
 use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::io::{Read, Write};
@@ -12,12 +14,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::thread::JoinHandle;
 use twin_core::code::{Code, Failure};
-use twin_core::shell::Stream;
-
-/// Unpacks standard input into `$TWIN_TREE`, made when missing.
-const UNPACK: &str = r#"mkdir -p "$TWIN_TREE" && tar -xpf - -C "$TWIN_TREE""#;
-/// Packs what `$TWIN_TREE` holds onto standard output.
-const PACK: &str = r#"tar --no-xattrs -cf - -C "$TWIN_TREE" ."#;
+use twin_core::shell::{Stream, Tree, tree};
 
 /// What a copy moved.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -110,7 +107,7 @@ impl Twins {
             .take()
             .ok_or_else(|| Failure::new(Code::Engine, "tar gave no output"))?;
         let req = ShRequest {
-            command: UNPACK,
+            command: self.tree_of(name)?.unpack,
             env: env(remote),
             ..ShRequest::default()
         };
@@ -144,7 +141,7 @@ impl Twins {
         let (mut child, errors) = host_tar(&[&args[..], &[local.as_os_str()]].concat(), io)?;
         let mut sink = child.stdin.take();
         let req = ShRequest {
-            command: PACK,
+            command: self.tree_of(name)?.pack,
             env: env(remote),
             ..ShRequest::default()
         };
@@ -172,7 +169,14 @@ impl Twins {
     /// # Errors
     /// As `exec`.
     pub fn is_remote_dir(&self, name: &str, remote: &str) -> Result<bool, Failure> {
-        let argv = ["test", "-d", remote].map(str::to_owned);
-        Ok(self.exec(name, &argv, None, None)?.exit == 0)
+        let rec = self.record(name)?;
+        let req = json!({ "op": "exec", "argv": tree(rec.os).is_dir, "env": env(remote) });
+        let v = crate::agent_client::call(&self.agent(&rec)?, req)?;
+        Ok(v.get("exit").and_then(serde_json::Value::as_i64) == Some(0))
+    }
+
+    /// The directory copy of twin `name`'s OS.
+    fn tree_of(&self, name: &str) -> Result<Tree, Failure> {
+        Ok(tree(self.record(name)?.os))
     }
 }

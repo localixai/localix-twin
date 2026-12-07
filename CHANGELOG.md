@@ -12,8 +12,18 @@
   image's saved state on the first start, puts its screen on this Mac's loopback with a new VNC
   password every time, and `down --suspend` saves the state for the next `up`. `up --wait`
   waits until the twin is ready (T57) and answers `ready`. `os` on MCP's tools takes `windows`.
-  Not yet: the Windows agent itself (so `image prepare`, `sh`, `put` and styling on Windows),
-  and a pinned virtio-win disc, which `$TWIN_VIRTIO_WIN` names for now.
+  Not yet: a pinned virtio-win disc, which `$TWIN_VIRTIO_WIN` names for now.
+- The Windows agent (T21, T24, T61, T64): `twin guest serve` built for Windows on Arm
+  (`scripts/guest-windows`, picked up by `image install` beside the host's build). It runs with
+  no console window, answers only a connection that opens with the image's token (learned from
+  the runner's answer to its announcement and kept in `agent.token`), says when the signed-in
+  desktop is ready with no dialog open, runs `sh` in PowerShell, and takes `put` and `get` of
+  files and directories with Windows paths. After a saved state loads, the runner sets the
+  guest's clock. `image install --os windows` without `--bare` now goes on to `image prepare`,
+  which runs `images/windows/` (`golden.ps1`, `dev.ps1`, `lean.ps1`) through the agent, restarts,
+  and saves the running machine as the state `ready` its clones start from.
+- `twin guest serve --token-file <path> --announce tcp://host:port` (T24): an agent that listens
+  beyond this Mac's own sockets answers only its token's holder.
 - Linux twins (T54, T55): `twin image install ubuntu --os linux` makes an Ubuntu 24.04 image
   with an Xfce desktop, unattended, in about a minute: Ubuntu's minimal cloud image, pinned and
   checked against its SHA-256, written as a sparse raw disk, booted through EFI with a virtio

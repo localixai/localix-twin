@@ -234,6 +234,11 @@ fn wait(dir: &Path, machine: &Machine, rx: &Receiver<Msg>) -> Result<(), Failure
             reply,
         ),
         Msg::Control(Command::Stop, reply) => (shut_down(machine, rx), reply),
+        Msg::Control(Command::SaveReady, reply) => {
+            let no = Failure::new(Code::Unsupported, "a vz machine keeps no ready state");
+            reply.send(Err(no));
+            return wait(dir, machine, rx);
+        }
     };
     reply.send(r.clone());
     r

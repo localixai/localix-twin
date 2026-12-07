@@ -69,7 +69,7 @@ answer), `auth` (the screen refused the password), `timeout`, `engine` (the engi
 | T38 | `twin sh <name> [--cwd dir] [--env K=V,…] [--sudo] [--timeout ms] [--json] -- <command…>` | Runs the words after `--`, joined by spaces, as one command line in the guest's login shell (`zsh -l -c` on macOS, `bash -l -c` on Linux), in `--cwd` or the agent's home. Without `--json` its output passes through as it comes and `twin` exits with its code; standard input that is not a terminal reaches it byte for byte. `--sudo` runs it as root through `sudo -n`. With `--json`: `{exit, stdout, stderr, ms}`. Past `--timeout` it is killed and the answer is `timeout` (exit 4). A host that hangs up (Ctrl+C) kills it and what it started. On the wire (§4): an `sh` request takes its connection; the host sends `{"in":<base64>}` and `{"eof":true}`, the agent `{"id","out"}`, `{"id","err"}` as output comes and `{"id","exit","ms"}` last. |
 | T19 | `twin style plan <profile.json> [--os macos\|linux]` | Prints the steps a style profile becomes for that OS, as JSON, changing nothing (§5). |
 | T20 | `twin style apply <name> <profile.json>` | Runs those steps in the twin through its agent, in order, stopping at the first failure and naming it. |
-| T21 | `twin guest serve --listen <url>` | The agent itself (§4). Runs until killed. |
+| T21 | `twin guest serve --listen <url> [--token-file <path>] [--announce tcp://host:port]` | The agent itself (§4). Runs until killed. |
 | T44 | `twin guest display [--set WxH] [--dry-run]` | Run inside a macOS guest (through `exec` or `sh`): the main display's mode and every mode it offers, `{current, modes:[…]}`, each mode `{width, height, pixelWidth, pixelHeight, scale}` in points and pixels, `scale` the backing scale factor (2 on a Retina mode). `--set` picks the mode of those points as T42 says and makes it the display's, answering `{set}`; with `--dry-run` it answers the pick and changes nothing. A size with no mode is `usage`, naming the sizes there are; without a display, `unsupported`. |
 | T46 | `twin move <name> <x> <y> [--glide ms] [--space shot\|screen]` | Moves the pointer without pressing. With `--glide`, the pointer travels from where `twin` last put it on this twin (the screen's centre the first time) along a straight line, eased in and out, one step every 1/60 s, arriving after `ms`; without it, at once. `twin click` and `twin drag` take `--glide ms` too: the click glides to its point first; the drag glides to its start with no button, then carries the button to its end over the same `ms`. Answers `{x, y, ms}`, the screen pixel reached and the time it took. The last point is kept per twin, so the next glide starts there. |
 | T47 | `twin type <name> <text> [--cps n]` | With `--cps`, the characters go at about `n` a second (1 to 100): each gap is the mean `1/n` s varied by up to a quarter, the same text always the same rhythm, a little longer after a space or punctuation, as a person types. Without it, at once (T11). Answers `{typed, ms}`. |
@@ -92,7 +92,12 @@ answer), `auth` (the screen refused the password), `timeout`, `engine` (the engi
 
 - **T24** `twin guest serve` listens on `tcp://host:port` (port 0 picks one and the first line on
   stdout is `listening <url>`), `unix:<path>`, or `vsock:<port>` inside a VM. Each connection
-  carries newline-delimited JSON requests and responses; ids match them.
+  carries newline-delimited JSON requests and responses; ids match them. With `--token-file` the
+  agent answers only a connection whose first line is `{"token":"<hex>"}` with the token that file
+  holds, and closes any other unanswered, with nothing in the file too; with `--announce` it
+  connects once to that address, writes the line `ready` and reads one line back: a hello there is
+  the token, written into the file when it holds none yet (a file that holds one keeps it). A file
+  that holds anything but 64 hex digits is `usage`. `ready` (T57) is also a request.
 - **T25** Requests: `{"id","op":"exec","argv":[…],"cwd"?,"env"?,"stdin"?,"timeoutMs"?}` →
   `{"id","exit","stdout","stderr","ms"}`; `{"id","op":"put","path","data"}` (base64) →
   `{"id","ok":true}`; `{"id","op":"get","path"}` → `{"id","data"}`; `{"id","op":"ping"}` →
@@ -282,10 +287,11 @@ A profile is JSON. Every field is optional; unknown fields are `usage`.
   carried in `twin`, through the agent with the network open: `golden.ps1` (dark, the lab's
   wallpaper set by policy as an unactivated Windows allows, Windows Update paused to 2035 and no
   restart while a user is signed in, consumer content and suggestions off, Edge's first run off),
-  `dev.ps1` (Git and Node through `winget`), `lean.ps1` (search indexing off). Then the user signs
-  out and in again so the scale holds, the twin settles until ready (T57), `defrag C: /L` gives
-  freed blocks back, and the running machine is saved as the state `ready` inside its disk. The
-  image exists only once saved.
+  `dev.ps1` (Git and Node through `winget`), `lean.ps1` (search indexing off). Then the twin
+  restarts, so the user signs in again and the scale holds, settles until ready (T57),
+  `defrag C: /L` gives freed blocks back, and the running machine is saved as the state `ready`
+  inside its disk (QMP `stop`, then `savevm ready`). The image exists only once saved; its clones
+  start from that state.
 - **T62 The `qemu` engine.** An image is `$TWIN_HOME/images/<name>/` holding `vm.json` (its `os`
   `windows`, CPUs, memory, display at 192 ppi, Windows' 200 %, and MAC; a clone keeps its image's
   MAC, as each twin's user network is its own and a saved state loads only into the machine it was
@@ -323,7 +329,19 @@ A profile is JSON. Every field is optional; unknown fields are `usage`.
   random bytes made at `image install`, kept 0600 in the image and its clones); a connection with
   another token, or none, is closed unanswered. It announces itself by connecting once to
   `10.0.2.100:7001` and writing the line `ready`, which QEMU hands to the runner (`guestfwd` to a
-  socket of the runner), as vsock 7001 does for `vz`. `sh` runs `powershell -NoLogo -NoProfile
-  -Command`; `--sudo` changes nothing (the agent already runs elevated); `put` and `get` stream
-  through `tar.exe`; its `display` op sets the resolution and the scale; `permissions`, `record`
-  and `guest display` are `unsupported` until they are built.
+  socket of the runner), as vsock 7001 does for `vz`; the runner answers with the image's hello,
+  and the agent, which carries no token of its own, keeps the first it is told in
+  `C:\Program Files\localix-twin\agent.token` (T24). The task that starts it at sign-in runs
+  `twin.exe guest serve --listen tcp://0.0.0.0:7000 --token-file "C:\Program
+  Files\localix-twin\agent.token" --announce tcp://10.0.2.100:7001`, with no console window; its
+  programs run without one too, a timed-out one's whole tree killed. Built for Windows, `twin` is
+  this agent alone: every other command is `unsupported`. Its `ready` (T57) reads the input desktop
+  (`Default`, not the sign-in or a secure desktop: the session), the taskbar (`Shell_TrayWnd`
+  shown: the desktop), the open system dialogs (visible `#32770` windows, by title and the program
+  that owns them) and the system's DPI (96 is 100 %), and waits on the desktop's window events for
+  the first three; the scale is said, never waited on. After `-loadvm ready` the runner sets the
+  guest's clock with `Set-Date` through the agent. `sh` runs `powershell -NoLogo -NoProfile
+  -Command`; `--sudo` changes nothing (the agent already runs elevated); `put` and `get` take a
+  file as §4 says and a directory through `tar.exe` under PowerShell; its `display` op sets the
+  resolution and the scale; `permissions`, `record` and `guest display` are `unsupported` until
+  they are built.

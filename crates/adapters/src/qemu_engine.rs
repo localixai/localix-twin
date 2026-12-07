@@ -11,6 +11,7 @@ use crate::{vm_store, vz_facts, vz_ready};
 use serde_json::json;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
+use twin_core::agent_token::Token;
 use twin_core::bundle::{Bundle, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::details::Machine;
@@ -24,6 +25,10 @@ pub struct Qemu;
 impl Engine for Qemu {
     fn kind(&self) -> EngineKind {
         EngineKind::Qemu
+    }
+
+    fn agent_token(&self, dir: &Path) -> Result<Option<Token>, Failure> {
+        qemu_store::token(dir).map(Some)
     }
 
     fn state(&self, _: &Record, dir: &Path, _: bool) -> TwinState {
@@ -108,14 +113,8 @@ impl Engine for Qemu {
         };
         if facts.announced {
             let left = within.saturating_sub(crate::clock::now().saturating_duration_since(start));
-            let port = match &rec.agent {
-                Some(AgentUrl::Tcp { port, .. }) => *port,
-                Some(AgentUrl::Unix { .. } | AgentUrl::Vsock { .. }) | None => {
-                    return Err(Failure::new(Code::Engine, "the twin's agent has no port"));
-                }
-            };
             let ask = json!({ "op": "ready", "timeoutMs": u64::try_from(left.as_millis()).unwrap_or(u64::MAX) });
-            let answer = crate::qemu_agent::ask(port, &qemu_store::token(&dir)?, ask, left + ASK)?;
+            let answer = crate::agent_client::ask(&twins.agent(rec)?, ask, Some(left + ASK))?;
             facts.agent = Some(AgentReady::from_answer(&answer)?);
         }
         let verdict = decide(&want, &facts);

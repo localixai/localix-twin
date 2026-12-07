@@ -9,6 +9,7 @@ use std::fs;
 use std::io::Read;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+use twin_core::agent_token::Token;
 use twin_core::bundle::{Bundle, Size};
 use twin_core::code::{Code, Failure};
 
@@ -79,18 +80,11 @@ pub fn new_token(dir: &Path) -> Result<(), Failure> {
 ///
 /// # Errors
 /// `engine` when it cannot be read or is not 64 hex digits.
-pub fn token(dir: &Path) -> Result<String, Failure> {
+pub fn token(dir: &Path) -> Result<Token, Failure> {
     let path = dir.join(TOKEN);
     let t = fs::read_to_string(&path).map_err(|e| io("cannot read", &path, &e))?;
-    let t = t.trim().to_owned();
-    if t.len() == 64 && t.bytes().all(|b| b.is_ascii_hexdigit()) {
-        Ok(t)
-    } else {
-        Err(Failure::new(
-            Code::Engine,
-            format!("{} holds no token", path.display()),
-        ))
-    }
+    Token::parse(&t)
+        .map_err(|f| Failure::new(Code::Engine, format!("{}: {}", path.display(), f.message)))
 }
 
 /// Forgets a runner's record and its sockets.

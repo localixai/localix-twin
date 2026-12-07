@@ -1,7 +1,10 @@
-//! The agent, `twin guest serve` (docs/CONTRACT.md T21, T24-T26): it listens on TCP or a unix
-//! socket, reads newline-delimited JSON requests, runs each on a thread of its own (so a slow
-//! program never holds the connection's other requests) and writes the answers, matched by id.
+//! The agent, `twin guest serve` (docs/CONTRACT.md T21, T24-T26, T64): it listens on TCP, a unix
+//! socket or vsock, admits a connection through its gate (`agent_gate`), reads newline-delimited
+//! JSON requests, runs each on a thread of its own (so a slow program never holds the
+//! connection's other requests) and writes the answers, matched by id. On Windows it listens on
+//! TCP alone.
 
+use crate::agent_gate::{Admit, Gate};
 use crate::agent_shell::{self, Sh};
 use crate::program::{Program, run};
 use base64::Engine as _;
@@ -9,6 +12,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
+#[cfg(unix)]
 use std::os::unix::net::UnixListener;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -17,6 +21,7 @@ use twin_core::code::{Code, Failure};
 use twin_core::url::AgentUrl;
 
 /// The host's context id, as a guest addresses it over vsock.
+#[cfg(unix)]
 const VMADDR_CID_HOST: u32 = 2;
 
 /// A bound agent, ready to serve.
@@ -24,8 +29,10 @@ pub enum Agent {
     /// On TCP.
     Tcp(TcpListener),
     /// On a unix socket.
+    #[cfg(unix)]
     Unix(UnixListener),
     /// On a vsock port, inside a VM: the host reaches it through its runner.
+    #[cfg(unix)]
     Vsock(twin_vz::vsock::Listener),
 }
 
@@ -43,12 +50,14 @@ impl Agent {
             AgentUrl::Tcp { host, port, .. } => TcpListener::bind((host.as_str(), port))
                 .map(Self::Tcp)
                 .map_err(|e| bind_err(listen, &e)),
+            #[cfg(unix)]
             AgentUrl::Unix { path } => {
                 let _ = std::fs::remove_file(&path);
                 UnixListener::bind(&path)
                     .map(Self::Unix)
                     .map_err(|e| bind_err(listen, &e))
             }
+            #[cfg(unix)]
             AgentUrl::Vsock { port } => {
                 let l = twin_vz::vsock::Listener::bind(port).map_err(|e| bind_err(listen, &e))?;
                 // Inside a VM: tell the host the guest is up, once. A host that does not listen
@@ -56,6 +65,11 @@ impl Agent {
                 let _ = twin_vz::vsock::connect(VMADDR_CID_HOST, crate::vz_ready::READY_PORT);
                 Ok(Self::Vsock(l))
             }
+            #[cfg(not(unix))]
+            AgentUrl::Unix { .. } | AgentUrl::Vsock { .. } => Err(Failure::new(
+                Code::Unsupported,
+                "on Windows the agent listens on tcp://host:port alone",
+            )),
         }
     }
 
@@ -67,37 +81,42 @@ impl Agent {
                 .local_addr()
                 .map(|a| format!("tcp://{a}"))
                 .unwrap_or_default(),
+            #[cfg(unix)]
             Self::Unix(l) => l
                 .local_addr()
                 .ok()
                 .and_then(|a| a.as_pathname().map(|p| format!("unix:{}", p.display())))
                 .unwrap_or_default(),
+            #[cfg(unix)]
             Self::Vsock(l) => format!("vsock:{}", l.port()),
         }
     }
 
-    /// Serves connections until the process ends; `home` is where a shell command starts when
-    /// it names no directory.
-    pub fn serve(self, home: Option<PathBuf>) {
+    /// Serves connections through `gate` until the process ends; `home` is where a shell
+    /// command starts when it names no directory.
+    pub fn serve(self, home: Option<PathBuf>, gate: &Arc<Gate>) {
+        let spawn = |r, w| spawn_connection(r, w, home.clone(), Arc::clone(gate));
         match self {
             Self::Tcp(l) => {
                 for s in l.incoming().flatten() {
                     if let Ok(w) = s.try_clone() {
-                        spawn_connection(s, w, home.clone());
+                        spawn(Box::new(s), Box::new(w));
                     }
                 }
             }
+            #[cfg(unix)]
             Self::Unix(l) => {
                 for s in l.incoming().flatten() {
                     if let Ok(w) = s.try_clone() {
-                        spawn_connection(s, w, home.clone());
+                        spawn(Box::new(s), Box::new(w));
                     }
                 }
             }
+            #[cfg(unix)]
             Self::Vsock(l) => {
                 while let Ok(s) = l.accept() {
                     if let Ok(w) = s.try_clone() {
-                        spawn_connection(s, w, home.clone());
+                        spawn(Box::new(s), Box::new(w));
                     }
                 }
             }
@@ -105,23 +124,28 @@ impl Agent {
     }
 }
 
-fn spawn_connection<R: Read + Send + 'static, W: Write + Send + 'static>(
-    r: R,
-    w: W,
-    home: Option<PathBuf>,
-) {
+type Reader = Box<dyn Read + Send>;
+type Sink = Box<dyn Write + Send>;
+
+fn spawn_connection(r: Reader, w: Sink, home: Option<PathBuf>, gate: Arc<Gate>) {
     let _ = std::thread::Builder::new()
         .name("twin-agent-conn".into())
-        .spawn(move || connection(r, w, home.as_deref()));
+        .spawn(move || connection(r, w, home.as_deref(), &gate));
 }
 
-fn connection<R: Read + Send + 'static, W: Write + Send + 'static>(
-    r: R,
-    w: W,
-    home: Option<&std::path::Path>,
-) {
+fn connection(r: Reader, w: Sink, home: Option<&std::path::Path>, gate: &Gate) {
     let writer: Arc<Mutex<dyn Write + Send>> = Arc::new(Mutex::new(w));
     let mut lines = BufReader::new(r).lines();
+    let Some(Ok(first)) = lines.next() else {
+        return;
+    };
+    let first = match gate.admit(&first) {
+        Admit::Request => Some(first),
+        Admit::Hello => None,
+        // Closed unanswered: whoever it is learns nothing.
+        Admit::Refused => return,
+    };
+    let mut lines = first.into_iter().map(Ok).chain(lines);
     while let Some(line) = lines.next() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
@@ -184,7 +208,7 @@ pub fn respond(line: &str) -> Value {
 fn perform(op: &Op) -> Result<Value, Failure> {
     match op {
         Op::Ping => Ok(json!({
-            "os": if cfg!(target_os = "macos") { "macos" } else { "linux" },
+            "os": crate::proc_tree::os().as_str(),
             "arch": std::env::consts::ARCH,
             "version": env!("CARGO_PKG_VERSION"),
             "protocol": twin_core::agent_wire::PROTOCOL,
@@ -219,7 +243,8 @@ fn perform(op: &Op) -> Result<Value, Failure> {
             std::fs::write(path, bytes).map_err(|e| guest(path, &e))?;
             Ok(json!({ "ok": true }))
         }
-        Op::Permissions => crate::access::local().map(|p| p.to_json()),
+        Op::Permissions => permissions(),
+        Op::Ready { timeout_ms } => crate::guest_ready::wait(*timeout_ms),
         Op::Sh { .. } => Err(Failure::usage(
             "sh takes a connection of its own: send it first on a new one",
         )),
@@ -232,6 +257,19 @@ fn perform(op: &Op) -> Result<Value, Failure> {
             Ok(json!({ "data": STANDARD.encode(bytes) }))
         }
     }
+}
+
+#[cfg(unix)]
+fn permissions() -> Result<Value, Failure> {
+    crate::access::local().map(|p| p.to_json())
+}
+
+#[cfg(not(unix))]
+fn permissions() -> Result<Value, Failure> {
+    Err(Failure::new(
+        Code::Unsupported,
+        "permissions are not asked on Windows yet",
+    ))
 }
 
 fn guest(path: &str, e: &std::io::Error) -> Failure {

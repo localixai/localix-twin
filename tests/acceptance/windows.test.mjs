@@ -3,9 +3,10 @@
 // QMP for create, up and down. The install itself and a real guest are the end-to-end run's.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createConnection } from 'node:net'
 import { join } from 'node:path'
-import { failsWith, json, ok, scope, twin, twinEnv } from './lib/proc.mjs'
+import { BIN, failsWith, json, ok, scope, twin, twinEnv, until } from './lib/proc.mjs'
 import { commands, fakeTools, fakeWindowsImage, serveCatalog, sha1, starts } from './lib/windows.mjs'
 
 const T = { timeout: 60000 }
@@ -173,4 +174,35 @@ test('windows: up --wait with no agent announcing is timeout, naming what it wai
   s.defer(() => twin(['rm', 'w', '--json'], { env: e }))
   const err = failsWith(await twin(['up', 'w', '--wait', '--timeout', '3000', '--json'], { env: e, timeout: 30000 }), 'timeout', 4)
   assert.match(err.message, /announcement/)
+})
+
+test('windows: the guest\'s agent learns the image\'s token from the answer to its announcement; exec and put reach it with it, a connection without it is closed (T64)', T, async (t) => {
+  const s = scope(t)
+  const home = s.tmp()
+  const guestToken = join(s.tmp('guest-'), 'agent.token')
+  const e = { ...env(s, home), FAKE_GUEST_AGENT: BIN, FAKE_GUEST_TOKEN: guestToken }
+  fakeWindowsImage(home, 'win')
+  ok(await twin(['create', 'w', '--from', 'win', '--json'], { env: e }))
+  s.defer(() => twin(['rm', 'w', '--json'], { env: e }))
+  ok(await twin(['up', 'w', '--fresh', '--json'], { env: e }))
+  await until(() => existsSync(guestToken), 10000, 'the guest keeping the token')
+  assert.equal(readFileSync(guestToken, 'utf8').trim(), 'ab'.repeat(32), 'the image\'s token')
+  const ran = json(ok(await twin(['exec', 'w', '--json', '--', '/bin/echo', 'hi'], { env: e })))
+  assert.equal(ran.stdout, 'hi\n')
+  const dir = s.tmp('files-')
+  writeFileSync(join(dir, 'a.txt'), 'über\n')
+  ok(await twin(['put', 'w', join(dir, 'a.txt'), join(dir, 'in.txt'), '--json'], { env: e }))
+  const read = json(ok(await twin(['exec', 'w', '--json', '--', '/bin/cat', join(dir, 'in.txt')], { env: e })))
+  assert.equal(read.stdout, 'über\n', 'put through the token')
+  const port = Number(new URL(json(ok(await twin(['show', 'w', '--json'], { env: e }))).agent).port)
+  const got = await new Promise((done) => {
+    const c = createConnection(port, '127.0.0.1')
+    let text = ''
+    c.on('connect', () => c.write('{"id":1,"op":"ping"}\n'))
+    c.on('data', (b) => { text += b })
+    c.on('error', () => {})
+    c.on('close', () => done(text))
+  })
+  assert.equal(got, '', 'no token: closed unanswered')
+  ok(await twin(['down', 'w', '--force', '--json'], { env: e, timeout: 30000 }))
 })

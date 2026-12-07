@@ -21,6 +21,9 @@ pub enum Command {
     Suspend,
     /// Pull the plug.
     Kill,
+    /// Save the running machine as the state `ready` its image's clones start from, then end it
+    /// (T61); a `qemu` machine's alone.
+    SaveReady,
 }
 
 impl Command {
@@ -31,6 +34,7 @@ impl Command {
             Self::Stop => "stop",
             Self::Suspend => "suspend",
             Self::Kill => "kill",
+            Self::SaveReady => "save-ready",
         }
     }
 
@@ -39,6 +43,7 @@ impl Command {
             "stop" => Some(Self::Stop),
             "suspend" => Some(Self::Suspend),
             "kill" => Some(Self::Kill),
+            "save-ready" => Some(Self::SaveReady),
             _ => None,
         }
     }
@@ -153,3 +158,7 @@ pub fn control(dir: &Path, cmd: Command) -> Result<(), Failure> {
         )),
     }
 }
+
+#[cfg(test)]
+#[path = "vz_control_tests.rs"]
+mod tests;

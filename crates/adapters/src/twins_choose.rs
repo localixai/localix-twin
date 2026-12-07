@@ -88,7 +88,7 @@ impl Twins {
         match source.platform {
             Platform::Mac { .. } => self.image_prepare(name, from, how, say),
             Platform::Linux => self.image_prepare_linux(name, from, how.timeout, say),
-            Platform::Windows => Err(crate::twins_windows::prepare_needs_agent(from)),
+            Platform::Windows => self.image_prepare_windows(name, from, how.timeout, say),
         }
     }
 

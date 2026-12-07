@@ -2,15 +2,17 @@
 //! or Linux machine as a [`MachineSpec`], start or restore it as a [`Machine`], give it a VNC screen,
 //! connect to its vsock ports, stop or suspend it), install macOS on it from Apple's restore image,
 //! [`vsock`] sockets for hosts and guests, and what a guest's agent may do on its screen
-//! ([`access`]) and its display's modes ([`display`]).
-//! Elsewhere than macOS every framework call says it cannot.
+//! ([`access`]) and its display's modes ([`display`]); inside a Windows guest, what its agent sees
+//! on the desktop ([`desktop`]). Elsewhere than macOS every framework call says it cannot.
 #![allow(
     unsafe_code,
     reason = "the one crate that calls the OS directly (LS-SEC-3)"
 )]
 
 pub mod access;
+pub mod desktop;
 pub mod display;
+#[cfg(unix)]
 pub mod vsock;
 
 mod spec;

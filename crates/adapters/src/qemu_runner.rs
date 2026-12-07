@@ -12,7 +12,7 @@ use crate::vz_ready::Readiness;
 use crate::vz_runner::{Options, free_port, listen, spawn};
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::Path;
 use std::process::{Command as Process, Stdio};
@@ -67,16 +67,21 @@ fn vnc_port() -> Result<u16, Failure> {
         .ok_or_else(|| Failure::new(Code::Engine, "no free VNC port from 5900 to 5999"))
 }
 
-/// Marks `up` at each `ready` line QEMU hands over from the guest (T64).
-fn listen_ready(path: &Path, up: Arc<Readiness>) -> Result<(), Failure> {
+/// Marks `up` at each `ready` line QEMU hands over from the guest, and answers it with
+/// `answer`, the machine's token, when it has one (T64).
+fn listen_ready(path: &Path, up: Arc<Readiness>, answer: Option<String>) -> Result<(), Failure> {
     let listener = listen(path)?;
     spawn("twin-ready", move || {
         for conn in listener.incoming().flatten() {
-            let up = Arc::clone(&up);
+            let (up, answer) = (Arc::clone(&up), answer.clone());
             let _ = spawn("twin-ready-conn", move || {
+                let mut w = conn.try_clone().ok();
                 for line in BufReader::new(conn).lines().map_while(Result::ok) {
                     if line.trim() == "ready" {
                         up.mark();
+                        if let (Some(w), Some(a)) = (w.as_mut(), &answer) {
+                            let _ = writeln!(w, "{a}");
+                        }
                     }
                 }
             });
@@ -129,7 +134,8 @@ pub fn run_phase(
     };
     let (vnc, agent) = (vnc_port()?, free_port()?);
     let up = Readiness::new(false);
-    listen_ready(&dir.join(READY), Arc::clone(&up))?;
+    let answer = crate::qemu_guest::announcement_answer(dir);
+    listen_ready(&dir.join(READY), Arc::clone(&up), answer)?;
     let machine = qemu_args::Machine {
         cpus: b.cpus,
         memory_mib: b.memory_mib,
@@ -263,13 +269,12 @@ impl Held<'_> {
     }
 
     /// A state loaded runs its agent already, so it announces nothing: one answer to `ping`
-    /// stands for the announcement.
+    /// stands for the announcement, and the guest's clock is set from this Mac's.
     fn ping_when_loaded(&self) -> Result<(), Failure> {
-        let (port, up) = (self.port, Arc::clone(self.up));
-        let token = qemu_store::token(self.dir)?;
+        let up = Arc::clone(self.up);
+        let to = crate::qemu_guest::endpoint(self.dir, self.port)?;
         spawn("twin-ping", move || {
-            let ping = serde_json::json!({ "op": "ping" });
-            if crate::qemu_agent::call(port, &token, ping, Duration::from_secs(5)).is_ok() {
+            if crate::qemu_guest::wake(&to) {
                 up.mark();
             }
         })
@@ -296,6 +301,10 @@ impl Held<'_> {
     fn act(&self, qmp: &Qmp, cmd: Command, rx: &Receiver<Msg>) -> Result<(), Failure> {
         match cmd {
             Command::Kill => {}
+            Command::SaveReady => {
+                qmp.call(&Qmpc::Stop, QMP)?;
+                qmp.call(&Qmpc::SaveVm(SavedState::Ready), SAVE)?;
+            }
             Command::Suspend => {
                 qmp.call(&Qmpc::Stop, QMP)?;
                 qmp.call(&Qmpc::SaveVm(SavedState::Suspend), SAVE)?;
@@ -323,10 +332,7 @@ impl Held<'_> {
         if !self.up.wait(Duration::ZERO) {
             return false;
         }
-        let Ok(token) = qemu_store::token(self.dir) else {
-            return false;
-        };
-        let req = serde_json::json!({ "op": "exec", "argv": ["shutdown", "/s", "/t", "0"] });
-        crate::qemu_agent::call(self.port, &token, req, Duration::from_secs(10)).is_ok()
+        crate::qemu_guest::endpoint(self.dir, self.port)
+            .is_ok_and(|to| crate::qemu_guest::ask_shutdown(&to))
     }
 }

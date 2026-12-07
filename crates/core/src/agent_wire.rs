@@ -62,6 +62,11 @@ pub enum Op {
     Record(Recording),
     /// Ends the recording in progress (T50).
     RecordStop,
+    /// Answers once the twin is ready, or once `timeout_ms` passed, with what it sees (T57).
+    Ready {
+        /// Milliseconds to wait at most; none answers at once.
+        timeout_ms: Option<u64>,
+    },
 }
 
 /// How a recording is asked for (T49, T50): already checked.
@@ -200,6 +205,9 @@ impl Request {
                     .map_err(|f| (id.clone(), f))?,
             ),
             "record.stop" => Op::RecordStop,
+            "ready" => Op::Ready {
+                timeout_ms: w.timeout_ms,
+            },
             other => return Err((id, Failure::usage(format!("unknown op {other:?}")))),
         };
         Ok(Self { id, op })
