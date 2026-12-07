@@ -67,6 +67,12 @@ impl Engine for Vz {
         Some(crate::vz_facts::machine(dir, &vm(dir)))
     }
 
+    /// The mark `approve_once` leaves: a twin started by a `twin` older than the approval, and
+    /// running since, has none, and its first capture asks on the screen.
+    fn capture_approved(&self, rec: &Record, dir: &Path) -> Option<bool> {
+        (rec.os == Os::Macos).then(|| vm(dir).join(APPROVED).exists())
+    }
+
     fn up(&self, rec: &Record, dir: &Path, how: &Up) -> Result<(), Failure> {
         let vm = vm(dir);
         vm_store::read(&vm)?;

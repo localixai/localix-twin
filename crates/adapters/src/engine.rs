@@ -64,6 +64,11 @@ pub trait Engine {
     fn machine(&self, _rec: &Record, _dir: &Path) -> Option<Machine> {
         None
     }
+    /// Whether the twin's disk approves the agent's screen captures without the picker (T41,
+    /// T43); none when this engine does not write the disk.
+    fn capture_approved(&self, _rec: &Record, _dir: &Path) -> Option<bool> {
+        None
+    }
     /// Starts the twin.
     ///
     /// # Errors

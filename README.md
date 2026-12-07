@@ -236,6 +236,13 @@ through the VM's display from the host. Inside the guest, AppleScript that drive
 needs Automation, and a picture taken with `screencapture` needs Screen Recording. The image allows
 all of them for an agent signed as `ai.localix.twin`; `twin permissions <twin>` says what it has.
 
+macOS 15 and later also ask, at a program's first capture and every 30 days, whether `twin` may
+"bypass the system private window picker", and synthetic clicks cannot answer that. twin writes
+the answer onto a twin's disk when it starts it cold, so the question never comes. A twin started
+by a `twin` older than 0.1.0, and running since, has no answer yet: `twin permissions` then says
+`screen capture without the picker: not approved`, and `twin down <twin>`, then `twin up <twin>`,
+approves it.
+
 </details>
 
 <details>

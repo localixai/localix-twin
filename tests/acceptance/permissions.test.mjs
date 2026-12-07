@@ -2,6 +2,8 @@
 // this machine, so on macOS the answers are this test's own; elsewhere there is nothing to ask.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { attach, closedPort, failsWith, json, ok, scope, twin } from './lib/proc.mjs'
 import { connectAgent, startGuest } from './lib/guest.mjs'
 
@@ -37,6 +39,26 @@ test('permissions: the agent answers the request on the wire under its id', T, a
   const a = await c.request({ id: 'p1', op: 'permissions' })
   assert.equal(a.id, 'p1')
   assert.equal(typeof a.screenCapture, 'boolean')
+  assert.equal(a.captureWithoutPicker, undefined, 'the agent cannot read the approvals; the host adds them')
+})
+
+test('permissions: a vz macOS twin says whether its captures go without the picker', T, async (t) => {
+  if (process.platform !== 'darwin') return t.skip('macOS only')
+  const s = scope(t)
+  const home = s.tmp()
+  const g = await startGuest(s, s.tmp())
+  // A vz twin's record, its agent the local one: the answer reads only the record and the twin's folder.
+  const dir = join(home, 'twins', 'vm1')
+  mkdirSync(join(dir, 'vm'), { recursive: true })
+  const rec = { version: 1, name: 'vm1', engine: 'vz', os: 'macos', screen: `vnc://127.0.0.1:${await closedPort()}`, agent: g.url }
+  writeFileSync(join(dir, 'twin.json'), JSON.stringify(rec))
+  let out = json(ok(await twin(['permissions', 'vm1', '--json'], { home })))
+  assert.equal(out.captureWithoutPicker, false, 'never started by this twin: not approved yet')
+  assert.match(ok(await twin(['permissions', 'vm1'], { home })).stdout, /screen capture without the picker: not approved.*twin down/)
+  writeFileSync(join(dir, 'vm', 'capture-approved'), '')
+  out = json(ok(await twin(['permissions', 'vm1', '--json'], { home })))
+  assert.equal(out.captureWithoutPicker, true)
+  assert.match(ok(await twin(['permissions', 'vm1'], { home })).stdout, /screen capture without the picker: approved$/m)
 })
 
 test('permissions: a twin without an agent is unsupported; a missing one not_found', T, async (t) => {

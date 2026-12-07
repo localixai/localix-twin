@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- `twin permissions` (T41) says whether a twin of this Mac approves the agent's screen captures
+  without macOS's "bypass the system private window picker" question (`captureWithoutPicker`),
+  which no synthetic click answers. A twin started by a `twin` older than 0.1.0 and running since
+  says `not approved`, and names the fix: stop it and start it again, which writes the approval.
+
 ## 0.1.0 — 2026-12-04
 
 - `twin record start|stop|status` (T49, T50): the twin's main display as video into a new file in

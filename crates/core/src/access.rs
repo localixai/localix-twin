@@ -75,6 +75,11 @@ pub struct Permissions {
     pub screen_capture: bool,
     /// Automation, by the target app's bundle identifier.
     pub automation: BTreeMap<String, Automation>,
+    /// Whether the twin's disk approves the agent's captures without macOS's "bypass the system
+    /// private window picker" question, which no synthetic input can answer. Added by the host,
+    /// which writes that approval on a stopped disk; the agent cannot read the store it lives in,
+    /// so its own answer leaves it out (`None`, as for a twin the host does not run).
+    pub without_picker: Option<bool>,
 }
 
 impl Permissions {
@@ -86,11 +91,15 @@ impl Permissions {
             .iter()
             .map(|(k, v)| (k.clone(), json!(v.as_text())))
             .collect();
-        json!({
+        let mut v = json!({
             "accessibility": self.accessibility,
             "screenCapture": self.screen_capture,
             "automation": auto,
-        })
+        });
+        if let (Some(known), Some(o)) = (self.without_picker, v.as_object_mut()) {
+            o.insert("captureWithoutPicker".into(), json!(known));
+        }
+        v
     }
 
     /// Reads an agent's answer.
@@ -119,6 +128,7 @@ impl Permissions {
             accessibility: flag("accessibility")?,
             screen_capture: flag("screenCapture")?,
             automation,
+            without_picker: v.get("captureWithoutPicker").and_then(Value::as_bool),
         })
     }
 
@@ -135,6 +145,13 @@ impl Permissions {
                 .iter()
                 .map(|(k, a)| format!("automation of {k}: {}", a.as_text())),
         );
+        out.extend(self.without_picker.map(|known| {
+            if known {
+                "screen capture without the picker: approved".to_owned()
+            } else {
+                "screen capture without the picker: not approved, so a capture in the guest asks on the screen; approve it with `twin down <name>`, then `twin up <name>`".to_owned()
+            }
+        }));
         out.join("\n")
     }
 }

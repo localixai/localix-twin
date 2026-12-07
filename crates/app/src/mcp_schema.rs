@@ -153,7 +153,7 @@ pub(crate) fn tools() -> Vec<Value> {
         ),
         tool(
             "twin_permissions",
-            "What the twin's agent may do on its screen (Accessibility, Screen Recording, Automation of System Events and Finder), read without a prompt: check before driving apps by script or capturing the screen from inside.",
+            "What the twin's agent may do on its screen (Accessibility, Screen Recording, Automation of System Events and Finder, and for a twin of this Mac whether captures go without macOS's picker question), read without a prompt: check before driving apps by script or capturing the screen from inside.",
             json!({ "name": name() }),
             &["name"],
         ),

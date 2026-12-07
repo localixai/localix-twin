@@ -60,7 +60,7 @@ terminal window.
 - `twin sh <name> [--cwd dir] [--env K=V,…] [--sudo] [--timeout ms] -- <command>`: runs the command in the guest's login shell, as your shell would: output as it comes, the command's exit code, your standard input passed in. Ctrl+C stops it and everything it started.
 - `twin exec <name> [--cwd dir] [--timeout ms] -- <program> <args…>`: runs one program with its arguments, no shell.
 - `twin put <name> <local> <remote>`, `twin get <name> <remote> <local>`: copies a file in or out, byte for byte. A directory goes whole, with its modes and symbolic links, so an app's code signature still holds; extended attributes such as quarantine stay behind.
-- `twin permissions <name>`: what the guest's agent may do on its own screen (Accessibility, Screen Recording, Automation of System Events and Finder), read without a prompt.
+- `twin permissions <name>`: what the guest's agent may do on its own screen (Accessibility, Screen Recording, Automation of System Events and Finder), read without a prompt. For a twin of this Mac it also says whether captures in the guest go without macOS's "bypass the system private window picker" question; when not, `twin down` and `twin up` approve them.
 
 Measured on a twin of `tahoe`: `twin sh work -- true` takes 6.6 ms, `twin exec` 4.2 ms,
 `twin sh --sudo` 12.9 ms, and 5 MB through standard input and back 40 ms.

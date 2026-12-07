@@ -2,6 +2,7 @@
 //! from the OS, and asked of a twin's agent by the host. Reading changes nothing and asks no one.
 
 use crate::agent_client::call;
+use crate::engine::for_kind;
 use crate::twins::Twins;
 use serde_json::json;
 use twin_core::access::{AUTOMATION_TARGETS, Automation, Permissions};
@@ -27,11 +28,12 @@ pub fn local() -> Result<Permissions, Failure> {
         accessibility: twin_vz::access::accessibility().ok_or_else(none)?,
         screen_capture: twin_vz::access::screen_capture().ok_or_else(none)?,
         automation,
+        without_picker: None,
     })
 }
 
 impl Twins {
-    /// What the twin's agent may do on its screen.
+    /// What the twin's agent may do on its screen, with what its engine knows of the picker.
     ///
     /// # Errors
     /// `not_found`, `unsupported` without an agent or with one too old to tell, `unreachable`,
@@ -54,6 +56,8 @@ impl Twins {
                 f
             }
         })?;
-        Permissions::from_json(&v)
+        let mut p = Permissions::from_json(&v)?;
+        p.without_picker = for_kind(rec.engine).capture_approved(&rec, &self.store.dir(&rec.name));
+        Ok(p)
     }
 }
