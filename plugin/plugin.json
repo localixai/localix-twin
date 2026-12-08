@@ -2,7 +2,7 @@
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
   "name": "localix-twin",
   "displayName": "localix-twin",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Disposable twins of a computer for agents and people: macOS, Linux, Android and iPhone to see, click, type into, run and style in seconds, then throw away.",
   "author": {
     "name": "Localix Lab"

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 — 2026-12-09
 
 - Every twin records (T49): Linux, Android, iPhone, Windows and any attached screen are recorded
   on this Mac from their screen's frames, at most `--fps` a second, into the same growing MP4 with
