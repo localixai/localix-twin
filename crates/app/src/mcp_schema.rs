@@ -61,7 +61,7 @@ fn lifecycle() -> Vec<Value> {
         ),
         tool(
             "twin_up",
-            "Start a twin through its engine; a suspended vz twin resumes where it was.",
+            "Start a twin through its engine; a suspended macOS or Android twin resumes where it was, and one that cannot be restored boots.",
             up_props(),
             &["name"],
         ),
@@ -178,7 +178,7 @@ fn record_tools() -> Vec<Value> {
         tool(
             "twin_record_start",
             "Record the twin's screen as video into a new file in a folder on this Mac; the file grows as it records and plays even if cut off. What twin does on the screen meanwhile is kept beside it. With camera (or zoom, aspect), stopping also films it through a live camera that comes in where something is done. Returns once the first bytes are written.",
-            json!({ "name": name(), "to": s("the folder on this Mac"), "fps": n("Frames a second at most, 1 to 120 (60)."), "cursor": flag("Draw the cursor (true)."), "clicks": flag("Draw a ring where a button goes down (false)."), "codec": codec, "camera": flag("Also film it through the live camera when it stops (false)."), "zoom": zoom, "aspect": aspect }),
+            json!({ "name": name(), "to": s("the folder on this Mac"), "fps": n("Frames a second at most, 1 to 120 (60)."), "cursor": flag("Draw the cursor (true; a macOS twin, as other screens carry no pointer)."), "clicks": flag("Draw a ring where a button goes down (false; a macOS twin)."), "codec": codec, "camera": flag("Also film it through the live camera when it stops (false)."), "zoom": zoom, "aspect": aspect }),
             &["name", "to"],
         ),
         tool(
@@ -213,7 +213,7 @@ fn create_props() -> Value {
     json!({
         "name": name(),
         "os": json!({ "type": "string", "enum": ["macos", "linux", "android", "ios"], "description": "the guest OS; the newest image of it (for android, the newest Android Virtual Device; for ios, a new iPhone simulator) when `from` is left out (give one of the two)" }),
-        "from": s("an image name, a twin name, or a Tart VM folder; the OS's newest image when left out"),
+        "from": s("an image name, a twin name, or a Tart VM folder; for android an Android Virtual Device, for ios a device type such as iPhone 17; the OS's newest when left out"),
         "cpus": json!({ "type": "integer", "minimum": 2, "description": "processors; the source's when left out" }),
         "memoryMib": json!({ "type": "integer", "minimum": 2048, "description": "memory in MiB; the source's when left out" }),
         "display": s("the display in pixels, <width>x<height>[@ppi] (254 ppi by default), e.g. 3024x1964 for 1512x982 points at 2x; the source's when left out")

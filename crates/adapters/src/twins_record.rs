@@ -1,5 +1,6 @@
 //! Recording a twin's screen into a folder on this Mac (T49). A pump, `twin record pump`, holds
-//! the agent's stream and writes the file for as long as the recording runs, under an exclusive
+//! the macOS agent's stream, or encodes the screen's frames itself for any other twin
+//! (`twins_record_host`), and writes the file for as long as the recording runs, under an exclusive
 //! lock on `record.lock` in the twin's folder: `start` waits for the pump's first bytes, `stop`
 //! asks the agent to end and then waits on the lock, `status` tries it. Nothing polls. When the
 //! recording ends the pump leaves its acts file beside the video and, when asked, the live
@@ -10,6 +11,7 @@ use crate::store::write_atomic;
 use crate::twins::Twins;
 use crate::twins_agent::agent;
 use crate::twins_film::{self, Filmed};
+use crate::twins_record_host::{ask_stop, by_host};
 use crate::{clock, tape};
 use serde_json::{Value, json};
 use std::fs::{File, OpenOptions, TryLockError};
@@ -98,7 +100,6 @@ fn read_json(path: &Path) -> Option<Value> {
 impl Twins {
     fn twin_dir(&self, name: &str) -> Result<PathBuf, Failure> {
         let rec = self.record(name)?;
-        agent(&rec)?;
         Ok(self.store.dir(&rec.name))
     }
 
@@ -106,8 +107,8 @@ impl Twins {
     /// bytes.
     ///
     /// # Errors
-    /// `not_found`, `unsupported` without an agent, `exists` while one runs, `usage` for a folder
-    /// that cannot be written, or the agent's failure.
+    /// `not_found`, `exists` while one runs, `usage` for a folder that cannot be written, or the
+    /// recorder's failure.
     pub fn record_start(
         &self,
         name: &str,
@@ -122,8 +123,10 @@ impl Twins {
                 format!("{name} is already recording"),
             ));
         }
-        self.refresh_agent(name)?;
-        self.close_alerts(name);
+        if !by_host(&self.record(name)?) {
+            self.refresh_agent(name)?;
+            self.close_alerts(name);
+        }
         std::fs::create_dir_all(to).map_err(|e| host(to, &e))?;
         let to = std::path::absolute(to).map_err(|e| host(to, &e))?;
         let path = to.join(video_wire::file_name(name, clock::unix_now()));
@@ -176,7 +179,6 @@ impl Twins {
         ready: &mut dyn Write,
     ) -> Result<Stopped, Failure> {
         let rec = self.record(name)?;
-        let url = agent(&rec)?.clone();
         let dir = self.store.dir(&rec.name);
         let lock = lock_file(&dir)?;
         lock.try_lock()
@@ -198,29 +200,43 @@ impl Twins {
         let state =
             json!({ "path": path, "pid": std::process::id(), "startedAt": clock::unix_now() });
         write_atomic(&dir.join(STATE), state.to_string().as_bytes())?;
-        let mut file = OpenOptions::new()
+        let file = OpenOptions::new()
             .create_new(true)
             .write(true)
             .open(path)
             .map_err(|e| host(path, &e))?;
-        let (mut wrote, mut first) = (false, None);
-        let result = agent_client::record(&url, request, &mut |piece| {
-            let b = match piece {
-                twin_vz::Piece::First => {
-                    first = Some(clock::unix_ms());
-                    return Ok(());
-                }
-                twin_vz::Piece::Bytes(b) => b,
-            };
-            file.write_all(b).map_err(|e| host(path, &e))?;
-            if !wrote {
-                wrote = true;
+        let (result, first) = if by_host(&rec) {
+            let session = crate::screen::Session::connect(&rec.screen)?;
+            let mut say = || {
                 let _ = writeln!(ready, "{READY}").and_then(|()| ready.flush());
+            };
+            match crate::twins_record_host::pump(&session, &dir, &request, file, &mut say) {
+                Ok(p) => (Ok(p.done), Some(p.first)),
+                Err(f) => (Err(f), None),
             }
-            Ok(())
-        });
-        let _ = file.sync_all();
-        if !wrote {
+        } else {
+            let url = agent(&rec)?.clone();
+            let mut file = file;
+            let (mut wrote, mut first) = (false, None);
+            let result = agent_client::record(&url, request, &mut |piece| {
+                let b = match piece {
+                    twin_vz::Piece::First => {
+                        first = Some(clock::unix_ms());
+                        return Ok(());
+                    }
+                    twin_vz::Piece::Bytes(b) => b,
+                };
+                file.write_all(b).map_err(|e| host(path, &e))?;
+                if !wrote {
+                    wrote = true;
+                    let _ = writeln!(ready, "{READY}").and_then(|()| ready.flush());
+                }
+                Ok(())
+            });
+            let _ = file.sync_all();
+            (result, first)
+        };
+        if std::fs::metadata(path).map_or(0, |m| m.len()) == 0 {
             let _ = std::fs::remove_file(path);
         }
         let outcome = match &result {
@@ -242,7 +258,6 @@ impl Twins {
     /// `not_found` when none runs, the agent's failure, or the recording's own.
     pub fn record_stop(&self, name: &str) -> Result<Stopped, Failure> {
         let rec = self.record(name)?;
-        let url = agent(&rec)?;
         let dir = self.store.dir(&rec.name);
         if !is_recording(&dir)? {
             return Err(Failure::new(
@@ -250,7 +265,11 @@ impl Twins {
                 format!("{name} is not recording"),
             ));
         }
-        agent_client::call(url, json!({ "op": "record.stop" }))?;
+        if by_host(&rec) {
+            ask_stop(&dir)?;
+        } else {
+            agent_client::call(agent(&rec)?, json!({ "op": "record.stop" }))?;
+        }
         // The pump holds the lock until the file is whole and its outcome written.
         let lock = lock_file(&dir)?;
         lock.lock()
@@ -275,7 +294,7 @@ impl Twins {
     /// Whether `name` is recording, and how far.
     ///
     /// # Errors
-    /// `not_found`, `unsupported` without an agent.
+    /// `not_found`.
     pub fn record_status(&self, name: &str) -> Result<Status, Failure> {
         let dir = self.twin_dir(name)?;
         if !is_recording(&dir)? {

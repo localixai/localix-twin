@@ -4,10 +4,11 @@ What localix-twin needs, what it costs, and what it does not do yet.
 
 ## What it needs
 
-- A Mac with Apple silicon. The engine is Apple's Virtualization framework: there is no Intel or
-  Linux host.
-- Apple's terms and the framework allow two macOS guests at a time on one Mac. Linux guests are
-  not limited this way.
+- A Mac with Apple silicon: macOS and Linux twins run on Apple's Virtualization framework, and
+  there is no Intel or Linux host. Android twins need Android Studio's emulator and a device made
+  in it; iPhone twins need Xcode with the iOS platform.
+- Apple's terms and the framework allow two macOS guests at a time on one Mac. Linux, Android and
+  iPhone twins are not limited this way.
 - Windows is not run by twin: it is attached by its screen, with no agent inside, so `sh`,
   `put`, `get` and styles do not reach it (see [Windows](windows.md)).
 - The entitlement to run virtual machines: `scripts/sign` after every build.
@@ -21,11 +22,11 @@ What localix-twin needs, what it costs, and what it does not do yet.
 
 ## What it does not do yet
 
-- **Resuming in a second.** `twin down --suspend` saves a running macOS twin in about 2 s, but
-  the framework encrypts the saved state with a key in the Mac's Secure Enclave, and macOS gives
-  that key only to an unlocked session: while the Mac's screen is locked, the state cannot be
-  restored, so `twin up` drops it and boots the twin instead, in about 17 s. Resuming with the
-  screen unlocked is not checked yet.
+- **Resuming while the Mac is locked.** `twin down --suspend` saves a running macOS twin in
+  about 2 s and `twin up` resumes it in 2 to 3 s, but the framework encrypts the saved state with
+  a key in the Mac's Secure Enclave, and macOS gives that key only to an unlocked session: while
+  the Mac's screen is locked, the state cannot be restored, so `twin up` drops it and boots the
+  twin instead, in about 17 s.
 - **Ready images to download.** Every image is installed from Apple on the Mac that runs it (see
   [Images](images.md#sharing-images)).
 - **USB devices and real phones.** The framework does not pass USB devices to a guest. Phones are

@@ -9,8 +9,11 @@ screen protocol (RFB) as a state machine fed bytes in any split, keys and pointe
 and its scaling, style plans, the format of a machine on disk. The adapters perform what the core
 decides. The engine on Apple's Virtualization framework is the one crate with `unsafe` code.
 
-Engines and guest systems are strategies: `vz` runs a machine itself, `attach` takes any VNC
-screen someone else runs; styles are written per system, macOS and Linux today.
+Engines and guest systems are strategies: `vz` runs macOS and Linux machines itself, `emulator`
+runs an Android Virtual Device in Android's emulator, `simulator` runs an iPhone in Xcode's iOS
+Simulator, and `attach` takes any VNC screen someone else runs. Every engine serves its screen as
+VNC, so screenshots and input are the same code for all of them. Styles are written per system,
+macOS and Linux today.
 
 ## A machine on disk
 

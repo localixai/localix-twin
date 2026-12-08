@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Every twin records (T49): Linux, Android, iPhone, Windows and any attached screen are recorded
+  on this Mac from their screen's frames, at most `--fps` a second, into the same growing MP4 with
+  the acts beside it, so the live camera's film (`--camera`, `record camera`) works for them too.
+  A macOS twin still records inside the guest with the cursor and click rings. Before, every twin
+  but macOS answered `unsupported`.
 - A macOS image keeps its user's settings: `seed.sh` wrote the Setup Assistant's file as root
   and so made `~/Library/Preferences` root's, and the user could keep no setting of their own, so
   twins showed the desktop widgets and the default Dock. The folder is the user's now, `golden.sh`
@@ -21,8 +26,7 @@
   Simulator device in the twin's own device set, with Xcode's newest iOS; `twin up` boots it with
   no Simulator window and serves its screen, taps, swipes, a US hardware keyboard, and the home and
   lock buttons as `gohome` and `power`. Ready once the home screen and its icons are drawn. An
-  iPhone twin has no agent: `sh`, `put`, `get`, `style`, `record` and `down --suspend` are
-  `unsupported`.
+  iPhone twin has no agent: `sh`, `put`, `get`, `style` and `down --suspend` are `unsupported`.
 - An Android twin's first start makes the device dark and keeps it awake, each step best effort and written to the twin's log; it is ready once its screen is
   drawn, not at the end of the boot.
 - Android twins (T60, §12): `twin create <name> --os android [--from <device>]` copies an Android

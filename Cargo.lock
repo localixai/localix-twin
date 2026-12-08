@@ -264,6 +264,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-core-image",
  "objc2-core-media",
+ "objc2-core-video",
  "objc2-foundation",
  "objc2-uniform-type-identifiers",
 ]
@@ -621,6 +622,7 @@ dependencies = [
  "objc2-core-graphics",
  "objc2-core-image",
  "objc2-core-media",
+ "objc2-core-video",
  "objc2-foundation",
  "objc2-screen-capture-kit",
  "objc2-uniform-type-identifiers",

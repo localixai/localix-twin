@@ -23,8 +23,9 @@ The error's `code` says more: `usage`, `not_found`, `exists`, `invalid_name`, `u
 ## Twins
 
 - `twin create <name> --from <image> [--cpus n] [--memory MiB] [--display WxH[@ppi]]`: a new twin, a clone of the image, with a new network address. `--display` gives the clone another display, in pixels at 254 ppi unless `@ppi` says otherwise.
+- `twin create <name> --os macos|linux|android|ios [--from …]`: a twin of that system, from its newest image (Linux makes the `ubuntu` image the first time). For `android`, `--from` names an Android Virtual Device ([Android](android.md)); for `ios`, a device type such as `iPhone 17` ([iPhone](ios.md)).
 - `twin up <name> [--wait] [--timeout ms] [--share name=path[:ro],…] [--fresh]`: starts it. With `--wait`, returns once the guest's agent is up (default limit 120 s). `--share` gives the guest a folder of the host.
-- `twin down <name> [--suspend|--force]`: asks the guest to shut down; after 90 s without an answer, stops it. `--force` stops it at once, and the next boot is slower for it.
+- `twin down <name> [--suspend|--force]`: asks the guest to shut down; after 90 s without an answer, stops it. `--suspend` saves a macOS or Android twin as it runs, and the next `twin up` resumes it in 2 to 3 s. `--force` stops it at once, and the next boot is slower for it.
 - `twin list`: a table of every twin: its state (`running, ready`, `running, booting`, `stopped`, `unknown`), engine, OS, image, CPUs, memory, disk size, IP address and uptime.
 - `twin show <name>`: one twin in full: also its display, the disk's allocated blocks, MAC address, process, when it was made, whether a suspended state waits, its screen and agent. With `--json` both give the same facts under `machine`; times are seconds since the Unix epoch.
 - `twin rm <name>`: stops a running twin and deletes it.
@@ -51,6 +52,13 @@ pixel it pressed and the space it read.
 - `twin scroll <name> <x> <y> <dy> [--dx n]`: scrolls at the point.
 - `twin drag <name> <x1> <y1> <x2> <y2>`: presses, moves, releases.
 - `twin wait <name> [--idle ms] [--timeout ms]`: returns once the screen has been still for `--idle` ms. A blinking caret does not count as change.
+
+## Recording
+
+- `twin record start <name> --to <dir> [--fps n] [--no-cursor] [--clicks] [--codec h264|hevc] [--camera] [--zoom z] [--aspect a]`: records the screen into a new MP4 in `dir` on this Mac, at most `--fps` frames a second (60 unless told). The file grows as it records and plays even if cut off. A macOS twin records inside the guest at full Retina size, the cursor drawn and, with `--clicks`, a ring where a button goes down. Linux, Android, iPhone and Windows twins are recorded on this Mac from their screen, at its size, with no cursor or rings.
+- `twin record stop <name>`, `twin record status <name>`: ends it once the file is whole; how far it is.
+- `twin record camera <video> [--preset short|demo|square|screen]`: films a recording again through a live camera that comes in where things were clicked and typed, from the acts kept beside the video. Works the same for every system.
+- `twin record sheet <video>`: frames of a video in one PNG, to check a take.
 
 ## Commands in the twin
 

@@ -17,6 +17,10 @@ use twin_core::pixels::WANTED;
 use twin_core::rfb_wire::{self, ENCODINGS, Parse, Security, ServerInit};
 use twin_core::url::ScreenUrl;
 
+#[path = "screen_follow.rs"]
+mod follow;
+pub use follow::{Next, Waker};
+
 /// How long connecting and the handshake may take.
 const CONNECT: Duration = Duration::from_secs(4);
 

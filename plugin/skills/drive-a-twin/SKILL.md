@@ -19,9 +19,11 @@ are `twin_*` from the `twin` server of this plugin, and the same as the `twin` c
    `twin_create` with `os: "linux"` makes the Ubuntu image itself in about 45 seconds the first
    time. An Android twin, `os: "android"`, copies a device the person made in Android Studio
    (with none, ask them to make one); `twin_click` taps, `twin_drag` swipes, `twin_key` takes
-   `back`, `gohome` and `power`. An iPhone twin, `os: "ios"`, needs Xcode with the iOS platform;
-   it is driven by its screen alone (no `twin_sh`, no files), `twin_key` takes `gohome` and
-   `power`, and typing covers a US keyboard. A machine somebody else runs, Windows included, is recorded with `twin_attach`
+   `back`, `gohome` and `power`, and `twin_exec`, `twin_put` and `twin_get` work in the device.
+   An iPhone twin, `os: "ios"`, needs Xcode with the iOS platform; it is driven by its screen
+   alone (no `twin_exec`, no files), `twin_key` takes `gohome` and `power`, and typing covers a
+   US keyboard. Both are ready in about 10 seconds. A machine somebody else runs, Windows
+   included, is recorded with `twin_attach`
    (`vnc://:password@host:port`, and `agent` if it runs `twin guest serve`); see below.
 2. `twin_screenshot` first, always. Read the picture before acting: it is the only truth about
    what is on the screen. It is at most 1568 pixels on its longer side.
@@ -58,8 +60,10 @@ from elsewhere.
 
 `twin_down` stops a twin you started, `twin_rm`
 throws away one you made for the task. Leave the person's own twins as you found them. A Mac runs
-at most two virtual machines at once: when `twin_up` says the limit is reached, `twin_list` shows
-which of yours run.
+at most two macOS virtual machines at once (Linux, Android and iPhone twins do not count): when
+`twin_up` says the limit is reached, `twin_list` shows which of yours run. `twin_down` with
+`how: "suspend"` saves a running macOS or Android twin, and the next `twin_up` resumes it in
+about 2 to 3 seconds.
 
 ## Windows, and any other system
 
@@ -74,7 +78,7 @@ Arm under QEMU on this Mac); point the person there when they want a Windows twi
   skip the TPM check and the network; a local account; the virtio drivers with `pnputil`). Ask
   before you choose an account name or password for them.
 - **What works.** Every screen tool: `twin_screenshot`, `twin_click`, `twin_type`, `twin_key`,
-  `twin_scroll`, `twin_drag`, `twin_wait`, `twin_do`, recording. `cmd` alone is the Windows key:
+  `twin_scroll`, `twin_drag`, `twin_wait`, `twin_do`. `cmd` alone is the Windows key:
   open an app with `twin_key` `cmd`, `twin_type` its name, `twin_key` `return`, then `twin_wait`.
   `ctrl+c`, `ctrl+v` and `alt+f4` are Windows' own.
 - **Typing.** Only ASCII reaches Windows, and only right when its keyboard layout is English
@@ -109,9 +113,9 @@ twin asks whether it may. That dialog is on the twin's screen, not the person's:
 screenshot, click its Allow button, and the step that waited goes on. A twin made from a prepared
 image has these answered already.
 
-After every boot macOS shows a banner, "App Background Activity: twin can run in the background",
-at the top right. It stays until dismissed: before a screenshot someone will see, click it to
-open the stack, then click **Clear** beside its title.
+A twin of a prepared image shows no "App Background Activity" banner. If one is at the top
+right anyway (an image made before, or a new agent build), click it to open the stack, then click
+**Clear** beside its title before a screenshot someone will see.
 
 ## When something fails
 

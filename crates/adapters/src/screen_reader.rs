@@ -58,6 +58,11 @@ pub struct State {
     pub requested: bool,
     /// What recent updates showed, so a blinking caret does not count as change.
     pub flicker: Flicker,
+    /// Updates that drew pixels or resized the screen, counted, so a recorder takes each picture
+    /// once, flicker included.
+    pub drawn: u64,
+    /// Wakes asked for by a [`crate::screen::Waker`], counted, so a waiting recorder hears them.
+    pub nudges: u64,
 }
 
 impl State {
@@ -71,6 +76,8 @@ impl State {
             failure: None,
             requested: false,
             flicker: Flicker::new(),
+            drawn: 0,
+            nudges: 0,
         }
     }
 }
@@ -89,6 +96,7 @@ pub fn run_reader(mut stream: TcpStream, mut buf: Vec<u8>, shared: &Shared) {
 struct Update {
     changed: bool,
     resized: bool,
+    drew: bool,
 }
 
 fn read_loop(stream: &mut TcpStream, buf: &mut Vec<u8>, shared: &Shared) -> Failure {
@@ -130,6 +138,7 @@ fn handle(event: Event<'_>, update: &mut Update, shared: &Shared) -> Result<(), 
         Event::Raw { x, y, w, h, data } => {
             let mut st = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
             st.frame.apply_raw(x, y, w, h, data)?;
+            update.drew = true;
             update.changed |= st.flicker.is_new((x, y, w, h), data);
         }
         Event::DesktopSize { width, height } => {
@@ -148,6 +157,9 @@ fn handle(event: Event<'_>, update: &mut Update, shared: &Shared) -> Result<(), 
             let mut st = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
             if update.changed || update.resized {
                 st.last_change = Some(now());
+            }
+            if update.drew || update.resized {
+                st.drawn += 1;
             }
             if st.frame.complete() {
                 st.ready = true;

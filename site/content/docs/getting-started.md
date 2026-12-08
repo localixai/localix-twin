@@ -57,6 +57,16 @@ twin create box --os linux && twin up box --wait
 The first time, this makes the `ubuntu` image from Ubuntu's cloud image in about 45 seconds; every
 twin after starts in about 2. See [Images](images.md#linux).
 
+### Or a phone
+
+```sh
+twin create pixel --os android && twin up pixel --wait   # a copy of an Android Studio device
+twin create iphone --os ios && twin up iphone --wait     # a device of Xcode's iOS Simulator
+```
+
+Both need their own tools on the Mac (Android Studio with a device, Xcode with the iOS platform)
+and are ready in about 10 seconds. See [Android](android.md) and [iPhone](ios.md).
+
 ## Make a twin
 
 ```sh
@@ -78,5 +88,6 @@ claude plugin marketplace add localixai/localix-twin
 claude plugin install localix-twin@localix-twin
 ```
 
-The plugin starts `twin mcp` and gives Claude two skills, driving a twin and styling one. See
+The plugin starts `twin mcp` and gives Claude three skills: driving a twin, styling one, and
+recording a demo. See
 [Agents](agents.md).

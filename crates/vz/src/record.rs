@@ -31,7 +31,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 /// How long a framework may take to answer a start, a stop or a finish.
-const ANSWER: Duration = Duration::from_secs(15);
+pub(crate) const ANSWER: Duration = Duration::from_secs(15);
 /// A segment's length: how often the file grows.
 const SEGMENT_SECONDS: i64 = 1;
 /// `kCVPixelFormatType_32BGRA`, what the encoder takes without a conversion.
@@ -251,7 +251,7 @@ fn any(o: &NSObject) -> &AnyObject {
 }
 
 /// The writer and its one video input, its segments going to `segments`.
-fn writer(
+pub(crate) fn writer(
     spec: RecordSpec,
     w: u32,
     h: u32,

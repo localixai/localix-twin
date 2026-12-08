@@ -1,6 +1,7 @@
 // T49 record start, stop, status into a folder on this Mac; T50 the agent's record stream;
 // T51 the acts kept while recording and the live camera's film.
-// A fake agent streams the video so no real screen is captured here.
+// A fake agent streams a macOS twin's video; a twin with no macOS agent is recorded from a fake
+// screen by this Mac's own encoder.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
@@ -122,13 +123,62 @@ test('record: the agent failing before any byte fails start and leaves no file',
   assert.deepEqual(json(await run(['record', 'status', 'demo'])), { recording: false })
 })
 
-test('record: a twin with no agent is unsupported', T, async (t) => {
+// A twin with no macOS agent is recorded on this Mac from its screen's frames (T49).
+async function screenTwin(t, { changes, os, agent } = {}) {
   const s = scope(t)
   const home = s.tmp()
-  const rfb = await startRfb({ width: 400, height: 300 })
+  const rfb = await startRfb({ width: 400, height: 300, changes })
   s.defer(() => rfb.close())
-  await attach(home, 'demo', rfb.url())
-  failsWith(await twin(['record', 'start', 'demo', '--to', s.tmp(), '--json'], { home }), 'unsupported')
+  await attach(home, 'demo', rfb.url(), { agent, os })
+  const run = (args) => twin([...args, '--json'], { home })
+  return { s, rfb, run, out: join(s.tmp(), 'videos') }
+}
+
+const isMp4 = (path) => readFileSync(path).subarray(4, 8).toString('latin1') === 'ftyp'
+
+test('T49: a twin with no agent is recorded from its screen, each change at most --fps a second', T, async (t) => {
+  const { run, out } = await screenTwin(t, { changes: { every: 20 } })
+  const start = await run(['record', 'start', 'demo', '--to', out, '--fps', '10'])
+  ok(start)
+  const { path } = json(start)
+  assert.match(path.slice(out.length + 1), /^demo-\d{8}T\d{6}Z\.mp4$/)
+  assert.ok(statSync(path).size > 0, 'the first bytes are there when start returns')
+  assert.equal(json(await run(['record', 'status', 'demo'])).recording, true)
+  failsWith(await run(['record', 'start', 'demo', '--to', out]), 'exists', 1)
+  await new Promise((r) => setTimeout(r, 2000))
+  const done = json(await run(['record', 'stop', 'demo']))
+  assert.equal(done.path, path)
+  assert.equal(done.bytes, statSync(path).size, 'the file is whole when stop answers')
+  assert.ok(isMp4(path), 'an MP4 file')
+  const seconds = done.ms / 1000
+  assert.ok(seconds >= 1.5, `it lasts until the stop: ${done.ms} ms`)
+  assert.ok(done.frames >= 10, `the screen changed 50 times a second: ${done.frames} frames`)
+  assert.ok(done.frames <= 10 * seconds + 3, `at most --fps 10: ${done.frames} in ${done.ms} ms`)
+  assert.deepEqual(json(await run(['record', 'status', 'demo'])), { recording: false })
+  failsWith(await run(['record', 'stop', 'demo']), 'not_found', 3)
+})
+
+test('T49: a still screen is written again, so start answers and the file grows', T, async (t) => {
+  const { run, out } = await screenTwin(t)
+  const began = Date.now()
+  const { path } = json(await run(['record', 'start', 'demo', '--to', out, '--codec', 'hevc']))
+  assert.ok(Date.now() - began < 6000, 'start answers within seconds on a still screen')
+  const first = statSync(path).size
+  await new Promise((r) => setTimeout(r, 2500))
+  assert.ok(statSync(path).size > first, 'the file grows while the screen is still')
+  const done = json(await run(['record', 'stop', 'demo']))
+  assert.ok(isMp4(path))
+  assert.ok(done.frames >= 2, `the still picture repeats: ${done.frames} frames`)
+})
+
+test('T49: a Linux twin is recorded on this Mac even with an agent, which is never asked', T, async (t) => {
+  const s = scope(t)
+  const agent = await fakeAgent(s)
+  const { run, out } = await screenTwin(t, { os: 'linux', agent: agent.url, changes: { every: 50 } })
+  const { path } = json(await run(['record', 'start', 'demo', '--to', out]))
+  const done = json(await run(['record', 'stop', 'demo']))
+  assert.ok(isMp4(path) && done.frames >= 1)
+  assert.deepEqual(agent.state.requests, [], 'the agent records only on macOS')
 })
 
 test('record: the pump ending closes the stream, and the agent stops', T, async (t) => {

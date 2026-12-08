@@ -46,6 +46,10 @@ mod ready;
 #[cfg(target_os = "macos")]
 mod record;
 #[cfg(target_os = "macos")]
+mod record_host;
+#[cfg(target_os = "macos")]
+pub use record_host::FrameEncoder;
+#[cfg(target_os = "macos")]
 mod record_objc;
 #[cfg(target_os = "macos")]
 pub use record::{Recording, record};
@@ -70,8 +74,8 @@ pub use mainloop::run_on_main;
 mod stub;
 #[cfg(not(target_os = "macos"))]
 pub use stub::{
-    Event, Frame, Machine, Recording, Simulator, State, Touch, create_aux, duration_ms, film,
-    latest, load, new_machine_id, record, run_on_main, stills, supported,
+    Event, Frame, FrameEncoder, Machine, Recording, Simulator, State, Touch, create_aux,
+    duration_ms, film, latest, load, new_machine_id, record, run_on_main, stills, supported,
 };
 
 /// A failure of the framework or the OS, in words.

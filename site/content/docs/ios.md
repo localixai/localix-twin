@@ -43,6 +43,15 @@ Cyrillic or an emoji, is skipped.
 Screenshots come at the device's full resolution (1206 by 2622 on an iPhone 18 Pro), scaled to
 1568 pixels on the longer side unless you ask for more with `--scale 1` or `--max`.
 
+To record a demo, `twin record` writes the screen into an MP4 on this Mac, every tap and swipe kept
+beside it for the live camera's zoom:
+
+```sh
+twin record start phone --to ~/Movies --fps 30
+twin record stop phone
+twin record camera ~/Movies/phone-*.mp4 --preset short
+```
+
 ## Stop it
 
 `twin down phone` shuts the device down, and `twin rm phone` removes it with the twin.
@@ -52,5 +61,5 @@ Screenshots come at the device's full resolution (1206 by 2622 on an iPhone 18 P
 - Commands and files: `twin sh`, `exec`, `put` and `get` need an agent, and an iPhone twin has
   none.
 - Suspending: `twin down --suspend` is refused, so a twin boots each time.
-- Styles and recording: `twin style apply` and `twin record` are for macOS and Linux.
+- Styles: `twin style apply` is for macOS and Linux.
 - A real iPhone: twin runs simulated devices only.

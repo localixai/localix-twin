@@ -1,7 +1,7 @@
 # Windows, by its screen
 
 twin drives any machine whose screen speaks VNC, Windows included: screenshots, clicks, typing,
-key combinations, waits and recordings work on it as on any twin. twin does not install Windows
+key combinations, waits and recording work on it as on any twin. twin does not install Windows
 and runs no agent inside it, so you set the machine up once yourself. This page does it with
 Windows 11 on Arm under QEMU on Apple's hypervisor on this Mac; any VM with a VNC server, or a
 PC on the network, is attached the same way (step 3).
@@ -57,7 +57,7 @@ twin screenshot win
 ```
 
 From here twin, or an agent through `twin mcp`, drives it: `twin click`, `twin type`, `twin key`
-(`cmd` is the Windows key, `ctrl+c` is Control), `twin wait`, `twin record`.
+(`cmd` is the Windows key, `ctrl+c` is Control), `twin wait`, `twin do`.
 
 Keep Windows' keyboard layout English (US). QEMU's screen turns each character into the key that
 types it on a US keyboard, so another layout types some symbols wrong (on English (UK), `@` comes

@@ -37,5 +37,6 @@ The image turns off what nobody at the screen uses; `services` turns one back on
 when a task needs it: `spotlight` (indexing and search), `siri`, `photos`, `widgets`,
 `suggestions`, `home`, `calls`, `intelligence`, `timeMachine`. Indexing comes back at once, the
 rest from the next login (`twin_down`, then `twin_up`).
-Linux twins support packages, files, run, appearance and wallpaper (GNOME); the rest says
-`unsupported` and names the field.
+A Linux twin styles its Xfce desktop: packages (apt), files, run, appearance, wallpaper, desktop
+icons and resolution; the dock, accent, menu bar clock and services are macOS's and say
+`unsupported`, naming the field. Android and iPhone twins are not styled.

@@ -147,6 +147,41 @@ pub fn record(_: crate::RecordSpec, _: crate::Sink) -> Result<Recording, VzError
     Err(VzError::new("recording the screen needs macOS"))
 }
 
+/// An encoder of frames; there is none elsewhere than macOS.
+pub struct FrameEncoder;
+
+impl FrameEncoder {
+    /// Recording needs macOS.
+    ///
+    /// # Errors
+    /// Always.
+    pub fn new(_: crate::Codec, _: u32, _: u32, _: u32, _: crate::Sink) -> Result<Self, VzError> {
+        Err(VzError::new("recording the screen needs macOS"))
+    }
+
+    /// Never reached.
+    #[must_use]
+    pub const fn size(&self) -> (u32, u32) {
+        (0, 0)
+    }
+
+    /// Never reached.
+    ///
+    /// # Errors
+    /// Always.
+    pub fn push(&mut self, _: &[u8], _: u32, _: u32, _: usize, _: u64) -> Result<bool, VzError> {
+        Err(VzError::new("recording the screen needs macOS"))
+    }
+
+    /// Never reached.
+    ///
+    /// # Errors
+    /// Always.
+    pub fn finish(self) -> Result<crate::RecordStats, VzError> {
+        Err(VzError::new("recording the screen needs macOS"))
+    }
+}
+
 /// Filming through a camera needs macOS.
 ///
 /// # Errors

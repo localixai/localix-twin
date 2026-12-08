@@ -31,7 +31,7 @@
 </p>
 
 <p align="center">
-  <img src="assets/shot-dark.png" width="860" alt="A twin running macOS with the lab's dark wallpaper and a note open in TextEdit, pictured from the host by twin screenshot">
+  <img src="assets/oses.jpg" width="860" alt="Four twins pictured by twin screenshot: Ubuntu 24.04 with a terminal, macOS 26 with Finder open on its apps, Android 17 and an iPhone with iOS 27 on their home screens">
 </p>
 
 An agent that tests a desktop app on your own screen takes your focus, needs your permissions and
@@ -129,11 +129,8 @@ install -d ~/.local/bin && install target/release/twin ~/.local/bin/
 ## What it does
 
 One `twin` for four systems: macOS and Ubuntu as virtual machines, Android in its emulator and
-iPhone in Xcode's Simulator. Each picture is a fresh twin taken with `twin screenshot`:
-
-<p align="center">
-  <img src="assets/oses.jpg" width="860" alt="Four twins pictured by twin screenshot: Ubuntu 24.04 with a terminal, macOS 26 with Finder open on its apps, Android 17 and an iPhone with iOS 27 on their home screens">
-</p>
+iPhone in Xcode's Simulator. The picture at the top is four fresh twins, each taken with
+`twin screenshot`.
 
 | Feature | What you get |
 | --- | --- |
@@ -141,7 +138,7 @@ iPhone in Xcode's Simulator. Each picture is a fresh twin taken with `twin scree
 | **Steers** | Clicks, drags, the wheel, typing and key chords like `cmd+shift+4`. `twin do` runs a list of steps in one call. |
 | **Runs commands** | `twin sh` runs a command line in the guest and streams its output back in milliseconds; `put` and `get` move files and whole folders. |
 | **Waits** | `twin wait` returns once the screen has stopped changing, judged from the updates it sends, with no fixed delay. |
-| **Records video** | `twin record` writes the screen into an MP4 at full Retina size and up to 60 frames a second. `--camera` adds a second cut that zooms in where something is clicked or typed. |
+| **Records video** | `twin record` writes any twin's screen into an MP4, up to 60 frames a second: a Mac at full Retina size from inside, Linux, Android, iPhone and Windows from their screen. `--camera` adds a second cut that zooms in where something is clicked or typed. |
 | **Styles it** | A profile sets the theme, accent, wallpaper, Dock, display and packages, so screenshots look clean. `twin style plan` shows the steps first. |
 | **Keeps count** | `twin list` and `twin show` give every twin's state, image, size, IP address and uptime. |
 
@@ -154,7 +151,7 @@ and `twin bench` measures them.
 ```sh
 twin create work --from tahoe            # an instant copy-on-write clone of the image
 twin create box --os linux               # or: the newest image of an OS
-twin up work --wait                      # answers once macOS inside is up, in 20 to 35 s
+twin up work --wait                      # answers once macOS inside is up, in about 20 s
 twin screenshot work --max 1200          # prints the PNG's path
 twin click work 412 230                  # in that screenshot's pixels
 twin type work "hello" && twin key work cmd+s
@@ -170,7 +167,7 @@ Every command takes `--json` and then prints exactly one JSON value. A failure c
 
 ## Example: a macOS runner for GitHub Actions
 
-A twin is a clean Mac for one CI job: it is up in 20 to 35 seconds, with Xcode's command line
+A twin is a clean Mac for one CI job: it is up in about 20 seconds, with Xcode's command line
 tools, Homebrew, Node, Bun and Python already in it, and it is thrown away after the job with
 whatever the job left behind. With `gh` signed in on the host:
 
@@ -212,21 +209,25 @@ for pictures, and recording a demo with the live camera. See [Agents](https://tw
 ```mermaid
 flowchart LR
   you["You or an agent"] --> twin["twin<br/>CLI · MCP"]
-  twin -->|"VNC: screen, clicks, keys"| vm["macOS twin<br/>Virtualization framework"]
+  twin -->|"VNC: screen, clicks, keys"| vm["macOS or Linux twin<br/>Virtualization framework"]
   twin -->|"vsock: commands, files, video"| agent["twin's agent<br/>in the guest"]
   agent --- vm
+  twin -->|"VNC from gRPC"| android["Android twin<br/>Android's emulator"]
+  twin -->|"VNC from the Simulator"| iphone["iPhone twin<br/>Xcode's iOS Simulator"]
 ```
 
-`twin` runs each twin with Apple's Virtualization framework, as a copy-on-write clone of one
-image. Screen work (screenshots, clicks, typing) goes through the VM's own VNC server from the
+`twin` runs each macOS or Linux twin with Apple's Virtualization framework, as a copy-on-write
+clone of one image. An Android twin is a copy-on-write clone of a device of Android's emulator,
+and an iPhone twin a device of Xcode's iOS Simulator; twin serves both screens as VNC too, so every
+screen command is the same. Screen work (screenshots, clicks, typing) goes through the VM's own VNC server from the
 host, so it needs no permissions anywhere. Commands, files and video go to twin's agent in the
 guest over a virtual socket, with no window and no typing on its screen. `twin attach` drives a
 machine somebody else runs: a VM in UTM or Parallels, a cloud Mac, a Linux box with a VNC server.
 The rest is in [How it works](https://twin.localix.ai/docs/how-it-works).
 
 Any other OS is driven by its screen. Windows, for one: run it in a VM with a VNC server and
-`twin attach win --screen vnc://...`; screenshots, clicks, typing and recording work as on any
-twin. [Windows by its screen](https://twin.localix.ai/docs/windows) shows a Windows 11 on Arm VM under QEMU on this Mac.
+`twin attach win --screen vnc://...`; screenshots, clicks, typing and waits work as on any
+twin, recording included. [Windows by its screen](https://twin.localix.ai/docs/windows) shows a Windows 11 on Arm VM under QEMU on this Mac.
 
 ## Documentation
 
@@ -237,6 +238,9 @@ twin. [Windows by its screen](https://twin.localix.ai/docs/windows) shows a Wind
 | [Commands](https://twin.localix.ai/docs/commands) | Every command, its flags and its exit codes |
 | [Agents](https://twin.localix.ai/docs/agents) | The MCP server and the Claude Code plugin |
 | [How it works](https://twin.localix.ai/docs/how-it-works) | The engine, the screen, the agent and how a twin stops |
+| [Android](https://twin.localix.ai/docs/android) | Android twins: what a device needs, what works, suspend and resume |
+| [iPhone](https://twin.localix.ai/docs/ios) | iPhone twins: Xcode's Simulator, taps, keys and what has no agent |
+| [Windows by its screen](https://twin.localix.ai/docs/windows) | A Windows 11 on Arm VM under QEMU, attached by its screen |
 | [Limits](https://twin.localix.ai/docs/limits) | What it needs, what it costs, what it does not do yet |
 | [Contract](docs/CONTRACT.md) | Every behaviour with its id; the acceptance tests are written against it |
 | [Changelog](CHANGELOG.md) | What changed in each release |
@@ -318,7 +322,7 @@ screenshots and waits work; it runs no agent, so there is no `twin sh` in it. Se
 
 By its screen. twin does not install Windows or run an agent in it: you run Windows in a VM with a
 VNC server (Windows 11 on Arm under QEMU on this Mac is one way), and `twin attach` gives you and
-your agent screenshots, clicks, typing, keys, waits and recordings. Commands and files go over
+your agent screenshots, clicks, typing, keys and waits. Commands and files go over
 Windows' own SSH server. [Windows by its screen](https://twin.localix.ai/docs/windows) walks
 through it; an agent can do the Windows Setup clicks itself once the machine is started.
 

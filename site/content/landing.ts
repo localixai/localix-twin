@@ -145,7 +145,7 @@ const CARDS: Card[] = [
   {
     tag: 'Agents',
     title: 'For any agent, through MCP',
-    text: '`twin mcp` serves every command as a tool: list, show, create, up, down, rm, images, screenshot, click, type, key, scroll, drag, wait, exec, put, get, style. A screenshot comes back as a picture. The Claude Code plugin is the first client, with skills on how to drive a twin.',
+    text: '`twin mcp` serves every command as a tool: list, show, create, up, down, rm, images, screenshot, click, move, type, key, scroll, drag, wait, do, exec, put, get, style, permissions, record. A screenshot comes back as a picture. The Claude Code plugin is the first client, with skills on how to drive a twin, style one and record a demo.',
     links: [{ href: `${DOCS}/agents`, label: 'Agents and the plugin' }],
   },
   {
@@ -171,7 +171,7 @@ const CARDS: Card[] = [
   {
     tag: 'Honest',
     title: 'What it needs, and what it doesn’t do yet',
-    text: 'A Mac with Apple silicon. Apple allows two macOS guests at a time on one Mac. A running twin holds its memory plus about 1.5 GB on the host. Saving a running twin to resume it in a second does not work yet.',
+    text: 'A Mac with Apple silicon. Apple allows two macOS guests at a time on one Mac. A running twin holds its memory plus about 1.5 GB on the host. A suspended macOS twin resumes in 2 to 3 seconds, but only while the Mac is unlocked; otherwise it boots again.',
     links: [{ href: `${DOCS}/limits`, label: 'Limits' }],
   },
 ];

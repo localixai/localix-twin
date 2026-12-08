@@ -46,6 +46,15 @@ twin key phone back                       # also gohome, power
 twin wait phone --idle 800
 ```
 
+To record a demo, `twin record` writes the screen into an MP4 on this Mac, every tap and swipe kept
+beside it for the live camera's zoom:
+
+```sh
+twin record start phone --to ~/Movies --fps 30
+twin record stop phone
+twin record camera ~/Movies/phone-*.mp4 --preset short
+```
+
 Commands run in the device's shell as Android's `shell` user, and files are copied to and from
 any folder that user can write, such as `/data/local/tmp` or `/sdcard`:
 
@@ -63,6 +72,5 @@ as they were.
 ## What it does not do
 
 - Styles: `twin style apply` and the screen permissions are for macOS and Linux.
-- Recording the screen: `twin record` needs a macOS guest.
 - Installing Android: twin uses the devices you already have and does not download system images.
 - A real phone: twin runs emulated devices only. For iPhone, see [iPhone](ios.md).
