@@ -111,9 +111,15 @@ pub fn clone_avd(home: &Path, from: &str, vm: &Path) -> Result<(), Failure> {
     }
     fs::create_dir_all(vm).map_err(|e| io("cannot make", vm, &e))?;
     let dst = vm.join(format!("{DEVICE}.avd"));
-    // `cp -c` clones each file (APFS clonefile): no space is taken until the copy differs.
-    let out = Command::new("/bin/cp")
-        .arg("-c")
+    // macOS's `cp -c` clones each file (APFS clonefile): no space is taken until the copy
+    // differs. Elsewhere (CI's Linux) GNU cp shares blocks where the file system can.
+    let clone = if cfg!(target_os = "macos") {
+        "-c"
+    } else {
+        "--reflink=auto"
+    };
+    let out = Command::new("cp")
+        .arg(clone)
         .arg("-R")
         .arg(&src)
         .arg(&dst)
