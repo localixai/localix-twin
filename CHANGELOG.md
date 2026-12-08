@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A guest's `unsupported` and `exists` reach the host as they were sent (§4): a Linux twin's
+  `twin permissions` and `twin record start` failed as `guest` instead of `unsupported`.
+- The plugin's launcher is `plugin/scripts/twin-mcp` (T36), out of `bin/`: claude.ai refuses a
+  plugin with files in `bin/`, and `claude plugin validate --strict` fails on it.
 - Any other OS, Windows included, is driven by its screen alone (T5, §11): `twin attach <name>
   --screen vnc://...` gives screenshots, clicks, typing and recording, with nothing installed in
   the guest. [Windows by its screen](https://twin.localix.ai/docs/windows) shows a Windows 11 on Arm VM under QEMU on this Mac.

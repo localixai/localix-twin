@@ -5,7 +5,7 @@
       "type": "stdio",
       "command": "sh",
       "args": [
-        "${PLUGIN_ROOT}/bin/twin-mcp"
+        "${PLUGIN_ROOT}/scripts/twin-mcp"
       ]
     }
   }

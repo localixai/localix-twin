@@ -1,5 +1,5 @@
 // §8 the plugin, the engine's first client: T35 the dual package in plugin/ (Agent Plugins
-// Extended §18.3), the repository's marketplace pointing at it; T36 the launcher plugin/bin/twin-mcp.
+// Extended §18.3), the repository's marketplace pointing at it; T36 the launcher plugin/scripts/twin-mcp.
 // The launcher is started exactly as each MCP file declares it, with the placeholders expanded.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -40,18 +40,18 @@ test('plugin: the repository is a marketplace whose entry is plugin/', T, () => 
   assert.ok(['./plugin', './plugin/'].includes(source), `the entry's source is plugin/: ${JSON.stringify(entry.source)}`)
 })
 
-test('plugin: .mcp.json and mcp.json declare the server twin started by bin/twin-mcp', T, () => {
+test('plugin: .mcp.json and mcp.json declare the server twin started by scripts/twin-mcp', T, () => {
   const claude = read('.mcp.json').mcpServers?.twin
   const core = read('mcp.json').mcpServers?.twin
   assert.ok(claude, '.mcp.json declares twin')
   assert.ok(core, 'mcp.json declares twin')
   const cs = JSON.stringify(claude)
   const ks = JSON.stringify(core)
-  assert.ok(cs.includes('bin/twin-mcp') && cs.includes('${CLAUDE_PLUGIN_ROOT}'), cs)
-  assert.ok(ks.includes('bin/twin-mcp') && !ks.includes('CLAUDE_'), ks)
+  assert.ok(cs.includes('scripts/twin-mcp') && cs.includes('${CLAUDE_PLUGIN_ROOT}'), cs)
+  assert.ok(ks.includes('scripts/twin-mcp') && !ks.includes('CLAUDE_'), ks)
   assert.ok(!('cwd' in claude) && !('cwd' in core), 'no cwd: the server does not depend on its working directory')
-  const exe = statSync(join(PLUGIN, 'bin', 'twin-mcp'))
-  assert.ok(exe.mode & 0o111, 'bin/twin-mcp is executable')
+  const exe = statSync(join(PLUGIN, 'scripts', 'twin-mcp'))
+  assert.ok(exe.mode & 0o111, 'scripts/twin-mcp is executable')
 })
 
 test('plugin: skills live in skills/<name>/SKILL.md with only the portable frontmatter', T, () => {
@@ -96,7 +96,7 @@ function launch(form, root, data) {
 // A plugin root holding only the launcher (no ../target/ to fall back on).
 function bareRoot(s) {
   const root = s.tmp('plugin-')
-  cpSync(join(PLUGIN, 'bin'), join(root, 'bin'), { recursive: true })
+  cpSync(join(PLUGIN, 'scripts'), join(root, 'scripts'), { recursive: true })
   return root
 }
 

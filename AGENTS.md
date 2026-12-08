@@ -24,7 +24,7 @@ code is wrong; a change of behaviour changes the contract first.
 | `tests/acceptance/` | The contract's exam: Node, no dependencies, run by `node scripts/score.mjs` |
 | `bench/budgets.json` | What `twin bench` holds the release build to (T37) |
 | `.claude-plugin/marketplace.json` | The marketplace at the root: one entry, `./plugin` |
-| `plugin/` | The plugin: its two forms (`.claude-plugin/plugin.json`, `plugin.json`, `.mcp.json`, `mcp.json`, kept equal), `bin/twin-mcp` (starts `twin mcp`: `$TWIN_BIN`, `twin` on PATH, then `target/release/twin`), `skills/` (driving a twin, styling one) |
+| `plugin/` | The plugin: its two forms (`.claude-plugin/plugin.json`, `plugin.json`, `.mcp.json`, `mcp.json`, kept equal), `scripts/twin-mcp` (starts `twin mcp`: `$TWIN_BIN`, `twin` on PATH, then `target/release/twin`), `skills/` (driving a twin, styling one) |
 | `images/macos/` | The steps of the one ready image, carried in `twin` and run by `image install` and `image prepare` (T43): `seed.sh` (as root at the first boot: the user, autologin, the agent, `lean.sh` kept in the guest), `golden.sh`, `lean.sh` (also `lean.sh on <group>`, a profile's `services`, T45), `dev.sh`, the wallpaper; `permissions.sh` asks for the agent's permissions on the screen of an image made otherwise (T41) |
 | `site/` | twin.localix.ai, from the lab's site template; its own `AGENTS.md` and `README.md` hold there |
 | `twin.entitlements`, `scripts/sign` | The virtualization entitlement and the ad hoc signing a `twin` that runs VMs needs |

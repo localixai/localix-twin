@@ -1,7 +1,7 @@
 //! Requests read; answers carry their id.
 
-use super::{Op, Request, error_answer};
-use crate::code::Failure;
+use super::{Op, Request, answer_failure, error_answer};
+use crate::code::{Code, Failure};
 use serde_json::json;
 
 #[test]
@@ -28,4 +28,21 @@ fn errors_answer_under_the_id() {
         v,
         json!({"id": 7, "error": {"code": "usage", "message": "x"}})
     );
+}
+
+#[test]
+fn the_codes_an_agent_answers_come_back_as_they_were_sent() {
+    for code in [
+        Code::Timeout,
+        Code::Usage,
+        Code::Exists,
+        Code::Unsupported,
+        Code::Guest,
+    ] {
+        let sent = error_answer(&json!(7), &Failure::new(code, "m"));
+        assert_eq!(answer_failure(&sent).map(|f| f.code), Some(code));
+    }
+    let other = json!({ "id": 7, "error": { "code": "engine", "message": "m" } });
+    assert_eq!(answer_failure(&other).map(|f| f.code), Some(Code::Guest));
+    assert_eq!(answer_failure(&json!({ "id": 7, "ok": true })), None);
 }

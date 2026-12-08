@@ -176,11 +176,11 @@ A profile is JSON. Every field is optional; unknown fields are `usage`.
 - **T35** The engine comes first; the plugin is its first client, in `plugin/`, a dual package
   (Agent Plugins Extended §18.3): `plugin/.claude-plugin/plugin.json` and `plugin/plugin.json` with
   the same name `localix-twin`, version and description; `plugin/.mcp.json` and `plugin/mcp.json`
-  declaring the server `twin` started by `bin/twin-mcp` with paths passed as arguments; skills
+  declaring the server `twin` started by `scripts/twin-mcp` with paths passed as arguments; skills
   under `plugin/skills/<name>/SKILL.md` using only the portable frontmatter. The repository's
   `.claude-plugin/marketplace.json` lists it with source `./plugin`.
   `claude plugin validate plugin --strict` and `claude plugin validate . --strict` pass.
-- **T36** `plugin/bin/twin-mcp` finds the binary (`$TWIN_BIN`, then `twin` on `PATH`, then the
+- **T36** `plugin/scripts/twin-mcp` finds the binary (`$TWIN_BIN`, then `twin` on `PATH`, then the
   checkout's `target/release/twin`) and execs `twin mcp`; with none found it prints how to install
   it on stderr and exits 1.
 

@@ -253,13 +253,16 @@ pub fn error_answer(id: &Value, f: &Failure) -> Value {
     )
 }
 
-/// Reads an answer's error back into a failure, when it carries one.
+/// Reads an answer's error back into a failure, when it carries one. The codes an agent answers
+/// (§4: `timeout`, `usage`, `exists`, `unsupported`) keep their name; any other is `guest`.
 #[must_use]
 pub fn answer_failure(v: &Value) -> Option<Failure> {
     let e = v.get("error")?;
     let code = match e.get("code").and_then(Value::as_str) {
         Some("timeout") => Code::Timeout,
         Some("usage") => Code::Usage,
+        Some("exists") => Code::Exists,
+        Some("unsupported") => Code::Unsupported,
         _ => Code::Guest,
     };
     let message = e
