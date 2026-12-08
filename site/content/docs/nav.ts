@@ -6,7 +6,7 @@ const docs: DocsConfig = {
   index: {
     title: 'localix-twin docs',
     description:
-      'How to build twin, install macOS from Apple or Ubuntu, make and drive a twin from a terminal or an agent, attach Windows by its screen, and what it cannot do yet.',
+      'How to build twin, install macOS from Apple or Ubuntu, make and drive a twin from a terminal or an agent, run Android, attach Windows by its screen, and what it cannot do yet.',
   },
   groups: [
     {
@@ -16,8 +16,8 @@ const docs: DocsConfig = {
     },
     {
       title: 'Use',
-      blurb: 'Every command, how an agent drives a twin through MCP, and Windows by its screen.',
-      pages: ['commands', 'agents', 'windows'],
+      blurb: 'Every command, how an agent drives a twin through MCP, Android, and Windows by its screen.',
+      pages: ['commands', 'agents', 'android', 'windows'],
     },
     {
       title: 'Inside',

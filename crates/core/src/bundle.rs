@@ -167,6 +167,9 @@ impl TryFrom<BundleJson> for Bundle {
             (Ok(Os::Linux), _, _) => {
                 return Err("only a macOS machine has a hardwareModel and a machineId".into());
             }
+            (Ok(Os::Android), _, _) => {
+                return Err("an Android twin is an emulator's device, not a VM bundle".into());
+            }
             (Err(e), _, _) => return Err(e.message),
         };
         Ok(Self {

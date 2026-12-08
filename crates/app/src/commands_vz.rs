@@ -37,6 +37,7 @@ pub(crate) fn run_machine(home: PathBuf, a: &Args) -> Result<Done, Failure> {
     let opts = Options {
         fresh: a.has("--fresh"),
         shares: shares(a),
+        guest_linux: guest_linux(),
     };
     let json = a.json;
     let who = name.clone();
@@ -66,6 +67,12 @@ pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
     let os = a.value("--os").map(Os::parse).transpose()?;
     match os {
         Some(Os::Linux) => return install_linux(home, a, &name, bare),
+        Some(Os::Android) => {
+            return Err(Failure::new(
+                Code::Unsupported,
+                "Android twins are made from Android Virtual Devices: `twin create <name> --os android [--from <device>]`",
+            ));
+        }
         Some(Os::Macos) | None => {}
     }
     let n = |flag: &str, default: u64| {

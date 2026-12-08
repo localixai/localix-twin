@@ -106,6 +106,9 @@ impl Twins {
         linux: &LinuxInstall,
         say: &dyn Fn(&str),
     ) -> Result<(Record, String), Failure> {
+        if os == Some(Os::Android) || from.is_some_and(|f| self.is_android_twin(f)) {
+            return self.create_android(name, from);
+        }
         let from = match (from, os) {
             (Some(f), _) => f.to_owned(),
             (None, Some(os)) => self.image_for(os, linux, say)?,
@@ -147,6 +150,10 @@ impl Twins {
             Os::Macos => Err(Failure::new(
                 Code::NotFound,
                 "no macOS image yet: `twin image install tahoe` makes one (about 30 minutes, once)",
+            )),
+            Os::Android => Err(Failure::new(
+                Code::Unsupported,
+                "an Android twin is made from an Android Virtual Device, not an image",
             )),
         }
     }

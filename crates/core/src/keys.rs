@@ -157,6 +157,10 @@ fn key_sym(name: &str) -> Option<u32> {
         "end" => Some(0xff57),
         "pageup" => Some(0xff55),
         "pagedown" => Some(0xff56),
+        // Android's buttons (T60); other screens have no use for them.
+        "back" => Some(0x1008_ff26),
+        "gohome" => Some(0x1008_ff18),
+        "power" => Some(0x1008_ff2a),
         _ => None,
     };
     if named.is_some() {

@@ -32,6 +32,8 @@ pub struct Options {
     /// Host folders shared with the guest, `name=path[:ro]`, seen under
     /// `/Volumes/My Shared Files/<name>`; a machine with shares cannot be suspended.
     pub shares: Vec<String>,
+    /// The Linux agent to put into an Android guest (T60), when the app was told one.
+    pub guest_linux: Option<String>,
 }
 
 /// Reads `name=path[:ro]`.

@@ -1,7 +1,7 @@
 //! Picks the styling strategy for a guest OS (docs/CONTRACT.md §5): the one place that names
 //! each OS's strategy.
 
-use crate::code::Failure;
+use crate::code::{Code, Failure};
 use crate::plan::{OsStyle, Step, build};
 use crate::profile::Profile;
 use crate::record::Os;
@@ -16,6 +16,12 @@ pub fn plan(os: Os, profile: &Profile) -> Result<Vec<Step>, Failure> {
     let style: &dyn OsStyle = match os {
         Os::Macos => &Macos,
         Os::Linux => &Linux,
+        Os::Android => {
+            return Err(Failure::new(
+                Code::Unsupported,
+                "styling is for macOS and Linux twins",
+            ));
+        }
     };
     build(style, profile)
 }

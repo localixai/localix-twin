@@ -28,4 +28,6 @@ What localix-twin needs, what it costs, and what it does not do yet.
   time, in about 16 s.
 - **Ready images to download.** Every image is installed from Apple on the Mac that runs it (see
   [Images](images.md#sharing-images)).
-- **iPhone and USB devices.** The framework does not pass USB devices to a guest.
+- **iPhone and USB devices.** The framework does not pass USB devices to a guest, and the iOS
+  Simulator has no screen server or input twin can reach yet. Android runs in its emulator (see
+  [Android](android.md)).

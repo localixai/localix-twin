@@ -11,6 +11,7 @@ Start here (once, about 30 minutes: macOS from Apple, made ready with nobody at 
 
 Twins
   twin create <name> --from <image|twin> [--cpus n] [--memory MiB] [--display WxH[@ppi]]
+  twin create <name> --os macos|linux|android [--from ...]    android: from a device (AVD)
   twin up <name> [--wait] [--timeout ms] [--share name=path[:ro],...]
   twin down <name> [--suspend|--force]
   twin list | show <name> | rm <name>

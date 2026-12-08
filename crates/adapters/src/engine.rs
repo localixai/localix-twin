@@ -1,8 +1,10 @@
-//! Engines, the strategies that give twins their life (docs/CONTRACT.md T1, T12): `attach` for a
-//! machine somebody else runs, `vz` for a VM of this Mac (`vz_engine`). This is the one module
+//! Engines, the strategies that give twins their life (docs/CONTRACT.md T1, T12, T60): `attach`
+//! for a machine somebody else runs, `vz` for a VM of this Mac (`vz_engine`), `emulator` for an
+//! Android device of this Mac (`emulator_engine`). This is the one module
 //! that names each engine; everything
 //! else asks `for_kind`.
 
+pub use crate::emulator_engine::Emulator;
 use crate::twins::Twins;
 pub use crate::vz_engine::Vz;
 use crate::vz_runner::Options;
@@ -185,6 +187,7 @@ pub fn for_kind(kind: EngineKind) -> &'static dyn Engine {
     match kind {
         EngineKind::Attach => &Attach,
         EngineKind::Vz => &Vz,
+        EngineKind::Emulator => &Emulator,
     }
 }
 

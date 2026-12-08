@@ -16,6 +16,8 @@ pub enum EngineKind {
     Attach,
     /// Apple's Virtualization framework on this Mac.
     Vz,
+    /// The Android emulator on this Mac, its screen served by twin (T60).
+    Emulator,
 }
 
 impl EngineKind {
@@ -25,6 +27,7 @@ impl EngineKind {
         match self {
             Self::Attach => "attach",
             Self::Vz => "vz",
+            Self::Emulator => "emulator",
         }
     }
 
@@ -32,8 +35,9 @@ impl EngineKind {
         match text {
             "attach" => Ok(Self::Attach),
             "vz" => Ok(Self::Vz),
+            "emulator" => Ok(Self::Emulator),
             other => Err(Failure::usage(format!(
-                "unknown engine {other:?}: attach or vz"
+                "unknown engine {other:?}: attach, vz or emulator"
             ))),
         }
     }
@@ -46,6 +50,8 @@ pub enum Os {
     Macos,
     /// Linux.
     Linux,
+    /// Android.
+    Android,
 }
 
 impl Os {
@@ -57,8 +63,9 @@ impl Os {
         match text {
             "macos" => Ok(Self::Macos),
             "linux" => Ok(Self::Linux),
+            "android" => Ok(Self::Android),
             other => Err(Failure::usage(format!(
-                "unknown OS {other:?}: macos or linux"
+                "unknown OS {other:?}: macos, linux or android"
             ))),
         }
     }
@@ -69,6 +76,7 @@ impl Os {
         match self {
             Self::Macos => "macos",
             Self::Linux => "linux",
+            Self::Android => "android",
         }
     }
 }

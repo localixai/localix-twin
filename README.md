@@ -276,6 +276,17 @@ macOS. See [Images](https://twin.localix.ai/docs/images#linux).
 </details>
 
 <details>
+<summary><strong>And Android? iPhone?</strong></summary>
+
+Android, yes: `twin create phone --os android` copies a device you made in Android Studio,
+copy-on-write, and `twin up` starts its emulator with no window. Taps, swipes, typing, keys,
+screenshots and waits work as on any twin, and `twin sh` runs in the device's shell. A suspended
+one comes back in about 2 seconds. See [Android](https://twin.localix.ai/docs/android). iPhone not
+yet: the iOS Simulator has no screen server or input twin can reach.
+
+</details>
+
+<details>
 <summary><strong>And Windows?</strong></summary>
 
 By its screen. twin does not install Windows or run an agent in it: you run Windows in a VM with a

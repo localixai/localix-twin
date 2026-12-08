@@ -16,13 +16,22 @@ use std::collections::BTreeMap;
 /// because `sudo` resets them.
 #[must_use]
 pub fn argv(os: Os, command: &str, sudo: bool, env: &BTreeMap<String, String>) -> Vec<String> {
-    let shell = match os {
-        Os::Macos => "/bin/zsh",
-        Os::Linux => "/bin/bash",
+    let run = match os {
+        Os::Macos => ["/bin/zsh", "-l", "-c", command]
+            .map(str::to_owned)
+            .to_vec(),
+        Os::Linux => ["/bin/bash", "-l", "-c", command]
+            .map(str::to_owned)
+            .to_vec(),
+        Os::Android if sudo => ["su", "0", "/system/bin/sh", "-c", command]
+            .map(str::to_owned)
+            .to_vec(),
+        Os::Android => ["/system/bin/sh", "-c", command]
+            .map(str::to_owned)
+            .to_vec(),
     };
-    let run = [shell, "-l", "-c", command].map(str::to_owned);
-    if !sudo {
-        return run.to_vec();
+    if !sudo || os == Os::Android {
+        return run;
     }
     let mut out: Vec<String> = ["/usr/bin/sudo", "-n", "-H", "/usr/bin/env"]
         .map(str::to_owned)

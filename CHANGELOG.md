@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Android twins (T60, §12): `twin create <name> --os android [--from <device>]` copies an Android
+  Virtual Device copy-on-write, `twin up` starts its emulator with no window and serves its
+  screen, taps, swipes, keys and text as any twin's, and the Linux agent runs inside for `sh`,
+  `put` and `get`. `down --suspend` saves it; the next `up` starts from that state in about 2 s.
 - A guest's `unsupported` and `exists` reach the host as they were sent (§4): a Linux twin's
   `twin permissions` and `twin record start` failed as `guest` instead of `unsupported`.
 - The plugin's launcher is `plugin/scripts/twin-mcp` (T36), out of `bin/`: claude.ai refuses a
