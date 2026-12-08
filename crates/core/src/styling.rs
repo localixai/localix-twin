@@ -7,7 +7,6 @@ use crate::profile::Profile;
 use crate::record::Os;
 use crate::style_linux::Linux;
 use crate::style_macos::Macos;
-use crate::style_windows::Windows;
 
 /// The plan of `profile` on `os`.
 ///
@@ -17,7 +16,6 @@ pub fn plan(os: Os, profile: &Profile) -> Result<Vec<Step>, Failure> {
     let style: &dyn OsStyle = match os {
         Os::Macos => &Macos,
         Os::Linux => &Linux,
-        Os::Windows => &Windows,
     };
     build(style, profile)
 }

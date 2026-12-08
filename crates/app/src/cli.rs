@@ -96,12 +96,7 @@ const SPECS: &[Spec] = &[
     spec(&["permissions"], 1, &[], &[]),
     spec(&["style", "plan"], 1, &["--os"], &[]),
     spec(&["style", "apply"], 2, &[], &[]),
-    spec(
-        &["guest", "serve"],
-        0,
-        &["--listen", "--token-file", "--announce"],
-        &[],
-    ),
+    spec(&["guest", "serve"], 0, &["--listen"], &[]),
     spec(&["guest", "display"], 0, &["--set"], &["--dry-run"]),
     spec(&["mcp"], 0, &[], &[]),
     spec(&["bench"], 0, &[], &[]),
@@ -136,10 +131,6 @@ const SPECS: &[Spec] = &[
             "--memory",
             "--display",
             "--timeout",
-            "--lang",
-            "--edition",
-            "--key",
-            "--iso",
         ],
         &["--keep-ipsw", "--bare"],
     ),
@@ -179,20 +170,12 @@ impl Args {
 
     /// A positional.
     #[must_use]
-    #[cfg_attr(
-        not(unix),
-        expect(dead_code, reason = "on Windows twin is the agent alone (T64)")
-    )]
     pub(crate) fn at(&self, i: usize) -> &str {
         self.pos.get(i).map_or("", String::as_str)
     }
 
     /// Whether a switch was given.
     #[must_use]
-    #[cfg_attr(
-        not(unix),
-        expect(dead_code, reason = "on Windows twin is the agent alone (T64)")
-    )]
     pub(crate) fn has(&self, switch: &str) -> bool {
         self.switches.contains(&switch)
     }

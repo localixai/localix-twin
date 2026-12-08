@@ -2,28 +2,13 @@
 
 ## Unreleased
 
-- Windows 11 on Arm, first half (T55, T57-T63): a second engine, `qemu`, runs a Windows twin
-  under QEMU on Apple's hypervisor. `twin image install <name> --os windows [--lang] [--edition]
-  [--key] [--iso]` checks its request before it asks the network for anything, brings QEMU and
-  wimlib through Homebrew when they are missing, reads Microsoft's media catalog (or
-  `$TWIN_WINDOWS_CATALOG`), downloads the edition's ESD in parallel ranges that resume, checks
-  its SHA-1, writes the install medium as a FAT32 disk, and runs Windows Setup unattended. A
-  twin of a Windows image has its own disk, firmware variables and agent token; `up` loads the
-  image's saved state on the first start, puts its screen on this Mac's loopback with a new VNC
-  password every time, and `down --suspend` saves the state for the next `up`. `up --wait`
-  waits until the twin is ready (T57) and answers `ready`. `os` on MCP's tools takes `windows`.
-  Not yet: a pinned virtio-win disc, which `$TWIN_VIRTIO_WIN` names for now.
-- The Windows agent (T21, T24, T61, T64): `twin guest serve` built for Windows on Arm
-  (`scripts/guest-windows`, picked up by `image install` beside the host's build). It runs with
-  no console window, answers only a connection that opens with the image's token (learned from
-  the runner's answer to its announcement and kept in `agent.token`), says when the signed-in
-  desktop is ready with no dialog open, runs `sh` in PowerShell, and takes `put` and `get` of
-  files and directories with Windows paths. After a saved state loads, the runner sets the
-  guest's clock. `image install --os windows` without `--bare` now goes on to `image prepare`,
-  which runs `images/windows/` (`golden.ps1`, `dev.ps1`, `lean.ps1`) through the agent, restarts,
-  and saves the running machine as the state `ready` its clones start from.
-- `twin guest serve --token-file <path> --announce tcp://host:port` (T24): an agent that listens
-  beyond this Mac's own sockets answers only its token's holder.
+- Any other OS, Windows included, is driven by its screen alone (T5, §11): `twin attach <name>
+  --screen vnc://...` gives screenshots, clicks, typing and recording, with nothing installed in
+  the guest. [Windows by its screen](https://twin.localix.ai/docs/windows) shows a Windows 11 on Arm VM under QEMU on this Mac.
+- `twin wait` returns on a still QEMU screen (T16): QEMU's server says the unchanged screen size
+  again and again, and each time `wait` took it for a resize and started over, so it never
+  returned. The same size again is no longer change.
+- `twin key <name> cmd` presses a modifier alone (T13): on Windows, the Windows key opens Start.
 - Linux twins (T54, T55): `twin image install ubuntu --os linux` makes an Ubuntu 24.04 image
   with an Xfce desktop, unattended, in about a minute: Ubuntu's minimal cloud image, pinned and
   checked against its SHA-256, written as a sparse raw disk, booted through EFI with a virtio

@@ -245,12 +245,6 @@ pub fn machine_spec(
                 machine_id: decode("machineId", machine_id)?,
             },
             Platform::Linux => twin_vz::Platform::Linux { efi: dir.join(AUX) },
-            Platform::Windows => {
-                return Err(Failure::new(
-                    Code::Unsupported,
-                    "a Windows machine runs on the qemu engine, not vz",
-                ));
-            }
         },
         mac: b.mac.clone(),
         shares,

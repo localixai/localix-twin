@@ -1,4 +1,4 @@
-//! What can be learned about a machine of this Mac (`vz`, `qemu`) without disturbing it (docs/CONTRACT.md T40):
+//! What can be learned about a machine of this Mac (`vz`) without disturbing it (docs/CONTRACT.md T40):
 //! its bundle, the disk's size and its blocks on the host, its origin and age from the files, the
 //! runner's process and start from `run.json`, whether the guest is up from the runner's control
 //! socket (a wait of no time), and its address from the leases of the host's DHCP server.

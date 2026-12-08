@@ -48,6 +48,15 @@ logged in, twin's agent with its permissions, the developer tools, a Retina disp
 Mac the download took 14 minutes, the install 3 and making it ready about 8. What it does is in
 [Images](images.md).
 
+### Or Ubuntu
+
+```sh
+twin create box --os linux && twin up box --wait
+```
+
+The first time, this makes the `ubuntu` image from Ubuntu's cloud image in about 45 seconds; every
+twin after starts in about 2. See [Images](images.md#linux).
+
 ## Make a twin
 
 ```sh

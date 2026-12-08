@@ -40,7 +40,13 @@ impl Twins {
     /// `guest`.
     pub fn permissions(&self, name: &str) -> Result<Permissions, Failure> {
         let rec = self.record(name)?;
-        let v = call(&self.agent(&rec)?, json!({ "op": "permissions" })).map_err(|f| {
+        let url = rec.agent.as_ref().ok_or_else(|| {
+            Failure::new(
+                Code::Unsupported,
+                format!("{name} has no agent: attach it with --agent"),
+            )
+        })?;
+        let v = call(url, json!({ "op": "permissions" })).map_err(|f| {
             if f.code == Code::Usage && f.message.contains("unknown op") {
                 Failure::new(
                     Code::Unsupported,

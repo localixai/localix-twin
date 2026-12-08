@@ -2,8 +2,7 @@
 //! program, copying files (directories through `twins_tree`), and applying a style plan step by
 //! step.
 
-use crate::agent_client::{Endpoint, call};
-use crate::engine::for_kind;
+use crate::agent_client::call;
 use crate::png_file;
 use crate::twins::Twins;
 use crate::twins_tree::Copied;
@@ -17,25 +16,18 @@ use twin_core::plan::{Action, Source, Step};
 use twin_core::profile::{Profile, rgb};
 use twin_core::record::{Os, Record};
 use twin_core::styling;
+use twin_core::url::AgentUrl;
 
 /// The side of a rendered wallpaper; the desktop scales it.
 const WALLPAPER_SIDE: u32 = 64;
 
-impl Twins {
-    /// Where the twin's agent answers and the token it asks for (T64).
-    ///
-    /// # Errors
-    /// `unsupported` for a twin without an agent, `engine` when its token cannot be read.
-    pub(crate) fn agent(&self, rec: &Record) -> Result<Endpoint, Failure> {
-        let url = rec.agent.clone().ok_or_else(|| {
-            Failure::new(
-                Code::Unsupported,
-                format!("{} has no agent: attach it with --agent", rec.name),
-            )
-        })?;
-        let token = for_kind(rec.engine).agent_token(&self.store.dir(&rec.name))?;
-        Ok(Endpoint { url, token })
-    }
+pub(crate) fn agent(rec: &Record) -> Result<&AgentUrl, Failure> {
+    rec.agent.as_ref().ok_or_else(|| {
+        Failure::new(
+            Code::Unsupported,
+            format!("{} has no agent: attach it with --agent", rec.name),
+        )
+    })
 }
 
 fn read_host(path: &str) -> Result<Vec<u8>, Failure> {
@@ -90,7 +82,7 @@ impl Twins {
             req.insert("timeoutMs".into(), json!(t));
         }
         let req = Value::Object(req);
-        let v = call(&self.agent(&rec)?, req)?;
+        let v = call(agent(&rec)?, req)?;
         let text = |k: &str| {
             v.get(k)
                 .and_then(Value::as_str)
@@ -138,7 +130,7 @@ impl Twins {
         if let Some(t) = req.timeout_ms {
             m.insert("timeoutMs".into(), json!(t));
         }
-        crate::agent_client::sh(&self.agent(&rec)?, Value::Object(m), input, on)
+        crate::agent_client::sh(agent(&rec)?, Value::Object(m), input, on)
     }
 
     /// Copies a host file, or a directory whole, into the twin.
@@ -152,7 +144,7 @@ impl Twins {
                 .put_tree(name, Path::new(local), remote)
                 .map(|()| Copied::Dir);
         }
-        put_bytes(&self.agent(&rec)?, &read_host(local)?, remote).map(|()| Copied::File)
+        put_bytes(agent(&rec)?, &read_host(local)?, remote).map(|()| Copied::File)
     }
 
     /// Writes `bytes` to the twin's file `remote`.
@@ -161,7 +153,7 @@ impl Twins {
     /// As `exec`.
     pub(crate) fn put_data(&self, name: &str, bytes: &[u8], remote: &str) -> Result<(), Failure> {
         let rec = self.record(name)?;
-        put_bytes(&self.agent(&rec)?, bytes, remote)
+        put_bytes(agent(&rec)?, bytes, remote)
     }
 
     /// Copies a file, or a directory whole, out of the twin.
@@ -175,7 +167,7 @@ impl Twins {
                 .get_tree(name, remote, Path::new(local))
                 .map(|()| Copied::Dir);
         }
-        let v = call(&self.agent(&rec)?, json!({ "op": "get", "path": remote }))?;
+        let v = call(agent(&rec)?, json!({ "op": "get", "path": remote }))?;
         let data = v.get("data").and_then(Value::as_str).unwrap_or_default();
         let bytes = STANDARD
             .decode(data)
@@ -207,10 +199,10 @@ impl Twins {
     /// The failing step, named, or as `exec`.
     pub fn apply_profile(&self, name: &str, profile: &Profile) -> Result<Vec<Step>, Failure> {
         let rec = self.record(name)?;
-        let to = self.agent(&rec)?;
+        let url = agent(&rec)?;
         let steps = styling::plan(rec.os, profile)?;
         for step in &steps {
-            apply_step(&to, step).map_err(|e| {
+            apply_step(url, step).map_err(|e| {
                 Failure::new(
                     e.code,
                     format!("step {} ({}) failed: {}", step.id, step.what, e.message),
@@ -221,7 +213,7 @@ impl Twins {
     }
 }
 
-fn put_bytes(url: &Endpoint, bytes: &[u8], remote: &str) -> Result<(), Failure> {
+fn put_bytes(url: &AgentUrl, bytes: &[u8], remote: &str) -> Result<(), Failure> {
     call(
         url,
         json!({ "op": "put", "path": remote, "data": STANDARD.encode(bytes) }),
@@ -229,7 +221,7 @@ fn put_bytes(url: &Endpoint, bytes: &[u8], remote: &str) -> Result<(), Failure> 
     .map(|_| ())
 }
 
-fn apply_step(url: &Endpoint, step: &Step) -> Result<(), Failure> {
+fn apply_step(url: &AgentUrl, step: &Step) -> Result<(), Failure> {
     match &step.action {
         Action::Argv(argv) => {
             let v = call(url, json!({ "op": "exec", "argv": argv }))?;

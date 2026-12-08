@@ -24,6 +24,14 @@ Any client that runs an MCP server over standard input can use it:
 { "mcpServers": { "twin": { "command": "twin", "args": ["mcp"] } } }
 ```
 
+## Windows
+
+An agent drives Windows by its screen: `twin_attach` to the VM's VNC server, then every screen
+tool works as on any twin, and the agent can walk Windows Setup itself once the person has
+started the machine. No twin agent runs in Windows, so `twin_exec`, `twin_put`, `twin_get` and
+`twin_style` do not reach it; commands go over Windows' own SSH server. The plugin's
+drive-a-twin skill tells the agent all of this. Setting the machine up: [Windows](windows.md).
+
 ## The Claude Code plugin
 
 ```sh

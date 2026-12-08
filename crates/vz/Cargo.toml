@@ -1,5 +1,5 @@
-# The edge of the OS (LS-SEC-3): Apple's Virtualization framework behind a safe interface, vsock
-# sockets for hosts and guests, and what a Windows guest's agent sees on its desktop. The one crate allowed unsafe code; every block carries a
+# The edge of the OS (LS-SEC-3): Apple's Virtualization framework behind a safe interface, and
+# vsock sockets for hosts and guests. The one crate allowed unsafe code; every block carries a
 # `// SAFETY:` and nothing unsafe leaves it. It names no other crate of the workspace.
 [package]
 name = "twin-vz"
@@ -13,14 +13,9 @@ publish.workspace = true
 [lints]
 workspace = true
 
-[target.'cfg(unix)'.dependencies]
+[dependencies]
 # vsock's address family and socket calls; dup of the framework's connection descriptors.
 libc = "0.2"
-
-[target.'cfg(windows)'.dependencies]
-# The Windows agent's look at its desktop (T57, T64): the input desktop, the taskbar, dialog
-# windows and their programs, the system's DPI, and the window events a wait follows.
-windows-sys = { version = "0.101", features = ["Win32_Foundation", "Win32_System_StationsAndDesktops", "Win32_System_Threading", "Win32_UI_Accessibility", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # Objective-C messaging, Foundation, the framework, its completion blocks and queues.

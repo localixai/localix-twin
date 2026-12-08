@@ -1,6 +1,5 @@
 //! A runner's control socket: what `twin down` and `twin up --wait` ask of the process that holds
-//! a machine (stop, suspend, kill; wait for the guest), the runner's side and theirs. The `vz` and
-//! the `qemu` runners serve the same one, each handing commands to its own loop.
+//! a machine (stop, suspend, kill; wait for the guest), the runner's side and theirs.
 
 use crate::vm_store::CONTROL;
 use crate::vz_ready::{self, Readiness};
@@ -21,9 +20,6 @@ pub enum Command {
     Suspend,
     /// Pull the plug.
     Kill,
-    /// Save the running machine as the state `ready` its image's clones start from, then end it
-    /// (T61); a `qemu` machine's alone.
-    SaveReady,
 }
 
 impl Command {
@@ -34,7 +30,6 @@ impl Command {
             Self::Stop => "stop",
             Self::Suspend => "suspend",
             Self::Kill => "kill",
-            Self::SaveReady => "save-ready",
         }
     }
 
@@ -43,7 +38,6 @@ impl Command {
             "stop" => Some(Self::Stop),
             "suspend" => Some(Self::Suspend),
             "kill" => Some(Self::Kill),
-            "save-ready" => Some(Self::SaveReady),
             _ => None,
         }
     }

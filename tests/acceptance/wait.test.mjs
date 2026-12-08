@@ -22,6 +22,13 @@ test('wait: a still screen returns after --idle', T, async (t) => {
   assert.ok(r.ms < 3000, `returned after ${r.ms} ms`)
 })
 
+test('wait: a screen that says its unchanged size again and again is still (QEMU)', T, async (t) => {
+  const { home } = await screen(t, { sameSizeEvery: 100 })
+  const r = ok(await twin(['wait', 'demo', '--idle', '300', '--timeout', '5000', '--json'], { home }))
+  assert.ok(r.ms >= 300, `returned after ${r.ms} ms, before the idle time`)
+  assert.ok(r.ms < 3000, `returned after ${r.ms} ms`)
+})
+
 test('wait: the default idle is 500 ms', T, async (t) => {
   const { home } = await screen(t)
   const r = ok(await twin(['wait', 'demo', '--json'], { home }))

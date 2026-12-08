@@ -1,13 +1,14 @@
-//! The agent's `sh` (docs/CONTRACT.md T38, T64): a command in the guest's shell (PowerShell on
-//! Windows), a tree of its own (`proc_tree`), its output sent as it comes, standard input taken
-//! from the host's frames, the whole tree killed when it runs past its timeout or the host hangs
-//! up.
+//! The agent's `sh` (docs/CONTRACT.md T38): a command in the guest's shell, its own process
+//! group, its output sent as it comes, standard input taken from the host's frames, the whole
+//! group killed when it runs past its timeout or the host hangs up.
 
 use crate::clock::{ms_since, now};
-use crate::proc_tree::{self, kill};
+use nix::sys::signal::{Signal, killpg};
+use nix::unistd::Pid;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -41,6 +42,12 @@ fn send(w: &Writer, id: &Value, f: &Frame) {
     let _ = writeln!(w, "{}", shell::frame(id, f)).and_then(|()| w.flush());
 }
 
+fn kill(pid: u32) {
+    if let Ok(group) = i32::try_from(pid) {
+        let _ = killpg(Pid::from_raw(group), Signal::SIGKILL);
+    }
+}
+
 /// Sends a stream's chunks as they come, until it ends.
 fn forward(
     mut r: impl Read + Send + 'static,
@@ -63,19 +70,22 @@ fn forward(
 }
 
 fn spawn(sh: &Sh<'_>, home: Option<&Path>) -> Result<Child, Failure> {
-    let os = proc_tree::os();
+    let os = if cfg!(target_os = "macos") {
+        Os::Macos
+    } else {
+        Os::Linux
+    };
     let argv = shell::argv(os, sh.command, sh.sudo, sh.env);
     let (argv0, args) = argv
         .split_first()
         .ok_or_else(|| Failure::usage("no shell"))?;
     let mut cmd = Command::new(argv0);
-    proc_tree::own_tree(&mut cmd)
-        .args(args)
+    cmd.args(args)
+        .process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
-    // `sudo` passes the variables itself; on Windows it changes nothing (T64).
-    if !sh.sudo || os == Os::Windows {
+    if !sh.sudo {
         cmd.envs(sh.env);
     }
     match (sh.cwd, home) {
@@ -146,7 +156,10 @@ pub fn serve(
                         for r in readers.into_iter().flatten() {
                             let _ = r.join();
                         }
-                        let code = status.map_or(-1, proc_tree::exit_code);
+                        let code = status.map_or(-1, |s| {
+                            s.code()
+                                .unwrap_or_else(|| s.signal().map_or(-1, |n| 128 + n))
+                        });
                         Frame::Exit {
                             code,
                             ms: ms_since(start),

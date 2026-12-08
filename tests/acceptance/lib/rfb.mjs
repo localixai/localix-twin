@@ -148,7 +148,9 @@ function rectHeader(x, y, w, h, enc) {
  * requireCursor (close a client whose SetEncodings lacks -239), bands (split full frames into
  * that many rectangles), cursor (send a cursor shape when announced; default true, a number is
  * its size), resizeOnFirstRequest {width, height, pattern}, changes {every, until} (ms after
- * ServerInit: change a small area every `every` ms, for `until` ms or forever).
+ * ServerInit: change a small area every `every` ms, for `until` ms or forever), sameSizeEvery (ms:
+ * say the unchanged size again, with a whole frame of the same picture, every that often, as
+ * QEMU's server does for a guest whose display driver flushes the whole screen).
  */
 export async function startRfb(options = {}) {
   const opts = { width: 800, height: 600, password: 'secret', bands: 1, cursor: true, name: 'fake twin', ...options }
@@ -156,6 +158,7 @@ export async function startRfb(options = {}) {
   const conns = []
   const sockets = new Set()
   let changeTimer
+  let sameSizeTimer
   let changeCount = 0
   const server = createServer((socket) => {
     sockets.add(socket)
@@ -386,6 +389,15 @@ export async function startRfb(options = {}) {
   }
 
   function startChanges() {
+    if (opts.sameSizeEvery && !sameSizeTimer) {
+      sameSizeTimer = setInterval(() => {
+        for (const c of conns) {
+          if (c.closed || !announcesResize(c)) continue
+          c.resized = true
+          c.flush?.()
+        }
+      }, opts.sameSizeEvery)
+    }
     if (!opts.changes || changeTimer) return
     const began = performance.now()
     changeTimer = setInterval(() => {
@@ -447,6 +459,7 @@ export async function startRfb(options = {}) {
     },
     async close() {
       clearInterval(changeTimer)
+      clearInterval(sameSizeTimer)
       for (const s of sockets) s.destroy()
       await new Promise((done) => server.close(() => done()))
     },

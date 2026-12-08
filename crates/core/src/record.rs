@@ -16,8 +16,6 @@ pub enum EngineKind {
     Attach,
     /// Apple's Virtualization framework on this Mac.
     Vz,
-    /// QEMU on Apple's Hypervisor framework on this Mac, for a guest `vz` cannot run (§11).
-    Qemu,
 }
 
 impl EngineKind {
@@ -27,7 +25,6 @@ impl EngineKind {
         match self {
             Self::Attach => "attach",
             Self::Vz => "vz",
-            Self::Qemu => "qemu",
         }
     }
 
@@ -35,9 +32,8 @@ impl EngineKind {
         match text {
             "attach" => Ok(Self::Attach),
             "vz" => Ok(Self::Vz),
-            "qemu" => Ok(Self::Qemu),
             other => Err(Failure::usage(format!(
-                "unknown engine {other:?}: attach, vz or qemu"
+                "unknown engine {other:?}: attach or vz"
             ))),
         }
     }
@@ -50,12 +46,10 @@ pub enum Os {
     Macos,
     /// Linux.
     Linux,
-    /// Windows.
-    Windows,
 }
 
 impl Os {
-    /// Reads `macos`, `linux` or `windows`.
+    /// Reads `macos` or `linux`.
     ///
     /// # Errors
     /// `usage` for anything else.
@@ -63,9 +57,8 @@ impl Os {
         match text {
             "macos" => Ok(Self::Macos),
             "linux" => Ok(Self::Linux),
-            "windows" => Ok(Self::Windows),
             other => Err(Failure::usage(format!(
-                "unknown OS {other:?}: macos, linux or windows"
+                "unknown OS {other:?}: macos or linux"
             ))),
         }
     }
@@ -76,7 +69,6 @@ impl Os {
         match self {
             Self::Macos => "macos",
             Self::Linux => "linux",
-            Self::Windows => "windows",
         }
     }
 }

@@ -29,16 +29,3 @@ fn errors_answer_under_the_id() {
         json!({"id": 7, "error": {"code": "usage", "message": "x"}})
     );
 }
-
-#[test]
-fn ready_reads_its_time_to_wait() {
-    let r = Request::parse(r#"{"id":2,"op":"ready","timeoutMs":900}"#).unwrap();
-    assert_eq!(
-        r.op,
-        Op::Ready {
-            timeout_ms: Some(900)
-        }
-    );
-    let r = Request::parse(r#"{"id":3,"op":"ready"}"#).unwrap();
-    assert_eq!(r.op, Op::Ready { timeout_ms: None });
-}

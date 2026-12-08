@@ -115,8 +115,10 @@ pub fn chord(combo: &str, keymap: Keymap) -> Result<Vec<KeyEvent>, Failure> {
             ))
         })?);
     }
-    let sym =
-        key_sym(key).ok_or_else(|| Failure::usage(format!("unknown key {key:?} in {combo:?}")))?;
+    // A modifier alone is a key too: the Windows key opens Start.
+    let sym = key_sym(key)
+        .or_else(|| modifier(key, keymap))
+        .ok_or_else(|| Failure::usage(format!("unknown key {key:?} in {combo:?}")))?;
     let mut out: Vec<KeyEvent> = held
         .iter()
         .map(|&sym| KeyEvent { down: true, sym })

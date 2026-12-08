@@ -41,6 +41,14 @@ fn chords() {
 }
 
 #[test]
+fn a_modifier_alone_is_pressed_and_released() {
+    let events = chord("cmd", Keymap::X11).unwrap();
+    assert_eq!(downs(&events), vec![0xffeb]);
+    assert_eq!(events.len(), 2);
+    assert_eq!(downs(&chord("shift", Keymap::X11).unwrap()), vec![0xffe1]);
+}
+
+#[test]
 fn the_apple_screen_reads_alt_as_command() {
     let apple = Keymap::for_desktop("Virtualization");
     assert_eq!(downs(&chord("cmd+n", apple).unwrap()), vec![0xffe9, 0x6e]);

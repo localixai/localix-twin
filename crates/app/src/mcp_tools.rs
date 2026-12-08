@@ -154,7 +154,7 @@ fn lifecycle(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fai
                 },
             )?;
             if a.get("wait").and_then(Value::as_bool).unwrap_or(false) {
-                let (d, _) = twins.wait_ready(name, Duration::from_secs(180))?;
+                let d = twins.wait_ready(name, Duration::from_secs(180))?;
                 return Ok(vec![text(format!(
                     "{name} is up and ready in {:.1} s",
                     d.as_secs_f64()

@@ -1,20 +1,17 @@
-//! Engines, the strategies that give twins their life (docs/CONTRACT.md T1, T12, T62): `attach`
-//! for a machine somebody else runs, `vz` for a VM of this Mac (`vz_engine`), `qemu` for a guest
-//! `vz` cannot run (`qemu_engine`). This is the one module that names each engine; everything
+//! Engines, the strategies that give twins their life (docs/CONTRACT.md T1, T12): `attach` for a
+//! machine somebody else runs, `vz` for a VM of this Mac (`vz_engine`). This is the one module
+//! that names each engine; everything
 //! else asks `for_kind`.
 
-pub use crate::qemu_engine::Qemu;
 use crate::twins::Twins;
 pub use crate::vz_engine::Vz;
 use crate::vz_runner::Options;
 use std::net::{TcpStream, ToSocketAddrs};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use twin_core::agent_token::Token;
 use twin_core::bundle::{Bundle, RunRecord, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::details::Machine;
-use twin_core::ready::AgentReady;
 use twin_core::record::{EngineKind, Record};
 
 /// What a runner tells the one who started it, once the machine runs.
@@ -107,13 +104,6 @@ pub trait Engine {
     fn agent_before_run(&self, _dir: &Path) -> Option<String> {
         None
     }
-    /// The token the twin in `dir`'s agent asks for, when it asks for one (T64).
-    ///
-    /// # Errors
-    /// `engine` when the twin's token cannot be read.
-    fn agent_token(&self, _dir: &Path) -> Result<Option<Token>, Failure> {
-        Ok(None)
-    }
     /// Runs the twin's machine in this process until it stops (`twin run`): the runner.
     ///
     /// # Errors
@@ -131,16 +121,11 @@ pub trait Engine {
             format!("{} is not run by this twin", rec.name),
         ))
     }
-    /// Waits until the twin is ready (T57); the agent's own account where it gave one.
+    /// Waits until the twin's agent can run a command (T57).
     ///
     /// # Errors
-    /// `timeout`, `guest` as T57 says, or the agent's failure.
-    fn wait_ready(
-        &self,
-        twins: &Twins,
-        rec: &Record,
-        within: Duration,
-    ) -> Result<Option<AgentReady>, Failure> {
+    /// `timeout`, or the agent's failure.
+    fn wait_ready(&self, twins: &Twins, rec: &Record, within: Duration) -> Result<(), Failure> {
         let _ = within;
         twins.exec(
             rec.name.as_str(),
@@ -148,7 +133,7 @@ pub trait Engine {
             None,
             Some(ASK_MS),
         )?;
-        Ok(None)
+        Ok(())
     }
 }
 
@@ -200,7 +185,6 @@ pub fn for_kind(kind: EngineKind) -> &'static dyn Engine {
     match kind {
         EngineKind::Attach => &Attach,
         EngineKind::Vz => &Vz,
-        EngineKind::Qemu => &Qemu,
     }
 }
 

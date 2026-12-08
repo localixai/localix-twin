@@ -59,6 +59,21 @@ same scripts through the agent, and `images/macos/permissions.sh` asks for each 
 permission on its screen. A script goes in as a file, not through standard input: a program in it
 that reads its own input, such as `brew install`, would read the rest of the script.
 
+## Linux
+
+```sh
+twin image install ubuntu --os linux      # Ubuntu 24.04 with Xfce, about 45 s
+twin create box --os linux                # the newest Linux image; makes ubuntu the first time
+```
+
+The Linux image is Ubuntu 24.04's minimal cloud image, pinned and checked against its SHA-256 (a
+230 MB download), written as a sparse disk and set up at its first boot with nobody at the screen:
+the user `twin` logged in to an Xfce desktop, twin's agent on the virtual socket, the lab's dark
+wallpaper, and no screen blanking, notifications, updates or boot waits. A twin of it answers
+commands about 2 seconds after `twin up --wait`, and `twin style apply` sets its theme,
+wallpaper, desktop icons, resolution and apt packages. Linux guests are not counted against
+Apple's two macOS guests.
+
 ## Sizes
 
 An image keeps the processors and memory it was installed with; `twin create` and

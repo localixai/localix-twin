@@ -19,10 +19,9 @@ const CRATES: &[(&str, &[&str])] = &[
 #[rustfmt::skip]
 const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("lib", &[
-        "access", "agent_token", "agent_wire", "bundle", "bundle_tart", "cadence", "camera", "camera_edit", "camera_path", "camera_shots", "camera_tape", "typed_area", "code", "details", "display", "flicker", "frame", "geometry", "keys", "linux_image", "motion", "name", "pixels",
+        "access", "agent_wire", "bundle", "bundle_tart", "cadence", "camera", "camera_edit", "camera_path", "camera_shots", "camera_tape", "typed_area", "code", "details", "display", "flicker", "frame", "geometry", "keys", "linux_image", "motion", "name", "pixels",
         "plan", "pointer", "prepare", "profile", "qcow2", "record", "render", "rfb_reader", "rfb_wire", "shell", "steps", "video_wire",
-        "style_linux", "style_macos", "style_windows", "styling", "url",
-        "fat32", "fat32_boot", "fat32_name", "qemu_args", "qmp_wire", "ready", "unattend", "win_catalog", "win_media", "win_request",
+        "style_linux", "style_macos", "styling", "url",
     ]),
     ("code", &[]),
     ("pixels", &[]),
@@ -46,25 +45,20 @@ const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("access", &["code"]),
     ("display", &["code"]),
     ("agent_wire", &["code"]),
-    ("agent_token", &["code"]),
     ("video_wire", &["agent_wire", "code"]),
     ("shell", &["agent_wire", "code", "record"]),
-    ("bundle", &["code", "record", "win_request"]), ("bundle_tart", &["bundle", "code"]), ("qcow2", &["code"]), ("linux_image", &[]),
+    ("bundle", &["code", "record"]), ("bundle_tart", &["bundle", "code"]), ("qcow2", &["code"]), ("linux_image", &[]),
     ("frame", &["code", "pixels"]),
     ("desktop", &["frame"]),
     ("render", &["frame", "geometry", "pixels"]),
     ("rfb_wire", &["code", "pixels"]),
     ("rfb_reader", &["code", "rfb_wire"]),
-    ("win_request", &["code"]), ("win_catalog", &["code", "win_request"]), ("unattend", &["win_request"]),
-    ("win_media", &["code", "win_request"]), ("ready", &["code"]), ("qmp_wire", &["code"]), ("qemu_args", &["code", "qmp_wire"]),
-    ("fat32_boot", &[]), ("fat32_name", &["code"]), ("fat32", &["code", "fat32_boot", "fat32_name"]),
     ("profile", &["code"]),
     ("plan", &["code", "profile", "record"]),
     ("style_macos", &["code", "plan", "profile", "record"]),
     ("prepare", &["access", "style_macos"]),
     ("style_linux", &["code", "plan", "profile", "record"]),
-    ("style_windows", &["code", "plan", "profile", "record"]),
-    ("styling", &["code", "plan", "profile", "record", "style_linux", "style_macos", "style_windows"]),
+    ("styling", &["code", "plan", "profile", "record", "style_linux", "style_macos"]),
 ];
 
 /// LS-CORE-1: what the core's sources never name, outside a comment.

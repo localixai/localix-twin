@@ -14,7 +14,7 @@ const CARDS: Card[] = [
   {
     tag: 'Engine',
     title: 'Its own engine, one binary',
-    text: 'twin runs macOS on Apple’s Virtualization framework itself: no other VM tool to install. A twin is a copy-on-write clone of an image, made in a hundredth of a second and ready for commands about 16 seconds after `twin up --wait`.',
+    text: 'twin runs macOS and Linux on Apple’s Virtualization framework itself: no other VM tool to install. A twin is a copy-on-write clone of an image, made in a hundredth of a second and ready for commands about 16 seconds after `twin up --wait`.',
     links: [{ href: `${DOCS}/how-it-works`, label: 'How it works' }],
     media: terminal(
       [
@@ -28,6 +28,30 @@ const CARDS: Card[] = [
         ),
       ],
       'twin create makes a twin from the tahoe image, twin up --wait reports it ready in 15.7 seconds, twin down stops it',
+    ),
+  },
+  {
+    tag: 'Systems',
+    title: 'macOS, Linux, and any screen',
+    text: '`twin image install ubuntu --os linux` makes Ubuntu 24.04 with an Xfce desktop in 45 seconds, from Ubuntu’s cloud image and with nobody at the screen; a twin of it answers commands about 2 seconds after `twin up --wait`. Windows, or any machine with a VNC server, is attached by its screen: twin sees, clicks and types into it with nothing installed inside.',
+    links: [
+      { href: `${DOCS}/images#linux`, label: 'Linux' },
+      { href: `${DOCS}/windows`, label: 'Windows' },
+    ],
+    media: terminal(
+      [
+        ui(
+          [['dim', '$ '], ['', 'twin image install ubuntu --os linux']],
+          [['ok', 'image ubuntu (linux) installed in 45 s']],
+          [['dim', '$ '], ['', 'twin create box --os linux']],
+          [['', 'created box from ubuntu']],
+          [['dim', '$ '], ['', 'twin up box --wait']],
+          [['ok', 'box is up and ready in 2.2 s']],
+          [['dim', '$ '], ['', "twin sh box -- 'uname -sr'"]],
+          [['', 'Linux 6.8.0-151-generic']],
+        ),
+      ],
+      'twin image install ubuntu --os linux makes the image in 45 seconds; a twin of it is up and ready in 2.2 seconds and runs uname',
     ),
   },
   {
@@ -139,7 +163,7 @@ const CARDS: Card[] = [
 const landing: LandingContent = {
   hero: {
     title: { before: 'A second', chip: 'Mac', rest: 'for your agent' },
-    lede: 'localix-twin runs macOS virtual machines on your Mac that an agent, or you, can see, click, type into and run commands in. One binary, an MCP server, and a Claude Code plugin.',
+    lede: 'localix-twin runs macOS and Linux virtual machines on your Mac that an agent, or you, can see, click, type into and run commands in, and drives any other system by its screen. One binary, an MCP server, and a Claude Code plugin.',
     links: [
       { label: 'GitHub', href: GITHUB },
       { label: 'How to use', href: `${DOCS}/getting-started` },
@@ -153,7 +177,7 @@ const landing: LandingContent = {
   },
   loop: {
     title: 'What it does',
-    aside: 'Engine, screen, shell, images, agents, style',
+    aside: 'Engine, systems, screen, shell, images, agents, style',
     cards: CARDS,
   },
   docs: { title: 'Documentation' },
@@ -162,7 +186,7 @@ const landing: LandingContent = {
     aside: 'Free · MIT license',
     steps: [
       { title: 'Install twin', text: 'One signed, notarized binary from the latest release, into `~/.local/bin`; or build it from source.' },
-      { title: 'Install macOS', text: '`twin image install tahoe` downloads macOS from Apple, installs it and makes it ready, about 25 minutes once.' },
+      { title: 'Install macOS', text: '`twin image install tahoe` downloads macOS from Apple, installs it and makes it ready, about 25 minutes once. Ubuntu takes 45 seconds: `twin create box --os linux` makes it the first time.' },
       { title: 'Make a twin', text: '`twin create work --from tahoe` and `twin up work --wait`; add the plugin to drive it from Claude Code.' },
     ],
     links: [

@@ -1,9 +1,8 @@
 # The latest stable Rust (LS-DEP-4): the workspace builds on any stable from its rust-version
 # (Cargo.toml) on, which CI's msrv job checks. The wasm target proves the core needs no OS
-# (LS-CORE-5). The musl target builds the agent a Linux guest runs (docs/CONTRACT.md T54), the
-# gnullvm target the one a Windows guest runs (T64).
+# (LS-CORE-5). The musl target builds the agent a Linux guest runs (docs/CONTRACT.md T54).
 [toolchain]
 channel = "stable"
 components = ["rustfmt", "clippy"]
-targets = ["wasm32-unknown-unknown", "aarch64-unknown-linux-musl", "aarch64-pc-windows-gnullvm"]
+targets = ["wasm32-unknown-unknown", "aarch64-unknown-linux-musl"]
 profile = "minimal"

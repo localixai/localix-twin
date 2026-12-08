@@ -24,14 +24,7 @@ fn unknown_fields_and_versions_are_errors() {
 }
 
 #[test]
-fn a_windows_twin_on_the_qemu_engine_round_trips() {
-    let doc = DOC
-        .replace("\"attach\"", "\"qemu\"")
-        .replace("\"macos\"", "\"windows\"");
-    let r = Record::from_json(&doc, "demo").unwrap();
-    assert_eq!(
-        (r.engine, r.os),
-        (super::EngineKind::Qemu, super::Os::Windows)
-    );
-    assert!(r.to_text().contains("\"qemu\"") && r.to_text().contains("\"windows\""));
+fn an_unknown_engine_is_refused() {
+    let doc = DOC.replace("\"attach\"", "\"hyperv\"");
+    assert!(Record::from_json(&doc, "demo").is_err());
 }

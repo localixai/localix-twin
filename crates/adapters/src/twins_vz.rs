@@ -1,4 +1,4 @@
-//! The operations of twins and images of this Mac (docs/CONTRACT.md T12, T62): making a twin from
+//! The operations of twins and images of this Mac (docs/CONTRACT.md T12): making a twin from
 //! an image, another twin or a Tart VM, on the engine its OS runs on; starting and stopping it;
 //! the runner's own entry; keeping images.
 

@@ -134,6 +134,11 @@ fn handle(event: Event<'_>, update: &mut Update, shared: &Shared) -> Result<(), 
         }
         Event::DesktopSize { width, height } => {
             let mut st = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
+            // QEMU's server says the size in every answer to a full request, changed or not: the
+            // same size again is no resize, or every wait would start over (T16).
+            if (st.frame.width(), st.frame.height()) == (width, height) {
+                return Ok(());
+            }
             st.frame.resize(width, height);
             st.flicker.clear();
             st.ready = false;

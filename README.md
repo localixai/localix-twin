@@ -66,8 +66,8 @@ On a Mac with Apple silicon and macOS 15 or newer:
 <details>
 <summary><strong>A Linux twin instead</strong></summary>
 
-Ubuntu 24.04 with an Xfce desktop, made unattended in about a minute from Ubuntu's cloud image
-(a 230 MB download). A twin of it is up in about 1.5 seconds:
+Ubuntu 24.04 with an Xfce desktop, made unattended in about 45 seconds from Ubuntu's cloud image
+(a 230 MB download). A twin of it answers commands about 2 seconds after it starts:
 
 ```sh
 twin create box --os linux && twin up box --wait    # makes the ubuntu image the first time
@@ -201,12 +201,9 @@ guest over a virtual socket, with no window and no typing on its screen. `twin a
 machine somebody else runs: a VM in UTM or Parallels, a cloud Mac, a Linux box with a VNC server.
 The rest is in [How it works](https://twin.localix.ai/docs/how-it-works).
 
-Windows 11 on Arm is coming as a second engine, QEMU on Apple's hypervisor: `twin image install
-win --os windows` makes the image from Microsoft's own media, and `twin create box --os windows`
-then `twin up box` start a twin of it with its screen on this Mac's loopback. `twin sh box`
-runs PowerShell inside it, and `put`, `get` and `exec` reach it through twin's agent, built
-for Windows from a checkout with `scripts/guest-windows` (zig and cargo-zigbuild, which the script
-names when they are missing). The agent answers only the image's own token.
+Any other OS is driven by its screen. Windows, for one: run it in a VM with a VNC server and
+`twin attach win --screen vnc://...`; screenshots, clicks, typing and recording work as on any
+twin. [Windows by its screen](https://twin.localix.ai/docs/windows) shows a Windows 11 on Arm VM under QEMU on this Mac.
 
 ## Documentation
 
@@ -272,8 +269,20 @@ approves it.
 <details>
 <summary><strong>Can it run Linux?</strong></summary>
 
-Not on the `vz` engine yet; Linux guests come next. `twin attach` already drives any Linux machine
-with a VNC server.
+Yes: `twin create box --os linux` makes Ubuntu 24.04 with an Xfce desktop the first time, in
+about 45 seconds, and every twin of it starts in about 2. Commands, files and styles work as on
+macOS. See [Images](https://twin.localix.ai/docs/images#linux).
+
+</details>
+
+<details>
+<summary><strong>And Windows?</strong></summary>
+
+By its screen. twin does not install Windows or run an agent in it: you run Windows in a VM with a
+VNC server (Windows 11 on Arm under QEMU on this Mac is one way), and `twin attach` gives you and
+your agent screenshots, clicks, typing, keys, waits and recordings. Commands and files go over
+Windows' own SSH server. [Windows by its screen](https://twin.localix.ai/docs/windows) walks
+through it; an agent can do the Windows Setup clicks itself once the machine is started.
 
 </details>
 

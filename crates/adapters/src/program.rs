@@ -1,10 +1,12 @@
-//! Running a program for the agent (docs/CONTRACT.md T25): a tree of its own (`proc_tree`),
-//! standard input given, both outputs read at once and cut past 16 MiB, and the whole tree killed
-//! at its timeout. Waiting is on the program's end or the deadline, never a timer loop.
+//! Running a program for the agent (docs/CONTRACT.md T25): its own process group, standard input
+//! given, both outputs read at once and cut past 16 MiB, and the whole group killed at its
+//! timeout. Waiting is on the program's end or the deadline, never a timer loop.
 
 use crate::clock::{ms_since, now};
-use crate::proc_tree;
+use nix::sys::signal::{Signal, killpg};
+use nix::unistd::Pid;
 use std::io::{Read, Write};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread::JoinHandle;
@@ -61,9 +63,9 @@ pub fn run(p: &Program<'_>) -> Result<ExecResult, Failure> {
         .split_first()
         .ok_or_else(|| Failure::usage("an empty argv"))?;
     let mut cmd = Command::new(argv0);
-    proc_tree::own_tree(&mut cmd)
-        .args(args)
+    cmd.args(args)
         .envs(p.env)
+        .process_group(0)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -96,7 +98,9 @@ pub fn run(p: &Program<'_>) -> Result<ExecResult, Failure> {
         None => rx.recv().ok(),
     };
     let Some(status) = waited else {
-        proc_tree::kill(pid);
+        if let Ok(group) = i32::try_from(pid) {
+            let _ = killpg(Pid::from_raw(group), Signal::SIGKILL);
+        }
         return Err(Failure::new(
             Code::Timeout,
             format!(
@@ -109,7 +113,9 @@ pub fn run(p: &Program<'_>) -> Result<ExecResult, Failure> {
     let (stdout, cut_out) = out.join().unwrap_or_default();
     let (stderr, cut_err) = err.join().unwrap_or_default();
     Ok(ExecResult {
-        exit: proc_tree::exit_code(status),
+        exit: status
+            .code()
+            .unwrap_or_else(|| status.signal().map_or(-1, |s| 128 + s)),
         stdout: String::from_utf8_lossy(&stdout).into_owned(),
         stderr: String::from_utf8_lossy(&stderr).into_owned(),
         ms: ms_since(start),

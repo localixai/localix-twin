@@ -1,11 +1,9 @@
 //! Elsewhere than macOS: the same interface, and every call says it cannot.
 
 use crate::{MachineSpec, RestoreImage, VzError};
-#[cfg(unix)]
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::sync::mpsc::Sender;
-#[cfg(unix)]
 use std::time::Duration;
 
 fn no() -> VzError {
@@ -118,7 +116,6 @@ impl Machine {
     }
     /// # Errors
     /// Always.
-    #[cfg(unix)]
     pub fn connect(&self, _: u32, _: Duration) -> Result<UnixStream, VzError> {
         Err(no())
     }

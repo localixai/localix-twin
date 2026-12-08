@@ -32,16 +32,12 @@ base64 = "0.23"
 png = "0.18"
 # A cloud image's compressed qcow2 clusters are raw deflate (T54); png already brings it.
 miniz_oxide = "0.8"
-# Killing a timed-out program's whole process group, without unsafe code (T25); kqueue, so the
-# `qemu` runner waits on QEMU's socket appearing or QEMU exiting as events (LS-EVT-1).
-nix = { version = "0.32", default-features = false, features = ["signal", "event"] }
+# Killing a timed-out program's whole process group, without unsafe code (T25).
+nix = { version = "0.32", default-features = false, features = ["signal"] }
 # Property tests against a model (LS-EVID-3).
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 # JSON values for records, plans and the wire (LS-DEP-1); the bench reads its budgets too.
 serde_json = "1.0"
-# Microsoft's media catalog and a WIM's description are XML (T58, T59); read-only, no
-# dependencies, builds for wasm, so the core keeps no I/O (LS-CORE-5).
-roxmltree = "0.21"
 
 [workspace.lints.rust]
 # LS-SEC-3: no unsafe anywhere but crates/vz, the edge of the OS, which allows it for itself with

@@ -1,37 +1,17 @@
-//! The host's side of the agent's protocol (docs/CONTRACT.md T17, T18, T38, T64): one connection
-//! per use, the token's hello first when the agent asks for one, a request written, its answer
-//! read back by id; for `sh`, frames both ways until it ends.
+//! The host's side of the agent's protocol (docs/CONTRACT.md T17, T18, T38): one connection per
+//! use, a request written, its answer read back by id; for `sh`, frames both ways until it ends.
 
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
-use twin_core::agent_token::Token;
 use twin_core::agent_wire::answer_failure;
 use twin_core::code::{Code, Failure};
 use twin_core::shell::{Frame, Input, Stream, input_frame, parse_frame};
 use twin_core::url::AgentUrl;
 
 const CONNECT: Duration = Duration::from_secs(4);
-
-/// Where an agent answers, and the token it asks for (T64: a `qemu` twin's agent listens beyond
-/// this Mac's own sockets, so it answers only its image's token).
-#[derive(Clone, Debug)]
-pub struct Endpoint {
-    /// Its address.
-    pub url: AgentUrl,
-    /// The token proven first on every connection, when it asks for one.
-    pub token: Option<Token>,
-}
-
-impl Endpoint {
-    /// An agent that asks for no token.
-    #[must_use]
-    pub const fn open(url: AgentUrl) -> Self {
-        Self { url, token: None }
-    }
-}
 
 fn unreachable(url: &AgentUrl, why: &str) -> Failure {
     Failure::new(
@@ -44,26 +24,58 @@ fn unreachable(url: &AgentUrl, why: &str) -> Failure {
 ///
 /// # Errors
 /// `unreachable` when the agent does not answer, or the failure the agent answered with.
-pub fn call(to: &Endpoint, request: Value) -> Result<Value, Failure> {
-    let reply = ask(to, request, None)?;
+pub fn call(url: &AgentUrl, mut request: Value) -> Result<Value, Failure> {
+    if let Value::Object(m) = &mut request {
+        m.insert("id".into(), json!(1));
+    }
+    let line = format!("{request}\n");
+    let reply = match url {
+        AgentUrl::Tcp { host, port, .. } => {
+            let addr = (host.as_str(), *port)
+                .to_socket_addrs()
+                .map_err(|e| unreachable(url, &e.to_string()))?
+                .next()
+                .ok_or_else(|| unreachable(url, "no address"))?;
+            let s = TcpStream::connect_timeout(&addr, CONNECT)
+                .map_err(|e| unreachable(url, &e.to_string()))?;
+            exchange(
+                url,
+                s.try_clone()
+                    .map_err(|e| unreachable(url, &e.to_string()))?,
+                s,
+                &line,
+            )?
+        }
+        AgentUrl::Unix { path } => {
+            let s = UnixStream::connect(path).map_err(|e| unreachable(url, &e.to_string()))?;
+            exchange(
+                url,
+                s.try_clone()
+                    .map_err(|e| unreachable(url, &e.to_string()))?,
+                s,
+                &line,
+            )?
+        }
+        AgentUrl::Vsock { .. } => {
+            return Err(Failure::new(
+                Code::Unsupported,
+                "a vsock agent is reached through its twin's engine",
+            ));
+        }
+    };
     match answer_failure(&reply) {
         Some(f) => Err(f),
         None => Ok(reply),
     }
 }
 
-/// As [`call`], waiting at most `within` for the answer, which is kept as the agent wrote it, a
-/// failure among them.
-///
-/// # Errors
-/// `unreachable` when the agent does not answer in time.
-pub fn ask(to: &Endpoint, mut request: Value, within: Option<Duration>) -> Result<Value, Failure> {
-    if let Value::Object(m) = &mut request {
-        m.insert("id".into(), json!(1));
-    }
-    let url = &to.url;
-    let (r, mut w) = connect(to, within)?;
-    writeln!(w, "{request}")
+fn exchange(
+    url: &AgentUrl,
+    mut w: impl Write,
+    r: impl std::io::Read,
+    line: &str,
+) -> Result<Value, Failure> {
+    w.write_all(line.as_bytes())
         .and_then(|()| w.flush())
         .map_err(|e| unreachable(url, &e.to_string()))?;
     let mut text = String::new();
@@ -83,13 +95,10 @@ pub fn ask(to: &Endpoint, mut request: Value, within: Option<Duration>) -> Resul
 
 type Halves = (Box<dyn std::io::Read + Send>, Box<dyn Write + Send>);
 
-/// A connection to the agent, as its read and write halves, the token's hello already written;
-/// reads wait at most `within` when given.
-fn connect(to: &Endpoint, within: Option<Duration>) -> Result<Halves, Failure> {
-    let url = &to.url;
+/// A connection to the agent, as its read and write halves.
+fn connect(url: &AgentUrl) -> Result<Halves, Failure> {
     let e = |e: std::io::Error| unreachable(url, &e.to_string());
-    let wait = within.map(|d| d.max(Duration::from_millis(1)));
-    let (r, mut w): Halves = match url {
+    match url {
         AgentUrl::Tcp { host, port, .. } => {
             let addr = (host.as_str(), *port)
                 .to_socket_addrs()
@@ -97,25 +106,17 @@ fn connect(to: &Endpoint, within: Option<Duration>) -> Result<Halves, Failure> {
                 .next()
                 .ok_or_else(|| unreachable(url, "no address"))?;
             let s = TcpStream::connect_timeout(&addr, CONNECT).map_err(e)?;
-            s.set_read_timeout(wait).map_err(e)?;
-            (Box::new(s.try_clone().map_err(e)?), Box::new(s))
+            Ok((Box::new(s.try_clone().map_err(e)?), Box::new(s)))
         }
         AgentUrl::Unix { path } => {
             let s = UnixStream::connect(path).map_err(e)?;
-            s.set_read_timeout(wait).map_err(e)?;
-            (Box::new(s.try_clone().map_err(e)?), Box::new(s))
+            Ok((Box::new(s.try_clone().map_err(e)?), Box::new(s)))
         }
-        AgentUrl::Vsock { .. } => {
-            return Err(Failure::new(
-                Code::Unsupported,
-                "a vsock agent is reached through its twin's engine",
-            ));
-        }
-    };
-    if let Some(t) = &to.token {
-        writeln!(w, "{}", t.hello()).map_err(e)?;
+        AgentUrl::Vsock { .. } => Err(Failure::new(
+            Code::Unsupported,
+            "a vsock agent is reached through its twin's engine",
+        )),
     }
-    Ok((r, w))
 }
 
 /// Copies `input` to the command as frames, then says it ended.
@@ -142,7 +143,7 @@ fn feed(mut input: Box<dyn std::io::Read + Send>, mut w: Box<dyn Write + Send>) 
 /// # Errors
 /// `unreachable`, or the failure the agent answered with (`timeout`, `guest`).
 pub fn sh(
-    to: &Endpoint,
+    url: &AgentUrl,
     mut request: Value,
     input: Option<Box<dyn std::io::Read + Send>>,
     on: &mut dyn FnMut(Stream, &[u8]),
@@ -150,8 +151,7 @@ pub fn sh(
     if let Value::Object(m) = &mut request {
         m.insert("id".into(), json!(1));
     }
-    let url = &to.url;
-    let (r, mut w) = connect(to, None)?;
+    let (r, mut w) = connect(url)?;
     writeln!(w, "{request}")
         .and_then(|()| w.flush())
         .map_err(|e| unreachable(url, &e.to_string()))?;
@@ -189,7 +189,7 @@ pub fn sh(
 /// # Errors
 /// `unreachable`, the failure `on` returned, or the one the agent answered with.
 pub fn record(
-    to: &Endpoint,
+    url: &AgentUrl,
     mut request: Value,
     on: &mut dyn FnMut(twin_vz::Piece<'_>) -> Result<(), Failure>,
 ) -> Result<twin_core::video_wire::VideoDone, Failure> {
@@ -197,8 +197,7 @@ pub fn record(
     if let Value::Object(m) = &mut request {
         m.insert("id".into(), json!(1));
     }
-    let url = &to.url;
-    let (r, mut w) = connect(to, None)?;
+    let (r, mut w) = connect(url)?;
     writeln!(w, "{request}")
         .and_then(|()| w.flush())
         .map_err(|e| unreachable(url, &e.to_string()))?;

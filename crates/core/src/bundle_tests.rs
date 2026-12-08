@@ -217,30 +217,3 @@ fn sized_changes_the_display_and_keeps_it_unasked() {
     assert_eq!(b.sized(to).unwrap().display, d);
     assert_eq!(b.sized(Size::default()).unwrap().display, b.display);
 }
-
-#[test]
-fn a_windows_bundle_runs_on_qemu_and_carries_no_mac_identity() {
-    let text = r#"{"version":1,"os":"windows","cpus":4,"memoryMib":6144,"display":{"width":2560,"height":1600,"ppi":192},"mac":"02:00:00:00:00:01"}"#;
-    let b = Bundle::from_json(text).unwrap();
-    assert_eq!(b.platform, Platform::Windows);
-    assert_eq!(b.os(), Os::Windows);
-    assert_eq!(b.platform.engine(), crate::record::EngineKind::Qemu);
-    assert_eq!(Platform::Linux.engine(), crate::record::EngineKind::Vz);
-    assert!(b.can_suspend());
-    let back: serde_json::Value = serde_json::from_str(&b.to_json()).unwrap();
-    assert_eq!(
-        back,
-        serde_json::from_str::<serde_json::Value>(text).unwrap()
-    );
-    assert!(Bundle::from_json(&text.replace("\"mac\"", "\"machineId\":\"SUQ=\",\"mac\"")).is_err());
-}
-
-#[test]
-fn a_new_windows_machine_takes_the_contract_defaults() {
-    let b = Bundle::for_windows("02:00:00:00:00:01".into(), Size::default()).unwrap();
-    assert_eq!((b.cpus, b.memory_mib), (4, 6144));
-    assert_eq!(
-        (b.display.width, b.display.height, b.display.ppi),
-        (2560, 1600, 192)
-    );
-}

@@ -15,8 +15,10 @@ are `twin_*` from the `twin` server of this plugin, and the same as the `twin` c
    is none, make one: `twin_images`, then `twin_create` from an image and `twin_up` with
    `wait: true`. With no image at all, ask the person to run, once, in a terminal:
    `twin image install tahoe` (Apple's download, then about eight minutes with nobody at the
-   screen), and create twins `--from tahoe`. A machine somebody else runs is recorded with `twin_attach`
-   (`vnc://:password@host:port`, and `agent` if it runs `twin guest serve`).
+   screen), and create twins `--from tahoe`. A Linux twin needs nothing from the person:
+   `twin_create` with `os: "linux"` makes the Ubuntu image itself in about 45 seconds the first
+   time. A machine somebody else runs, Windows included, is recorded with `twin_attach`
+   (`vnc://:password@host:port`, and `agent` if it runs `twin guest serve`); see below.
 2. `twin_screenshot` first, always. Read the picture before acting: it is the only truth about
    what is on the screen. It is at most 1568 pixels on its longer side.
 3. Act in that picture's pixels: `twin_click` (x, y as seen in the image), `twin_type` for text,
@@ -50,10 +52,35 @@ from elsewhere.
 
 ## When you are done
 
-`twin_down` stops a twin you started (`how: "suspend"` keeps it to resume in seconds), `twin_rm`
+`twin_down` stops a twin you started, `twin_rm`
 throws away one you made for the task. Leave the person's own twins as you found them. A Mac runs
 at most two virtual machines at once: when `twin_up` says the limit is reached, `twin_list` shows
 which of yours run.
+
+## Windows, and any other system
+
+twin does not install or run Windows: the person runs it in a VM with a VNC server, and twin
+attaches its screen. The whole setup is at https://twin.localix.ai/docs/windows (Windows 11 on
+Arm under QEMU on this Mac); point the person there when they want a Windows twin and have none.
+
+- **Setting it up.** The person downloads Windows 11 for Arm64 from Microsoft and `virtio-win.iso`,
+  and starts the machine with the page's `start.sh`. From then on you can do the rest through the
+  screen: `twin_attach` with `screen: "vnc://:<password>@127.0.0.1:5905"`, then walk Windows Setup
+  with screenshots, clicks and keys as the page says (no product key; the Shift+F10 commands that
+  skip the TPM check and the network; a local account; the virtio drivers with `pnputil`). Ask
+  before you choose an account name or password for them.
+- **What works.** Every screen tool: `twin_screenshot`, `twin_click`, `twin_type`, `twin_key`,
+  `twin_scroll`, `twin_drag`, `twin_wait`, `twin_do`, recording. `cmd` alone is the Windows key:
+  open an app with `twin_key` `cmd`, `twin_type` its name, `twin_key` `return`, then `twin_wait`.
+  `ctrl+c`, `ctrl+v` and `alt+f4` are Windows' own.
+- **Typing.** Only ASCII reaches Windows, and only right when its keyboard layout is English
+  (US): on another layout some symbols come out wrong (on UK, `@` as `"`). Check typed text on a
+  screenshot. Text in another alphabet goes in as a file over SSH.
+- **What does not.** No twin agent runs in Windows: `twin_exec`, `twin_put`, `twin_get`,
+  `twin_style` and `twin_permissions` do not reach it, and `twin_up` and `twin_down` do not
+  start or stop it (the person's `start.sh` does). For commands and files, use your own shell
+  with `ssh -p 2222 <user>@127.0.0.1` and `scp -P 2222` when the person has turned on Windows'
+  OpenSSH server as the page says; otherwise do it on the screen.
 
 ## Commands inside
 

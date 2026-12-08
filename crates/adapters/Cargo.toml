@@ -22,12 +22,9 @@ serde.workspace = true
 serde_json.workspace = true
 # File bytes in the agent's protocol (T25).
 base64.workspace = true
-
-# Built for Windows the crate is a guest's agent alone (T64); these serve the host and unix guests.
-[target.'cfg(unix)'.dependencies]
-# Inflating a cloud image's compressed clusters into its raw disk (T54).
-miniz_oxide.workspace = true
 # Screenshots as PNG (T9).
 png.workspace = true
+# Inflating a cloud image's compressed clusters into its raw disk (T54).
+miniz_oxide.workspace = true
 # A timed-out program's process group is killed (T25).
 nix.workspace = true

@@ -19,7 +19,6 @@ use std::time::Duration;
 use twin_core::bundle::{Bundle, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::details::Machine;
-use twin_core::ready::AgentReady;
 use twin_core::record::{EngineKind, Os, Record};
 
 /// Apple's Virtualization framework on this Mac.
@@ -135,15 +134,9 @@ impl Engine for Vz {
 
     /// The guest announces its agent when it boots and the runner answers on that event; an
     /// agent older than this `twin` is then replaced (`refresh_agent`).
-    fn wait_ready(
-        &self,
-        twins: &Twins,
-        rec: &Record,
-        within: Duration,
-    ) -> Result<Option<AgentReady>, Failure> {
+    fn wait_ready(&self, twins: &Twins, rec: &Record, within: Duration) -> Result<(), Failure> {
         crate::vz_ready::wait(&vm(&twins.store.dir(&rec.name)), within)?;
-        twins.refresh_agent(rec.name.as_str())?;
-        Ok(None)
+        twins.refresh_agent(rec.name.as_str()).map(drop)
     }
 }
 
