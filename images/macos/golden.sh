@@ -7,6 +7,12 @@
 set -u
 say() { echo "golden: $*"; }
 
+# The user's preferences folder is theirs (an image whose setup made it as root keeps no setting).
+prefs="$HOME/Library/Preferences"
+if [ ! -O "$prefs" ] || [ ! -w "$prefs" ]; then
+  sudo -n chown "$(id -un):staff" "$prefs" && sudo -n chmod 700 "$prefs" && say "preferences: made the user's"
+fi
+
 # Keys: no auto-repeat and no accent popup, so a key-up that arrives late repeats nothing.
 defaults write -g ApplePressAndHoldEnabled -bool false
 defaults write -g InitialKeyRepeat -int 300
@@ -22,6 +28,10 @@ defaults write com.apple.dock show-recents -bool false
 # WindowManager keeps its settings in memory and writes them back when it quits: it is stopped so
 # it starts again reading these.
 killall WindowManager 2>/dev/null
+if [ "$(defaults read com.apple.WindowManager StandardHideWidgets 2>/dev/null)" != 1 ]; then
+  say "look: the settings did not stick (is $prefs the user's?)"
+  exit 1
+fi
 # The lab's wallpaper, the LOCALIX wordmark over dark ribbons (images/macos/wallpaper/localix.heic,
 # 6144×3840, put in as /tmp/localix.heic beside this script), or black without it. System Events
 # asks once whether twin may control it; the image's setup allows that, and clones keep the answer.

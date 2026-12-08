@@ -109,6 +109,9 @@ impl Twins {
         if os == Some(Os::Android) || from.is_some_and(|f| self.is_android_twin(f)) {
             return self.create_android(name, from);
         }
+        if os == Some(Os::Ios) {
+            return self.create_ios(name, from);
+        }
         let from = match (from, os) {
             (Some(f), _) => f.to_owned(),
             (None, Some(os)) => self.image_for(os, linux, say)?,
@@ -154,6 +157,10 @@ impl Twins {
             Os::Android => Err(Failure::new(
                 Code::Unsupported,
                 "an Android twin is made from an Android Virtual Device, not an image",
+            )),
+            Os::Ios => Err(Failure::new(
+                Code::Unsupported,
+                "an iOS twin is a new iOS Simulator device, not an image",
             )),
         }
     }

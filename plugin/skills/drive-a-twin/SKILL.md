@@ -19,7 +19,9 @@ are `twin_*` from the `twin` server of this plugin, and the same as the `twin` c
    `twin_create` with `os: "linux"` makes the Ubuntu image itself in about 45 seconds the first
    time. An Android twin, `os: "android"`, copies a device the person made in Android Studio
    (with none, ask them to make one); `twin_click` taps, `twin_drag` swipes, `twin_key` takes
-   `back`, `gohome` and `power`. A machine somebody else runs, Windows included, is recorded with `twin_attach`
+   `back`, `gohome` and `power`. An iPhone twin, `os: "ios"`, needs Xcode with the iOS platform;
+   it is driven by its screen alone (no `twin_sh`, no files), `twin_key` takes `gohome` and
+   `power`, and typing covers a US keyboard. A machine somebody else runs, Windows included, is recorded with `twin_attach`
    (`vnc://:password@host:port`, and `agent` if it runs `twin guest serve`); see below.
 2. `twin_screenshot` first, always. Read the picture before acting: it is the only truth about
    what is on the screen. It is at most 1568 pixels on its longer side.

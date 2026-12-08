@@ -29,7 +29,8 @@ also takes another Android twin.
 
 `twin up` starts the emulator with no window and its own ports, puts twin's agent into the
 device, and serves the device's screen to twin. The first start boots Android, in about 10
-seconds on an M-series Mac.
+seconds on an M-series Mac. On a twin's first start twin also makes the device dark and keeps it
+awake, which takes a moment once; if a step fails, it is skipped and written to the twin's log, and the twin starts as usual.
 
 ## Drive it
 
@@ -64,4 +65,4 @@ as they were.
 - Styles: `twin style apply` and the screen permissions are for macOS and Linux.
 - Recording the screen: `twin record` needs a macOS guest.
 - Installing Android: twin uses the devices you already have and does not download system images.
-- iPhone: the iOS Simulator has no screen server or input twin can reach yet.
+- A real phone: twin runs emulated devices only. For iPhone, see [iPhone](ios.md).

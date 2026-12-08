@@ -1,23 +1,33 @@
-//! The screen an `emulator` twin serves (docs/CONTRACT.md T60): a screen-protocol server on a
-//! local port, behind the password in the twin's screen URL, so every screen command works on an
-//! Android twin as on any other. Frames come from the emulator's frame stream into one shared
-//! latest frame; each client keeps a copy of what it was sent and gets only the tiles that
-//! changed, when it asks and once there is a change (a still screen sends nothing). Its pointer
-//! and keys go to the emulator's input stream. Waiting follows events: a writer sleeps on a
-//! condition variable woken by a new frame or by its client's request (LS-EVT-1).
+//! A screen served as VNC on loopback for an engine whose own screen is not VNC (docs/CONTRACT.md
+//! T60, T61): the engine's runner hands it each new picture (`Screen::set`) and each client's
+//! input goes to the engine's `Controls`. A client authenticates with the run's password, is sent
+//! the latest picture once it asks, then only the tiles that changed (`screen_diff`).
 
-use crate::grpc_curl::Input;
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 use twin_core::code::{Code, Failure};
-use twin_core::emulator_wire::{Image, Pointer, key_event};
 use twin_core::pixels::WANTED;
 use twin_core::rfb_server::{self, Incoming, Reader};
 use twin_core::rfb_wire::{Parse, vnc_response};
 use twin_core::screen_diff;
+
+/// What one client's input does to the engine's device; one per client, as a pointer's buttons
+/// are the client's own.
+pub trait Controls: Send {
+    /// A key pressed or released, by its keysym.
+    ///
+    /// # Errors
+    /// When the engine does not take it.
+    fn key(&mut self, down: bool, sym: u32) -> Result<(), Failure>;
+    /// The pointer at `x`, `y` with buttons `mask`, on a `size` screen.
+    ///
+    /// # Errors
+    /// When the engine does not take it.
+    fn pointer(&mut self, mask: u8, x: u16, y: u16, size: (u16, u16)) -> Result<(), Failure>;
+}
 
 /// How long a new client waits for the first frame.
 const FIRST_FRAME: Duration = Duration::from_secs(10);
@@ -52,16 +62,66 @@ impl Screen {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Takes a frame from the emulator.
-    pub fn feed(&self, image: &Image<'_>) {
-        let pixels = Arc::new(screen_diff::to_wanted(image.rgb));
+    /// Takes a new `width` by `height` picture in the wanted pixel format.
+    pub fn set(&self, width: u32, height: u32, pixels: Vec<u8>) {
+        let pixels = Arc::new(pixels);
         let mut l = self.lock();
         l.seq += 1;
-        l.width = side(image.width);
-        l.height = side(image.height);
+        l.width = side(width);
+        l.height = side(height);
         l.pixels = pixels;
         drop(l);
         self.changed.notify_all();
+    }
+
+    /// The size of the latest picture.
+    fn size(&self) -> (u16, u16) {
+        let l = self.lock();
+        (l.width, l.height)
+    }
+
+    /// Waits until the latest picture is drawn, its edges not all dark (`screen_diff::dark_edges`:
+    /// a phone's boot screen, black or blank but for a mark in the middle), at most `limit`;
+    /// whether it is. Wakes on each new picture.
+    pub fn wait_drawn(&self, limit: Duration) -> bool {
+        let deadline = crate::clock::now() + limit;
+        let mut l = self.lock();
+        loop {
+            let (w, h) = (usize::from(l.width), usize::from(l.height));
+            if l.seq > 0 && !screen_diff::dark_edges(&l.pixels, w, h) {
+                return true;
+            }
+            let left = deadline.saturating_duration_since(crate::clock::now());
+            if l.closed || left.is_zero() {
+                return false;
+            }
+            l = self
+                .changed
+                .wait_timeout(l, left)
+                .map_or_else(|e| e.into_inner().0, |(g, _)| g);
+        }
+    }
+
+    /// Waits until no new picture has come for `quiet` (a home screen whose icons are still being
+    /// drawn changes every few hundred milliseconds), at most `limit`; whether it settled.
+    pub fn wait_still(&self, quiet: Duration, limit: Duration) -> bool {
+        let deadline = crate::clock::now() + limit;
+        let mut l = self.lock();
+        loop {
+            let seq = l.seq;
+            let left = deadline.saturating_duration_since(crate::clock::now());
+            if l.closed || left.is_zero() {
+                return false;
+            }
+            let (g, waited) = self
+                .changed
+                .wait_timeout_while(l, quiet.min(left), |x| x.seq == seq && !x.closed)
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            l = g;
+            if waited.timed_out() && l.seq == seq {
+                return quiet <= left;
+            }
+        }
     }
 
     /// The frames have stopped: every client is let go.
@@ -75,10 +135,12 @@ impl Screen {
 pub struct Bridge {
     /// The screen.
     pub screen: Arc<Screen>,
-    /// The emulator's input stream.
-    pub input: Arc<Mutex<Input>>,
+    /// Makes a new client's input.
+    pub controls: Box<dyn Fn() -> Box<dyn Controls> + Send + Sync>,
     /// The screen's password.
     pub password: String,
+    /// The desktop name the server's init carries, which picks the client's keymap.
+    pub name: &'static str,
 }
 
 /// Serves clients on `listener` until it fails.
@@ -103,7 +165,7 @@ fn client(id: u64, mut s: TcpStream, b: &Arc<Bridge>) -> Result<(), Failure> {
     let mut reader = Reader::new();
     let (mut buf, mut chunk) = (Vec::new(), vec![0u8; 64 << 10]);
     let mut challenge = [0u8; 16];
-    let mut pointer = Pointer::default();
+    let mut controls = (b.controls)();
     loop {
         match reader.next(&buf)? {
             Parse::Need(_) => {
@@ -139,28 +201,15 @@ fn client(id: u64, mut s: TcpStream, b: &Arc<Bridge>) -> Result<(), Failure> {
                         b.screen.lock().asked.insert(id, incremental);
                         b.screen.changed.notify_all();
                     }
-                    Incoming::Key { down, sym } => {
-                        if let Some(event) = key_event(down, sym) {
-                            send(b, &event)?;
-                        }
-                    }
+                    Incoming::Key { down, sym } => controls.key(down, sym)?,
                     Incoming::Pointer { mask, x, y } => {
-                        for event in pointer.event(mask, x, y) {
-                            send(b, &event)?;
-                        }
+                        controls.pointer(mask, x, y, b.screen.size())?;
                     }
                     Incoming::PixelFormat(_) | Incoming::Encodings(_) | Incoming::Cut => {}
                 }
             }
         }
     }
-}
-
-fn send(b: &Bridge, event: &[u8]) -> Result<(), Failure> {
-    b.input
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .send(event)
 }
 
 /// Sends the init once there is a frame, then starts the client's writer.
@@ -170,7 +219,7 @@ fn start_writer(id: u64, s: &TcpStream, b: &Arc<Bridge>) -> Result<(), Failure> 
     while l.seq == 0 && !l.closed {
         let left = deadline.saturating_duration_since(crate::clock::now());
         if left.is_zero() {
-            return Err(Failure::new(Code::Timeout, "the emulator sent no frame"));
+            return Err(Failure::new(Code::Timeout, "the device showed no picture"));
         }
         l = b
             .screen
@@ -179,7 +228,7 @@ fn start_writer(id: u64, s: &TcpStream, b: &Arc<Bridge>) -> Result<(), Failure> 
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .0;
     }
-    let init = rfb_server::server_init(l.width, l.height, "twin android");
+    let init = rfb_server::server_init(l.width, l.height, b.name);
     drop(l);
     let mut w = s.try_clone().map_err(|e| io(&e))?;
     w.write_all(&init).map_err(|e| io(&e))?;

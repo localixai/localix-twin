@@ -73,6 +73,12 @@ pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
                 "Android twins are made from Android Virtual Devices: `twin create <name> --os android [--from <device>]`",
             ));
         }
+        Some(Os::Ios) => {
+            return Err(Failure::new(
+                Code::Unsupported,
+                "iOS twins are iOS Simulator devices: `twin create <name> --os ios [--from <device type>]`",
+            ));
+        }
         Some(Os::Macos) | None => {}
     }
     let n = |flag: &str, default: u64| {
@@ -212,13 +218,17 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
                 fresh: a.has("--fresh"),
                 shares: shares(a),
             };
+            // From the command's start: an Android or iPhone runner boots its device before
+            // `up` returns, so the time after it alone would read as nothing.
+            let started = twin_adapters::clock::now();
             twins.up(name, &how)?;
             // `--wait`: until the agent answers, so the next command needs no loop of its own.
             let ready = if a.has("--wait") {
                 let ms = a
                     .value("--timeout")
                     .map_or(Ok(180_000), |t| crate::commands::num::<u64>("--timeout", t))?;
-                Some(twins.wait_ready(name, std::time::Duration::from_millis(ms))?)
+                twins.wait_ready(name, std::time::Duration::from_millis(ms))?;
+                Some(started.elapsed())
             } else {
                 None
             };

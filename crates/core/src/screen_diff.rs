@@ -19,6 +19,43 @@ pub fn to_wanted(rgb: &[u8]) -> Vec<u8> {
     out
 }
 
+/// The wanted pixels of a `width` by `height` picture of BGRA rows `stride` bytes apart: the
+/// same bytes, the padding at each row's end left out and the unused byte zero.
+#[must_use]
+pub fn from_bgra(bgra: &[u8], width: usize, height: usize, stride: usize) -> Vec<u8> {
+    let row = width * BYTES;
+    let mut out = Vec::with_capacity(row * height);
+    for y in 0..height {
+        let at = y * stride;
+        let Some(line) = bgra.get(at..at + row) else {
+            break;
+        };
+        for &[b, g, r, _] in line.as_chunks::<4>().0 {
+            out.extend_from_slice(&[b, g, r, 0]);
+        }
+    }
+    out
+}
+
+/// The share of the screen's height, at its top and at its bottom, that `dark_edges` reads.
+const EDGE: usize = 10;
+
+/// The brightest channel a dark pixel may have.
+const DARK: u8 = 48;
+
+/// Whether the top and bottom tenths of a frame (packed by `from_bgra` or `to_wanted`) are all
+/// dark: a phone's boot logo, black but for a mark in the middle. A home screen has the status
+/// bar's clock at the top and the dock at the bottom, light on any wallpaper.
+#[must_use]
+pub fn dark_edges(frame: &[u8], width: usize, height: usize) -> bool {
+    let row = width * BYTES;
+    let band = height.div_ceil(EDGE);
+    let rows = (0..band).chain(height.saturating_sub(band)..height);
+    rows.filter_map(|y| frame.get(y * row..(y + 1) * row))
+        .flat_map(|line| line.as_chunks::<4>().0)
+        .all(|&[b, g, r, _]| b.max(g).max(r) <= DARK)
+}
+
 fn tile_differs(old: &[u8], new: &[u8], width: usize, (tx, ty): (usize, usize), h: usize) -> bool {
     let stride = width * BYTES;
     let x0 = tx * TILE * BYTES;

@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  A twin is a macOS or Ubuntu virtual machine on a Mac with Apple silicon that you or an agent can see, click, type into and run commands in, without touching your own screen: for computer use, testing desktop apps, CI jobs and demo videos. One binary, <code>twin</code>: a command line, an MCP server for any agent, and a Claude Code plugin.
+  A twin is a macOS or Ubuntu virtual machine, an Android emulator or an iPhone simulator on a Mac with Apple silicon that you or an agent can see, click, type into and run commands in, without touching your own screen: for computer use, testing desktop apps, CI jobs and demo videos. One binary, <code>twin</code>: a command line, an MCP server for any agent, and a Claude Code plugin.
 </p>
 
 <p align="center">
@@ -80,6 +80,22 @@ twin sh box -- 'uname -a'
 </details>
 
 <details>
+<summary><strong>An Android or iPhone twin</strong></summary>
+
+Android copies a device you made in Android Studio; iPhone takes Xcode's newest iOS Simulator.
+Both start with no window, ready in about 10 seconds:
+
+```sh
+twin create pixel --os android && twin up pixel --wait
+twin create iphone --os ios && twin up iphone --wait
+twin screenshot iphone
+```
+
+See [Android](https://twin.localix.ai/docs/android) and [iPhone](https://twin.localix.ai/docs/ios).
+
+</details>
+
+<details>
 <summary><strong>In Claude Code, or any MCP client</strong></summary>
 
 ```sh
@@ -111,6 +127,13 @@ install -d ~/.local/bin && install target/release/twin ~/.local/bin/
 </details>
 
 ## What it does
+
+One `twin` for four systems: macOS and Ubuntu as virtual machines, Android in its emulator and
+iPhone in Xcode's Simulator. Each picture is a fresh twin taken with `twin screenshot`:
+
+<p align="center">
+  <img src="assets/oses.jpg" width="860" alt="Four twins pictured by twin screenshot: Ubuntu 24.04 with a terminal, macOS 26 with Finder open on its apps, Android 17 and an iPhone with iOS 27 on their home screens">
+</p>
 
 | Feature | What you get |
 | --- | --- |
@@ -281,8 +304,12 @@ macOS. See [Images](https://twin.localix.ai/docs/images#linux).
 Android, yes: `twin create phone --os android` copies a device you made in Android Studio,
 copy-on-write, and `twin up` starts its emulator with no window. Taps, swipes, typing, keys,
 screenshots and waits work as on any twin, and `twin sh` runs in the device's shell. A suspended
-one comes back in about 2 seconds. See [Android](https://twin.localix.ai/docs/android). iPhone not
-yet: the iOS Simulator has no screen server or input twin can reach.
+one comes back in about 2 seconds. See [Android](https://twin.localix.ai/docs/android).
+
+iPhone too: `twin create phone --os ios` makes a device of Xcode's iOS Simulator in the twin's own
+set, and `twin up` boots it with no Simulator window. Taps, swipes, typing, the home button,
+screenshots and waits work; it runs no agent, so there is no `twin sh` in it. See
+[iPhone](https://twin.localix.ai/docs/ios).
 
 </details>
 

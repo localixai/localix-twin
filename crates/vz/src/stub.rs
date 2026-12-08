@@ -170,3 +170,73 @@ pub fn duration_ms(_: &Path) -> Result<u64, VzError> {
 pub fn stills(_: &Path, _: &[f64], _: f64) -> Result<Vec<Option<crate::Still>>, VzError> {
     Err(VzError::new("reading a recording's frames needs macOS"))
 }
+
+/// A frame's size; see the macOS module.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Frame {
+    /// Pixels across.
+    pub width: u32,
+    /// Pixels down.
+    pub height: u32,
+    /// Bytes from one row to the next.
+    pub stride: usize,
+}
+
+/// A finger's phase; see the macOS module.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Touch {
+    /// It touches.
+    Down,
+    /// It moves.
+    Move,
+    /// It lifts.
+    Up,
+}
+
+/// An iOS Simulator device; there is none elsewhere than macOS.
+pub struct Simulator;
+
+impl Simulator {
+    /// The iOS Simulator needs macOS.
+    ///
+    /// # Errors
+    /// Always.
+    pub fn open(_: &Path, _: &Path, _: &str) -> Result<Self, VzError> {
+        Err(VzError::new("the iOS Simulator needs macOS"))
+    }
+
+    /// Never reached.
+    ///
+    /// # Errors
+    /// Always.
+    pub fn frame(&self, _: &mut Vec<u8>) -> Result<Frame, VzError> {
+        Err(VzError::new("the iOS Simulator needs macOS"))
+    }
+
+    /// Never reached.
+    pub fn on_change(&self, _: impl Fn() + Send + Sync + 'static) {}
+
+    /// Never reached.
+    ///
+    /// # Errors
+    /// Always.
+    pub fn touch(&self, _: f64, _: f64, _: Touch) -> Result<(), VzError> {
+        Err(VzError::new("the iOS Simulator needs macOS"))
+    }
+
+    /// Never reached.
+    ///
+    /// # Errors
+    /// Always.
+    pub fn key(&self, _: u32, _: bool) -> Result<(), VzError> {
+        Err(VzError::new("the iOS Simulator needs macOS"))
+    }
+
+    /// Never reached.
+    ///
+    /// # Errors
+    /// Always.
+    pub fn button(&self, _: u32, _: bool) -> Result<(), VzError> {
+        Err(VzError::new("the iOS Simulator needs macOS"))
+    }
+}

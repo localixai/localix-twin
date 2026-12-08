@@ -5,6 +5,7 @@
 //! else asks `for_kind`.
 
 pub use crate::emulator_engine::Emulator;
+pub use crate::simulator_engine::Simulator;
 use crate::twins::Twins;
 pub use crate::vz_engine::Vz;
 use crate::vz_runner::Options;
@@ -188,6 +189,7 @@ pub fn for_kind(kind: EngineKind) -> &'static dyn Engine {
         EngineKind::Attach => &Attach,
         EngineKind::Vz => &Vz,
         EngineKind::Emulator => &Emulator,
+        EngineKind::Simulator => &Simulator,
     }
 }
 

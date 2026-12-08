@@ -212,7 +212,7 @@ fn record_tools() -> Vec<Value> {
 fn create_props() -> Value {
     json!({
         "name": name(),
-        "os": json!({ "type": "string", "enum": ["macos", "linux", "android"], "description": "the guest OS; the newest image of it (for android, the newest Android Virtual Device) when `from` is left out (give one of the two)" }),
+        "os": json!({ "type": "string", "enum": ["macos", "linux", "android", "ios"], "description": "the guest OS; the newest image of it (for android, the newest Android Virtual Device; for ios, a new iPhone simulator) when `from` is left out (give one of the two)" }),
         "from": s("an image name, a twin name, or a Tart VM folder; the OS's newest image when left out"),
         "cpus": json!({ "type": "integer", "minimum": 2, "description": "processors; the source's when left out" }),
         "memoryMib": json!({ "type": "integer", "minimum": 2048, "description": "memory in MiB; the source's when left out" }),

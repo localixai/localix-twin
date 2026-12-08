@@ -55,6 +55,22 @@ const CARDS: Card[] = [
     ),
   },
   {
+    tag: 'Phones',
+    title: 'Android and iPhone too',
+    text: 'An Android twin is a copy-on-write clone of a device you made in Android Studio, and an iPhone twin is a device of Xcode’s Simulator kept in a set of its own, so your devices stay as they are. Both start with no window, and taps, swipes, typing, keys, screenshots and waits work as on any twin. Android also runs `twin sh` in the device and comes back from a suspend in about 2 seconds. An iPhone twin has no shell inside.',
+    links: [
+      { href: `${DOCS}/android`, label: 'Android' },
+      { href: `${DOCS}/ios`, label: 'iPhone' },
+    ],
+    media: {
+      kind: 'image',
+      src: '/oses.jpg',
+      alt: 'Four twins pictured by twin screenshot: Ubuntu 24.04 with a terminal, macOS 26 with Finder open on its apps, Android 17 and an iPhone with iOS 27 on their home screens',
+      width: 1600,
+      height: 1000,
+    },
+  },
+  {
     tag: 'Fleet',
     title: 'Every twin at a glance',
     text: '`twin list` shows every twin: ready or still booting, its image, size, IP address and uptime. `twin show` gives one in full, down to its disk, process and saved state. Your agent reads the same through MCP and makes, starts, stops and throws away twins on its own.',
@@ -163,7 +179,7 @@ const CARDS: Card[] = [
 const landing: LandingContent = {
   hero: {
     title: { before: 'A second', chip: 'Mac', rest: 'for your agent' },
-    lede: 'localix-twin runs macOS and Linux virtual machines on your Mac that an agent, or you, can see, click, type into and run commands in, and drives any other system by its screen. One binary, an MCP server, and a Claude Code plugin.',
+    lede: 'localix-twin runs macOS and Linux virtual machines, Android emulators and iPhone simulators on your Mac that an agent, or you, can see, click, type into and run commands in, and drives any other system by its screen. One binary, an MCP server, and a Claude Code plugin.',
     links: [
       { label: 'GitHub', href: GITHUB },
       { label: 'How to use', href: `${DOCS}/getting-started` },

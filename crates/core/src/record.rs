@@ -18,6 +18,8 @@ pub enum EngineKind {
     Vz,
     /// The Android emulator on this Mac, its screen served by twin (T60).
     Emulator,
+    /// Xcode's iOS Simulator on this Mac, its screen served by twin (T61).
+    Simulator,
 }
 
 impl EngineKind {
@@ -28,6 +30,7 @@ impl EngineKind {
             Self::Attach => "attach",
             Self::Vz => "vz",
             Self::Emulator => "emulator",
+            Self::Simulator => "simulator",
         }
     }
 
@@ -36,8 +39,9 @@ impl EngineKind {
             "attach" => Ok(Self::Attach),
             "vz" => Ok(Self::Vz),
             "emulator" => Ok(Self::Emulator),
+            "simulator" => Ok(Self::Simulator),
             other => Err(Failure::usage(format!(
-                "unknown engine {other:?}: attach, vz or emulator"
+                "unknown engine {other:?}: attach, vz, emulator or simulator"
             ))),
         }
     }
@@ -52,10 +56,12 @@ pub enum Os {
     Linux,
     /// Android.
     Android,
+    /// iOS.
+    Ios,
 }
 
 impl Os {
-    /// Reads `macos` or `linux`.
+    /// Reads `macos`, `linux`, `android` or `ios`.
     ///
     /// # Errors
     /// `usage` for anything else.
@@ -64,8 +70,9 @@ impl Os {
             "macos" => Ok(Self::Macos),
             "linux" => Ok(Self::Linux),
             "android" => Ok(Self::Android),
+            "ios" => Ok(Self::Ios),
             other => Err(Failure::usage(format!(
-                "unknown OS {other:?}: macos, linux or android"
+                "unknown OS {other:?}: macos, linux, android or ios"
             ))),
         }
     }
@@ -77,6 +84,7 @@ impl Os {
             Self::Macos => "macos",
             Self::Linux => "linux",
             Self::Android => "android",
+            Self::Ios => "ios",
         }
     }
 }

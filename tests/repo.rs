@@ -20,7 +20,7 @@ const CRATES: &[(&str, &[&str])] = &[
 const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("lib", &[
         "access", "agent_wire", "bundle", "bundle_tart", "cadence", "camera", "camera_edit", "camera_path", "camera_shots", "camera_tape", "typed_area", "code", "details", "display", "flicker", "frame", "geometry", "keys", "linux_image", "motion", "name", "pixels",
-        "plan", "pointer", "prepare", "profile", "qcow2", "record", "render", "rfb_reader", "rfb_server", "rfb_wire", "screen_diff", "shell", "proto", "emulator_wire", "steps", "video_wire",
+        "plan", "pointer", "prepare", "profile", "qcow2", "record", "render", "rfb_reader", "rfb_server", "rfb_wire", "screen_diff", "shell", "proto", "emulator_wire", "sim_catalog", "sim_input", "steps", "video_wire",
         "style_linux", "style_macos", "styling", "url",
     ]),
     ("code", &[]),
@@ -57,6 +57,8 @@ const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("screen_diff", &["pixels", "rfb_server"]),
     ("proto", &["code"]),
     ("emulator_wire", &["code", "proto"]),
+    ("sim_catalog", &["code"]),
+    ("sim_input", &[]),
     ("profile", &["code"]),
     ("plan", &["code", "profile", "record"]),
     ("style_macos", &["code", "plan", "profile", "record"]),

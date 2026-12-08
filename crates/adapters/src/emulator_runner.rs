@@ -1,12 +1,13 @@
 //! An `emulator` twin's runner (`twin run <name>`, docs/CONTRACT.md T60): it boots the device,
-//! starts the agent in it, serves the twin's screen (`emulator_bridge`), records the run's
+//! starts the agent in it, serves the twin's screen (`screen_bridge`), records the run's
 //! endpoints and lives until the emulator exits. `down` speaks to it through a control socket in
 //! the twin's folder (`stop`, `suspend`, `kill`) and hears back once the emulator has exited.
 
 use crate::emulator_boot::{self, Booted, SNAPSHOT, go};
-use crate::emulator_bridge::{self, Bridge, Screen};
 use crate::engine::Down;
+use crate::grpc_curl::Input;
 use crate::grpc_curl::Service;
+use crate::screen_bridge::{self, Bridge, Controls, Screen};
 use crate::vm_store::{self, CONTROL, LOG};
 use crate::vz_runner::Options;
 use nix::sys::signal::{Signal, kill};
@@ -20,12 +21,42 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 use twin_core::bundle::RunRecord;
 use twin_core::code::{Code, Failure};
+use twin_core::emulator_wire::{Pointer, key_event};
+use twin_core::screen_diff;
 
 /// How long a stop may take before the emulator is killed.
 const STOP: Duration = Duration::from_secs(20);
 
 fn engine(what: &str, e: impl std::fmt::Display) -> Failure {
     Failure::new(Code::Engine, format!("{what}: {e}"))
+}
+
+/// One client's input to the emulator: its pointer's buttons, and the emulator's input stream.
+struct AndroidControls {
+    pointer: Pointer,
+    input: Arc<Mutex<Input>>,
+}
+
+impl AndroidControls {
+    fn send(&self, event: &[u8]) -> Result<(), Failure> {
+        self.input
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .send(event)
+    }
+}
+
+impl Controls for AndroidControls {
+    fn key(&mut self, down: bool, sym: u32) -> Result<(), Failure> {
+        key_event(down, sym).map_or(Ok(()), |e| self.send(&e))
+    }
+
+    fn pointer(&mut self, mask: u8, x: u16, y: u16, _: (u16, u16)) -> Result<(), Failure> {
+        for event in self.pointer.event(mask, x, y) {
+            self.send(&event)?;
+        }
+        Ok(())
+    }
 }
 
 /// Whether the emulator has exited, for the ones waiting on a stop.
@@ -57,6 +88,10 @@ impl Exited {
             .0
     }
 }
+
+/// How long the screen may stay blank after the boot completed (the launcher draws a few seconds
+/// later on a cold boot); past it, the twin is ready as it is.
+const DRAWN: Duration = Duration::from_secs(30);
 
 /// Runs the twin whose device is in `vm` until its emulator exits; `on_run` hears the endpoints.
 ///
@@ -99,11 +134,15 @@ fn serve(
         let (screen, service) = (Arc::clone(&screen), service.clone());
         go("emulator-frames", move || {
             let _ = service.frames(|image| {
-                screen.feed(image);
+                screen.set(image.width, image.height, screen_diff::to_wanted(image.rgb));
                 true
             });
             screen.close();
         });
+    }
+    screen.wait_drawn(DRAWN);
+    if let Ok(mut log) = OpenOptions::new().append(true).open(vm.join(LOG)) {
+        crate::android_golden::apply_once(&booted.serial, vm, &mut log);
     }
     let password = vm_store::random_password(8)?;
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| engine("no screen port", e))?;
@@ -111,13 +150,20 @@ fn serve(
         .local_addr()
         .map_err(|e| engine("no screen port", e))?
         .port();
+    let input = Arc::new(Mutex::new(service.input()?));
     let bridge = Arc::new(Bridge {
         screen,
-        input: Arc::new(Mutex::new(service.input()?)),
+        controls: Box::new(move || {
+            Box::new(AndroidControls {
+                pointer: Pointer::default(),
+                input: Arc::clone(&input),
+            })
+        }),
         password: password.clone(),
+        name: "twin android",
     });
     go("screen-server", move || {
-        emulator_bridge::serve(&listener, &bridge)
+        screen_bridge::serve(&listener, &bridge)
     });
     let rec = RunRecord {
         pid: i32::try_from(std::process::id()).map_err(|e| engine("pid", e))?,

@@ -170,6 +170,9 @@ impl TryFrom<BundleJson> for Bundle {
             (Ok(Os::Android), _, _) => {
                 return Err("an Android twin is an emulator's device, not a VM bundle".into());
             }
+            (Ok(Os::Ios), _, _) => {
+                return Err("an iOS twin is a simulator's device, not a VM bundle".into());
+            }
             (Err(e), _, _) => return Err(e.message),
         };
         Ok(Self {

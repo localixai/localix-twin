@@ -28,7 +28,7 @@ const bytes = (f, b) => Buffer.concat([varint((f << 3) | 2), varint(b.length), b
 const frame = (m) => { const h = Buffer.alloc(5); h.writeUInt32BE(m.length, 1); return Buffer.concat([h, m]) }
 function image() {
   const rgb = Buffer.alloc(W * H * 3)
-  for (let i = 0; i < W * H; i++) rgb.set([red, 20, 30], i * 3)
+  for (let i = 0; i < W * H; i++) rgb.set([red, 90, 120], i * 3)
   return frame(Buffer.concat([bytes(1, Buffer.concat([uint(1, 2), uint(3, W), uint(4, H)])), bytes(4, rgb)]))
 }
 function fields(b) {

@@ -197,7 +197,7 @@ A profile is JSON. Every field is optional; unknown fields are `usage`.
 - **T57** `twin up <name> --wait` answers once the guest's agent runs commands: a `vz` guest's
   agent announces itself when it boots and the runner answers on that event, a twin somebody
   else runs is asked once; never asked again and again (LS-EVT-1). The `up` answer adds
-  `readyMs`. Past `--timeout` it is `timeout` (exit 4).
+  `readyMs`, the time from the command's start. Past `--timeout` it is `timeout` (exit 4).
 
 ## 11. Any other OS, by its screen
 
@@ -221,7 +221,10 @@ VNC screen on this Mac.
   no audio), from its saved state when one waits (about 1.5 s) or cold (about 8 s), the boot read
   from the emulator's own lines, never asked again and again. It then starts twin's agent in the
   guest (the Linux agent, `/data/local/tmp/twin`, as Android's `shell` user, reached through a
-  forwarded local port) and serves the twin's screen on a local port behind a fresh password.
+  forwarded local port) and serves the twin's screen on a local port behind a fresh password. On
+  a twin's first start, before it is ready, the device is made dark and kept awake;
+  each step is best effort, written to the twin's log, and never stops the twin. The twin is
+  ready once the device's screen is drawn: its edges not all dark, as a boot screen's are.
   The screen speaks RFB like any other: frames come from the emulator's control service (gRPC,
   token-protected, local) each time the screen changes, and a client is sent only the 64x64 tiles
   that changed since its last update; the left button is one finger (down, moved, lifted), the
@@ -231,3 +234,25 @@ VNC screen on this Mac.
   `style` and `record` are `unsupported`, `--share` too.
 - `twin down <name>` stops the emulator without saving; `--suspend` saves its state first (the
   next `up` loads it), `--force` kills it. `twin rm` kills and removes the clone.
+
+## 13. iOS
+
+- **T61** `twin create <name> --os ios [--from <device type>]` makes a twin of the `simulator`
+  engine: an iOS Simulator device of Xcode on this Mac (`$DEVELOPER_DIR`, else the Xcode that
+  `xcode-select` names, else the newest `/Applications/Xcode*.app`) in a device set of the twin's
+  own, so Xcode's own devices are never touched; it runs the newest available iOS runtime, as the
+  device type named (`iPhone 18 Pro`) or, without `--from`, the iPhone Pro with the highest
+  number. No Xcode, no iOS runtime or no such device type is `not_found`. The answer is
+  `{created, os: "ios", from}`. `twin image install --os ios` is `unsupported`: Xcode's runtime is
+  the image.
+- `twin up <name> [--wait]` boots the device headless (no Simulator window) and serves its screen
+  on a local port behind a fresh password, as RFB like any other: frames are read from the
+  device's display each time it says it changed, a client is sent only the 64x64 tiles that
+  changed. The left button is one finger, keys go as a hardware keyboard's (a US layout: a
+  character it cannot type is skipped), `twin key` adds `gohome` (the home button) and `power`
+  (the lock button). On a twin's first start the device is made dark (best effort, written to the
+  log). The twin is ready once the home screen is drawn and has been still for a second (at most
+  eight), so its icons are in.
+- An iOS twin has no agent: `exec`, `sh`, `put` and `get` are `unsupported`, as are `style`,
+  `record`, `--share` and `down --suspend`. `twin down` shuts the device down; `twin rm` removes
+  the device with the twin's folder.

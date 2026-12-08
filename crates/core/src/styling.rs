@@ -16,7 +16,7 @@ pub fn plan(os: Os, profile: &Profile) -> Result<Vec<Step>, Failure> {
     let style: &dyn OsStyle = match os {
         Os::Macos => &Macos,
         Os::Linux => &Linux,
-        Os::Android => {
+        Os::Android | Os::Ios => {
             return Err(Failure::new(
                 Code::Unsupported,
                 "styling is for macOS and Linux twins",

@@ -5,7 +5,7 @@ import type { SiteConfig } from '@/shared/config';
 const GITHUB = 'https://github.com/localixai/localix-twin';
 const URL = 'https://twin.localix.ai';
 const DESCRIPTION =
-  'A second computer for your agent, or for you: macOS and Linux virtual machines on your Mac that an agent can see, click, type into and run commands in, while you keep your own screen. Any other system, Windows included, is driven by its screen.';
+  'A second computer for your agent, or for you: macOS and Linux virtual machines, Android and iPhone on your Mac that an agent can see, click, type into and run commands in, while you keep your own screen. Any other system, Windows included, is driven by its screen.';
 
 const site: SiteConfig = {
   name: 'localix-twin',

@@ -25,7 +25,10 @@ pub(crate) fn agent(rec: &Record) -> Result<&AgentUrl, Failure> {
     rec.agent.as_ref().ok_or_else(|| {
         Failure::new(
             Code::Unsupported,
-            format!("{} has no agent: attach it with --agent", rec.name),
+            format!(
+                "{} has no agent: an attached twin takes one with --agent; an iOS twin runs none",
+                rec.name
+            ),
         )
     })
 }

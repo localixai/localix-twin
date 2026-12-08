@@ -182,6 +182,9 @@ pub fn start_agent(serial: &str, agent: Option<&str>) -> Result<u16, Failure> {
     let bin = bin.to_string_lossy();
     // After a saved state loads, adb takes a moment to see the device again; it waits itself.
     adb(serial, &["wait-for-device"])?;
+    // A saved state holds the agent it ran with: stopped first, so the one pushed now (perhaps
+    // newer) takes the port and its file is not busy.
+    adb(serial, &["shell", "kill $(pidof twin) 2>/dev/null; true"])?;
     adb(serial, &["push", &bin, GUEST_AGENT])?;
     adb(
         serial,

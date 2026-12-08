@@ -1,6 +1,6 @@
 //! Tests of the frame comparison.
 
-use super::{TILE, changed, to_wanted};
+use super::{TILE, changed, dark_edges, from_bgra, to_wanted};
 use crate::rfb_server::Rect;
 
 #[test]
@@ -59,4 +59,32 @@ fn another_size_is_the_whole_screen() {
             h: 2
         }]
     );
+}
+
+#[test]
+fn bgra_rows_lose_their_padding_and_alpha() {
+    let rows = [
+        1, 2, 3, 255, 4, 5, 6, 255, 9, 9, 7, 8, 9, 255, 10, 11, 12, 255, 9, 9,
+    ];
+    assert_eq!(
+        from_bgra(&rows, 2, 2, 10),
+        [1, 2, 3, 0, 4, 5, 6, 0, 7, 8, 9, 0, 10, 11, 12, 0]
+    );
+    assert_eq!(from_bgra(&rows[..12], 2, 2, 10), [1, 2, 3, 0, 4, 5, 6, 0]);
+}
+
+#[test]
+fn a_boot_logo_has_dark_edges_and_a_home_screen_does_not() {
+    let (w, h) = (4, 20);
+    let mut logo = vec![0u8; w * h * 4];
+    let middle = (h / 2) * w * 4;
+    logo[middle..middle + 4].copy_from_slice(&[255, 255, 255, 0]);
+    assert!(dark_edges(&logo, w, h));
+    let mut home = logo.clone();
+    home[4..8].copy_from_slice(&[200, 200, 200, 0]);
+    assert!(!dark_edges(&home, w, h));
+    let mut dock = logo.clone();
+    let last = (h - 1) * w * 4;
+    dock[last..last + 4].copy_from_slice(&[0, 90, 0, 0]);
+    assert!(!dark_edges(&dock, w, h));
 }

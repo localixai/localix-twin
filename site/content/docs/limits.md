@@ -23,11 +23,11 @@ What localix-twin needs, what it costs, and what it does not do yet.
 
 - **Resuming in a second.** `twin down --suspend` saves a running macOS twin in about 2 s, but
   the framework encrypts the saved state with a key in the Mac's Secure Enclave, and macOS gives
-  that key only to an unlocked session: while the Mac's screen is locked, `twin up` fails with
-  "permission denied". Resuming with the screen unlocked is not checked yet, so a twin boots each
-  time, in about 16 s.
+  that key only to an unlocked session: while the Mac's screen is locked, the state cannot be
+  restored, so `twin up` drops it and boots the twin instead, in about 17 s. Resuming with the
+  screen unlocked is not checked yet.
 - **Ready images to download.** Every image is installed from Apple on the Mac that runs it (see
   [Images](images.md#sharing-images)).
-- **iPhone and USB devices.** The framework does not pass USB devices to a guest, and the iOS
-  Simulator has no screen server or input twin can reach yet. Android runs in its emulator (see
-  [Android](android.md)).
+- **USB devices and real phones.** The framework does not pass USB devices to a guest. Phones are
+  simulated: Android in its emulator ([Android](android.md)), iPhone in Xcode's Simulator
+  ([iPhone](ios.md)), which runs no agent, so an iPhone twin has no `sh`, `put` or `get`.

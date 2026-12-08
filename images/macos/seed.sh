@@ -70,6 +70,9 @@ chmod 644 /Library/LaunchAgents/ai.localix.twin.agent.plist && log "agent instal
 # The user's own Setup Assistant (Apple Account, Siri, Screen Time, appearance and the rest)
 # counts as seen, for this version of macOS.
 uid=$(id -u twin)
+# The folder is the user's: made here by root, it would be root's, and the user could keep no
+# setting of their own (dark, widgets, the Dock).
+install -d -o twin -g staff -m 700 /Users/twin/Library /Users/twin/Library/Preferences
 prefs=/Users/twin/Library/Preferences/com.apple.SetupAssistant
 version=$(sw_vers -productVersion)
 build=$(sw_vers -buildVersion)

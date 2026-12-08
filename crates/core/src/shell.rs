@@ -29,8 +29,9 @@ pub fn argv(os: Os, command: &str, sudo: bool, env: &BTreeMap<String, String>) -
         Os::Android => ["/system/bin/sh", "-c", command]
             .map(str::to_owned)
             .to_vec(),
+        Os::Ios => ["/bin/sh", "-c", command].map(str::to_owned).to_vec(),
     };
-    if !sudo || os == Os::Android {
+    if !sudo || matches!(os, Os::Android | Os::Ios) {
         return run;
     }
     let mut out: Vec<String> = ["/usr/bin/sudo", "-n", "-H", "/usr/bin/env"]

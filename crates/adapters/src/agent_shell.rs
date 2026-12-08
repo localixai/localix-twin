@@ -70,8 +70,12 @@ fn forward(
 }
 
 fn spawn(sh: &Sh<'_>, home: Option<&Path>) -> Result<Child, Failure> {
+    // Android runs the Linux agent, so the build target cannot tell it apart: its system
+    // partition can, and it has no bash.
     let os = if cfg!(target_os = "macos") {
         Os::Macos
+    } else if Path::new("/system/build.prop").is_file() {
+        Os::Android
     } else {
         Os::Linux
     };

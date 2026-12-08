@@ -179,9 +179,20 @@ pub fn run(
         .map_err(|e| engine(&e))?;
     // The screen server attaches to the display as the machine starts: it comes first.
     let (port, password) = (free_port()?, vm_store::random_password(8)?);
-    machine
-        .start(restore.then_some(state.as_path()))
-        .map_err(|e| engine(&e))?;
+    if let Err(e) = machine.start(restore.then_some(state.as_path())) {
+        if !restore {
+            return Err(engine(&e));
+        }
+        // A saved state that cannot be restored (its key is in the Secure Enclave, given only to
+        // an unlocked session) would stop every later start too: dropped, and the twin boots.
+        let _ = writeln!(
+            std::io::stderr(),
+            "twin: the saved state was not restored ({e}); booting instead"
+        );
+        let _ = std::fs::remove_file(&state);
+        drop(machine);
+        return run(dir, opts, ready);
+    }
     machine
         .serve_screen(port, &password)
         .map_err(|e| engine(&e))?;

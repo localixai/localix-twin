@@ -50,6 +50,12 @@ mod record_objc;
 #[cfg(target_os = "macos")]
 pub use record::{Recording, record};
 #[cfg(target_os = "macos")]
+mod sim;
+#[cfg(target_os = "macos")]
+pub use sim::{Frame, Simulator, Touch};
+#[cfg(target_os = "macos")]
+mod sim_hid;
+#[cfg(target_os = "macos")]
 mod vnc;
 #[cfg(target_os = "macos")]
 pub use config::{new_machine_id, supported};
@@ -64,8 +70,8 @@ pub use mainloop::run_on_main;
 mod stub;
 #[cfg(not(target_os = "macos"))]
 pub use stub::{
-    Event, Machine, Recording, State, create_aux, duration_ms, film, latest, load, new_machine_id,
-    record, run_on_main, stills, supported,
+    Event, Frame, Machine, Recording, Simulator, State, Touch, create_aux, duration_ms, film,
+    latest, load, new_machine_id, record, run_on_main, stills, supported,
 };
 
 /// A failure of the framework or the OS, in words.

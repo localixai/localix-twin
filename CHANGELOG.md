@@ -2,6 +2,29 @@
 
 ## Unreleased
 
+- A macOS image keeps its user's settings: `seed.sh` wrote the Setup Assistant's file as root
+  and so made `~/Library/Preferences` root's, and the user could keep no setting of their own, so
+  twins showed the desktop widgets and the default Dock. The folder is the user's now, `golden.sh`
+  repairs an image made before, and fails when the look's settings do not stick.
+- A new macOS twin starts again: `hdiutil` came to list the image's APFS containers before the
+  image's own disk, and twin took the first line, found no Data volume and refused to start.
+- A saved macOS state that cannot be restored (the Mac's screen is locked) is dropped and the twin
+  boots; before, every later `twin up` failed with "permission denied".
+- `twin sh` on an Android twin runs `/system/bin/sh`: the agent took the device for Linux and
+  asked for `/bin/bash`, which Android has not. After a resume the agent saved with the device is
+  stopped first, so the one pushed now answers.
+- `readyMs` and "ready in" count from the command's start (T57): an Android or iPhone twin boots
+  before `up` returns, and the time after it alone read as 0.0 s.
+- `twin down` of an iPhone twin whose runner died shuts its device down too, so no simulator is
+  left running.
+- iPhone twins (T61, §13): `twin create <name> --os ios [--from <device type>]` makes an iOS
+  Simulator device in the twin's own device set, with Xcode's newest iOS; `twin up` boots it with
+  no Simulator window and serves its screen, taps, swipes, a US hardware keyboard, and the home and
+  lock buttons as `gohome` and `power`. Ready once the home screen and its icons are drawn. An
+  iPhone twin has no agent: `sh`, `put`, `get`, `style`, `record` and `down --suspend` are
+  `unsupported`.
+- An Android twin's first start makes the device dark and keeps it awake, each step best effort and written to the twin's log; it is ready once its screen is
+  drawn, not at the end of the boot.
 - Android twins (T60, §12): `twin create <name> --os android [--from <device>]` copies an Android
   Virtual Device copy-on-write, `twin up` starts its emulator with no window and serves its
   screen, taps, swipes, keys and text as any twin's, and the Linux agent runs inside for `sh`,

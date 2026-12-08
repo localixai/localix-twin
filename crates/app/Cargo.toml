@@ -2,7 +2,7 @@
 # depends on it (LS-ARCH-2).
 [package]
 name = "twin"
-description = "localix-twin: disposable twins of a computer for agents and people."
+description = "localix-twin: disposable twins of a computer (macOS, Linux, Android, iPhone) for agents and people."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

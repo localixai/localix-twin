@@ -38,6 +38,8 @@ pub mod rfb_server;
 pub mod rfb_wire;
 pub mod screen_diff;
 pub mod shell;
+pub mod sim_catalog;
+pub mod sim_input;
 pub mod steps;
 pub mod style_linux;
 pub mod style_macos;

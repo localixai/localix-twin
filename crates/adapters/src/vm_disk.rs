@@ -99,6 +99,24 @@ pub struct Mounted {
     open: bool,
 }
 
+/// The attached image's own disk (`diskN`) in `hdiutil attach`'s answer. Its lines are in no set
+/// order: the APFS containers synthesized from the image can come first, so the disk is the one
+/// with the partition scheme, else the first whole disk named.
+fn whole_disk(out: &str) -> Option<&str> {
+    let disks = || {
+        out.lines().filter_map(|l| {
+            let mut w = l.split_whitespace();
+            let d = w.next()?.strip_prefix("/dev/")?;
+            let whole = d.strip_prefix("disk")?.bytes().all(|b| b.is_ascii_digit());
+            whole.then_some((d, w.next().unwrap_or_default()))
+        })
+    };
+    disks()
+        .find(|(_, kind)| *kind == "GUID_partition_scheme")
+        .or_else(|| disks().next())
+        .map(|(d, _)| d)
+}
+
 impl Mounted {
     /// Attaches `image` and mounts its Data volume at `at`, made when missing.
     ///
@@ -114,10 +132,7 @@ impl Mounted {
             image.as_os_str(),
         ];
         let out = run("hdiutil", &attach)?;
-        let disk = out
-            .split_whitespace()
-            .next()
-            .and_then(|d| d.strip_prefix("/dev/"))
+        let disk = whole_disk(&out)
             .ok_or_else(|| engine("hdiutil named no disk", out.trim()))?
             .to_owned();
         let mut m = Self {
@@ -220,3 +235,7 @@ pub fn remove_key(path: &Path, key: &str) -> Result<(), Failure> {
 pub fn lock(path: &Path) -> Result<(), Failure> {
     run("chflags", &[os("uchg"), path.as_os_str()]).map(|_| ())
 }
+
+#[cfg(test)]
+#[path = "vm_disk_tests.rs"]
+mod tests;

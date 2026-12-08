@@ -43,7 +43,7 @@ impl Twins {
         let url = rec.agent.as_ref().ok_or_else(|| {
             Failure::new(
                 Code::Unsupported,
-                format!("{name} has no agent: attach it with --agent"),
+                format!("{name} has no agent: an attached twin takes one with --agent; an iOS twin runs none"),
             )
         })?;
         let v = call(url, json!({ "op": "permissions" })).map_err(|f| {
