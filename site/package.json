@@ -31,8 +31,7 @@
   },
   "description": "localix-twin's landing page and docs, made from the llx-sitekit template.",
   "sitekit": {
-    "template": "https://github.com/rsaryev/llx-sitekit.git",
     "branch": "main",
-    "synced": "98b94b46f4dfe5084017ad2106b7d32e1dec2c8d"
+    "synced": "3c9d4113bc34aeec8416293bd055306f659bc1cd"
   }
 }

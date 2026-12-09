@@ -1,0 +1,62 @@
+/* The places: a row of equal links, each a picture over a name, a line and the way in. Four
+   across on a laptop, two on a tablet, one under another on a phone. */
+.places {
+  padding-top: var(--section);
+}
+.places-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1.5rem clamp(1rem, 2vw, 1.5rem);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.place {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  height: 100%;
+}
+.place-shot {
+  display: block;
+  overflow: hidden;
+  margin-bottom: 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  aspect-ratio: 16 / 10;
+}
+.place-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: left top;
+  transition: transform 500ms var(--ease-out);
+}
+.place-name {
+  font: 500 clamp(1.05rem, 1rem + 0.25vw, 1.2rem) / 1.25 var(--display);
+  letter-spacing: -0.015em;
+}
+.place-text {
+  color: var(--muted);
+  font: 400 0.9375rem / 1.5 var(--text);
+}
+.place-way {
+  margin-top: auto;
+  padding-top: 0.25rem;
+  color: var(--muted);
+  transition: color 160ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .place:hover .place-shot img {
+    transform: scale(1.02);
+  }
+  .place:hover .place-way {
+    color: var(--white);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .place-shot img {
+    transition: none;
+  }
+}

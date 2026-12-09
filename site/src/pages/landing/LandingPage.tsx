@@ -5,10 +5,11 @@ import { Footer } from '@/widgets/footer';
 import { Hero } from '@/widgets/hero';
 import { Loop } from '@/widgets/loop';
 import { Nav } from '@/widgets/nav';
+import { Places } from '@/widgets/places';
 import { Releases } from '@/widgets/releases';
 import { Roster } from '@/widgets/roster';
 
-/** The landing: the hero, the cards as a stack, the docs as an index, the releases, and how to
+/** The landing: the hero, where the product runs, the cards as a stack, the docs as an index, the releases, and how to
  *  start. What is under the window's edge comes in as it is reached. */
 export function LandingPage() {
   const main = useRef<HTMLElement>(null);
@@ -18,6 +19,7 @@ export function LandingPage() {
       <Nav />
       <main id="main" ref={main}>
         <Hero />
+        <Places />
         <Loop />
         <Roster />
         <Releases />

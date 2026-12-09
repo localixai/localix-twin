@@ -10,7 +10,6 @@ import './Loop.css';
  *  window is held by its end instead and is still read whole. Without script everything stands. */
 export function Loop() {
   const root = useRef<HTMLElement>(null);
-  const { title, aside, cards } = LANDING.loop;
 
   useEffect(() => {
     const cards = [...(root.current?.querySelectorAll<HTMLElement>('.loop-card') ?? [])];
@@ -39,6 +38,8 @@ export function Loop() {
     };
   }, []);
 
+  if (!LANDING.loop) return null;
+  const { title, aside, cards } = LANDING.loop;
   return (
     <section ref={root} className="loop wrap" aria-labelledby="loop-title">
       <SectionHead id="loop-title" title={title} aside={aside && <p className="label">{aside}</p>} />

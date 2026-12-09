@@ -6,7 +6,8 @@ import { SITE } from '@/shared/config';
 import { rich } from '@/shared/lib/rich';
 import { Action, Check, Coffee, Copy, GitHubIcon, Panel, SectionHead } from '@/shared/ui';
 import { LoopCard } from '@/widgets/loop';
-import { BLOCKS, CARD, CONSENT, ONE_WAY, PROSE, THREE_WAYS } from './samples';
+import { PlacesRow } from '@/widgets/places';
+import { BLOCKS, CARD, CONSENT, ONE_WAY, PLACES, PROSE, THREE_WAYS } from './samples';
 
 /** A component shown as it is: its name, where it lives, when to use it, and the thing itself. */
 function Specimen({ id, title, from, children, note }: { id: string; title: string; from: string; note: string; children: ReactNode }) {
@@ -70,6 +71,10 @@ export function Components() {
 
       <Specimen id="card" title="Card" from="widgets/loop" note="A claim and what shows it. On the landing the cards stack: each sticks under the bar while the next slides over it, where the window is tall enough for a whole card.">
         <LoopCard card={CARD} />
+      </Specimen>
+
+      <Specimen id="places" title="Places" from="widgets/places" note="Where the product runs, under the hero: equal links, each a picture cropped to one shape, a name, a line and the way in. Four across a laptop, one under another on a phone.">
+        <PlacesRow {...PLACES} />
       </Specimen>
 
       <Specimen id="section-head" title="Section heading" from="shared/ui" note="Each section of the landing opens with one: its heading, and at the right a short aside, a count, a line or a link, set as a label.">

@@ -7,7 +7,7 @@ import './Hero.css';
 
 /** The landing, one screen: what the product is on the left, a real run of it on the right. */
 export function Hero() {
-  const { title, lede, links, under, film } = LANDING.hero;
+  const { title, lede, links, under, film, picture } = LANDING.hero;
   return (
     <section className="hero wrap">
       <div className="hero-copy">
@@ -37,7 +37,11 @@ export function Hero() {
         )}
         <p className="hero-under">{rich(under)}</p>
       </div>
-      {film && (
+      {picture ? (
+        <figure className="hero-demo hero-picture">
+          <img src={picture.src} alt={picture.alt} width={picture.width} height={picture.height} decoding="async" fetchPriority="high" />
+        </figure>
+      ) : film && (
         <figure className="hero-demo">
           <Film src={film.src} label={film.label} />
         </figure>

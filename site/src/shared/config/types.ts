@@ -79,6 +79,10 @@ export type Media =
  *  words take the card's whole width. */
 export type Card = { tag?: string; title: string; text: string; media?: Media; links?: NavLink[] };
 
+/** A place the product runs: a picture of it there (a file under public/, with its size in
+ *  pixels), its name, one line, and the way in. */
+export type Place = { name: string; text: string; href: string; label: string; image: { src: string; alt: string; width: number; height: number } };
+
 /** The landing: content/landing.ts. `code` between backticks in a text is drawn as code. A
  *  section left out is not drawn. */
 export type LandingContent = {
@@ -96,10 +100,16 @@ export type LandingContent = {
     under: string;
     /** A recorded terminal session (asciinema v3) under public/, and what it shows, in words. */
     film?: { src: string; label: string };
+    /** A picture in the film's place (a file under public/, with its size in pixels); a hero
+     *  shows one or the other, the picture when both are set. */
+    picture?: { src: string; alt: string; width: number; height: number };
   };
+  /** Where the product runs, as a row of equal links under the hero: a picture of it there,
+   *  its name, one line and the way in (`label`, at `href`). */
+  places?: { title: string; aside?: string; items: Place[] };
   /** The cards, one sliding over another under their heading. `aside` is the short line at the
    *  heading's right. */
-  loop: { title: string; aside?: string; cards: Card[] };
+  loop?: { title: string; aside?: string; cards: Card[] };
   /** The docs as columns, a column a group of content/docs/nav.ts, a row a page. */
   docs?: { title: string };
   /** The latest releases, read from CHANGELOG.md; `more` is the link at the heading's right. */

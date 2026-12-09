@@ -4,7 +4,7 @@ import landing from '@content/landing';
 import site from '@content/site';
 
 export type { Block, Cell, Line, Tone } from '@/shared/ui';
-export type { Card, DocsConfig, LandingContent, Media, NavLink, SiteConfig } from './types';
+export type { Card, DocsConfig, LandingContent, Media, NavLink, Place, SiteConfig } from './types';
 export { DOC_TITLES, RELEASES } from 'virtual:site-data';
 
 export const SITE = site;
