@@ -1,0 +1,5 @@
+# The labels of the lab's own runners, which actionlint cannot know of: `docker`, the set the
+# release's Linux jobs run on (workspace INFRASTRUCTURE.md, "CI runners").
+self-hosted-runner:
+  labels:
+    - docker
