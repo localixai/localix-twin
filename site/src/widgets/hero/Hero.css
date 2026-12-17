@@ -16,10 +16,11 @@
 }
 /* The chip and its comma stay on one line: an inline block would let the comma wrap alone. */
 .hero-lead {
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .hero-chip {
   display: inline-block;
+  max-width: 100%;
   padding: 0 0.1em 0.04em;
   border-radius: 0.08em;
   background: var(--white);
@@ -63,7 +64,7 @@
   width: 100%;
   height: auto;
   border: 1px solid var(--line);
-  border-radius: 14px;
+  border-radius: var(--radius);
 }
 
 /* Side by side on wide screens, the hero filling the window between the bar and the footer. */
@@ -100,4 +101,70 @@
 .lede code {
   color: var(--white);
   font-size: 0.88em;
+}
+
+/* Short facts under the lede: numbers that stand for the words above them, on one line where it
+   fits, each on its own on a phone. */
+.hero-proof {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1.25rem;
+  font-variant-numeric: tabular-nums;
+  margin: 1.25rem 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--white);
+  font: 500 var(--step-s) / 1.4 var(--mono);
+  letter-spacing: 0.02em;
+}
+
+.hero-copy,
+.hero-details,
+.hero-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hero-identity {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin: 0 0 1.6rem;
+  font: 650 1.25rem/1.1 var(--display);
+  letter-spacing: -0.035em;
+}
+.hero-identity img {
+  object-fit: contain;
+}
+/* Without a demo, the headline and actions share the row. The next section can
+   show the product immediately, even when the headline is short. */
+@media (min-width: 60rem) {
+  .hero:not(:has(.hero-demo)) {
+    display: block;
+    min-height: 0;
+  }
+  .hero:not(:has(.hero-demo)) .hero-copy {
+    display: grid;
+    grid-template-columns: minmax(0, 7fr) minmax(0, 6fr);
+    gap: clamp(2.5rem, 6vw, 7rem);
+    align-items: center;
+  }
+  .hero:not(:has(.hero-demo)) .lede {
+    margin-top: 0;
+  }
+}
+.hero-proof li + li {
+  border-inline-start: 1px solid var(--line-strong);
+  padding-inline-start: 1.25rem;
+}
+@media (max-width: 27rem) {
+  .hero-links .action {
+    padding-inline: 1rem;
+    font-size: 0.6875rem;
+  }
+  .hero-proof {
+    gap: 0.5rem 0.75rem;
+  }
+  .hero-proof li + li {
+    padding-inline-start: 0.75rem;
+  }
 }

@@ -18,10 +18,14 @@
 }
 .install-tabs {
   display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
 }
 /* A tab is its word and a rule under it, on the bar's own hairline when it is the one shown. */
 .install-tabs button {
   position: relative;
+  flex: none;
   min-height: 2.75rem;
   padding: 0 0.75rem;
   border: 0;
@@ -34,7 +38,7 @@
 .install-tabs button::after {
   content: '';
   position: absolute;
-  inset: auto 0.75rem -1px;
+  inset: auto 0.75rem 0;
   height: 2px;
   border-radius: 2px 2px 0 0;
   background: var(--white);
@@ -53,28 +57,23 @@
   align-items: center;
   gap: 0.5rem;
 }
-/* The command is always one line, so the block is the same height whichever tab is shown: a
-   command longer than the frame scrolls sideways, its end fading where more is hidden. No
-   scrollbar is drawn, which would add its own height on some systems. */
+/* Keep the whole command visible. A soft wrap never changes the clipboard text. */
 .install code {
   display: flex;
   flex: 1;
   min-width: 0;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scrollbar-width: none;
   padding: 0.95rem 1.1rem;
   color: var(--white);
   font: 400 clamp(0.8125rem, 0.76rem + 0.2vw, 0.9375rem) / 1.55 var(--mono);
-  white-space: pre;
-  mask-image: linear-gradient(to right, var(--black) calc(100% - 1.75rem), transparent);
-}
-.install code::-webkit-scrollbar {
-  display: none;
+  white-space: pre-wrap;
 }
 .install-line {
-  flex: none;
-  padding-right: 1.1rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.install-tabs button:focus-visible {
+  outline-offset: -3px;
+  box-shadow: none;
 }
 .install-copy {
   display: inline-flex;

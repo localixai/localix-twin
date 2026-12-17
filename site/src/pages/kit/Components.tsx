@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { renderMarkdown } from '@/entities/doc';
 import { consentMarkup } from '@/features/consent';
 import { InstallCommand } from '@/features/install-command';
-import { SITE } from '@/shared/config';
+import { SITE, onSite } from '@/shared/config';
 import { rich } from '@/shared/lib/rich';
 import { Action, Check, Coffee, Copy, GitHubIcon, Panel, SectionHead } from '@/shared/ui';
 import { LoopCard } from '@/widgets/loop';
@@ -39,6 +39,10 @@ export function Components() {
       <h2 id="components">Components</h2>
 
       <Specimen id="headline" title="Headline" from="widgets/hero" note="One a page. Its first word may stand on a chip: the one place white is used as a fill beside the focus ring.">
+        <p className="hero-identity">
+          <img src={onSite('/favicon.png')} width="36" height="36" alt="" />
+          {SITE.name}
+        </p>
         <p className="hero-title">
           <span className="hero-lead">
             <span className="hero-chip">Fast</span>,
@@ -46,6 +50,7 @@ export function Components() {
           and everything after it
         </p>
         <p className="lede">{rich('The lede: what it is and who it is for, with `code` where a name is a command.')}</p>
+        <ul className="hero-proof"><li>Two platforms</li><li>One download</li></ul>
         <p className="hero-under">
           The small line · platforms · <a href="#headline">a link</a>
         </p>

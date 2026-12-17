@@ -43,7 +43,8 @@
   gap: 0.25rem 1rem;
 }
 .demo-caption button {
-  min-height: 2rem;
+  min-height: 2.5rem;
+  min-width: 2.5rem;
   padding: 0;
   border: 0;
   background: none;

@@ -39,8 +39,9 @@ keep merging. Read `content/docs/structure.md` before a change; it is short.
   one of those by hand.
 - **Workflows are the template's.** `.github/workflows/` holds `check.yml`, `deploy.yml`
   (GitHub Pages, once on) and `sync.yml` (the template's updates as a pull request). Pin an
-  action by its major version, give a job only the permissions it uses, and run `actionlint`
-  on a change. Never commit to `main` from a workflow, and never put a secret in one.
+  action by its commit (the version in a comment beside it), give a job a time limit and only
+  the permissions it uses, take the checkout's credentials away where the job does not push, and
+  run `actionlint` on a change. Never commit to `main` from a workflow, and never put a secret in one.
 
 ## How to
 

@@ -1,5 +1,5 @@
 import { PAGES, type DocPage } from '@/entities/doc';
-import { DOCS, SITE } from '@/shared/config';
+import { DOCS, SITE, onSite } from '@/shared/config';
 import { PageActions } from './PageActions';
 import { ReadingBar } from './ReadingBar';
 
@@ -21,7 +21,7 @@ export function Article({ page }: { page: DocPage }) {
       <div dangerouslySetInnerHTML={{ __html: page.html }} />
       <footer className="docs-foot">
         {previous ? (
-          <a className="docs-turn" href={previous.route} rel="prev" aria-label={`Previous page: ${previous.title}`}>
+          <a className="docs-turn" href={onSite(previous.route)} rel="prev" aria-label={`Previous page: ${previous.title}`}>
             <span aria-hidden="true">←</span>
             <span className="docs-turn-title">{previous.title}</span>
           </a>
@@ -32,7 +32,7 @@ export function Article({ page }: { page: DocPage }) {
           Edit on GitHub
         </a>
         {next ? (
-          <a className="docs-turn docs-turn-next" href={next.route} rel="next" aria-label={`Next page: ${next.title}`}>
+          <a className="docs-turn docs-turn-next" href={onSite(next.route)} rel="next" aria-label={`Next page: ${next.title}`}>
             <span className="docs-turn-title">{next.title}</span>
             <span aria-hidden="true">→</span>
           </a>

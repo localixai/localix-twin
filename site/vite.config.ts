@@ -1,9 +1,13 @@
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import { siteData } from './scripts/site-data.mjs';
+import site from './content/site.ts';
 
 const dir = (path: string) => decodeURIComponent(new URL(path, import.meta.url).pathname);
 const ENTRY = '/src/app/entry-server.tsx';
+// The path the site is published under, from its address in content/site.ts ('' at a domain's
+// root): Vite puts it before every file it names, as src/shared/config's BASE does for links.
+const BASE = new URL(site.url).pathname.replace(/\/+$/, '');
 
 /** The site in dev: the landing's head filled from content/site.ts, and /docs and /docs/<slug>
  *  and /kit rendered on each request, as scripts/prerender.mjs writes them at build time; any other
@@ -16,7 +20,10 @@ function pages(): Plugin {
       server.middlewares.use((req, res, next) => {
         // originalUrl: Connect sets it, and the site's types know it without Node's.
         const url: string = req.originalUrl ?? '';
-        const route = url.split(/[?#]/)[0]?.replace(/(.)\/$/, '$1') ?? '';
+        const path = url.split(/[?#]/)[0] ?? '';
+        // A site under a path answers only under it; its routes are read without it.
+        if (BASE && path !== BASE && !path.startsWith(`${BASE}/`)) return next();
+        const route = (path.slice(BASE.length) || '/').replace(/(.)\/$/, '$1');
         // The landing, and every file (a module, an asset, a picture), are Vite's own to serve.
         // (but the search's index and a docs page's markdown, which the build writes and the dev
         // server makes on request).
@@ -80,12 +87,13 @@ function data(): Plugin {
   };
 }
 
-// The site is served from the domain root; public/ keeps every static URL as it is.
+// The site is served from its address's path (the domain's root for most); public/ keeps every
+// static file at its name under it.
 // Three pages are built: the landing, docs.html (the shell every docs page is prerendered into)
 // and kit.html, the UI kit's.
 export default defineConfig({
   plugins: [react(), data(), pages()],
-  base: '/',
+  base: `${BASE}/`,
   resolve: {
     alias: { '@content': dir('./content'), '@': dir('./src') },
   },

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { DOCS, SITE } from '@/shared/config';
+import { DOCS, SITE, onSite } from '@/shared/config';
 import { Action, Coffee } from '@/shared/ui';
 import './Nav.css';
 
@@ -19,22 +19,22 @@ export function Nav({ at = 'home', tools }: { at?: 'home' | 'docs' | 'elsewhere'
         <nav className="nav-links wrap" aria-label="Site">
           {tools}
           {at !== 'home' && (
-            <a className="label" href="/">
+            <a className="label" href={onSite('/')}>
               Home
             </a>
           )}
           {links.map((link) => (
-            <a key={link.href} className="label" href={link.href} aria-current={at === 'docs' && link.href === DOCS ? 'page' : undefined}>
+            <a key={link.href} className="label" href={onSite(link.href)} aria-current={at === 'docs' && link.href === DOCS ? 'page' : undefined}>
               {link.label}
             </a>
           ))}
           {support && (
-            <a className="nav-support" href={support.href} aria-label={support.label} title={support.label}>
+            <a className="nav-support" href={onSite(support.href)} aria-label={support.label} title={support.label}>
               <Coffee size={18} />
             </a>
           )}
           {action && (
-            <Action href={action.href} filled small>
+            <Action href={onSite(action.href)} filled small>
               {action.label}
             </Action>
           )}

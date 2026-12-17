@@ -1,5 +1,5 @@
 import type { DocPage } from '@/entities/doc';
-import { SITE } from '@/shared/config';
+import { SITE, onSite } from '@/shared/config';
 import { Check, ChevronDown, Copy } from '@/shared/ui';
 
 /** The question an assistant is opened with: the page's markdown to read, then the reader's turn. */
@@ -12,13 +12,13 @@ export function PageActions({ page }: { page: DocPage }) {
   const markdown = `${SITE.url}${page.route}.md`;
   const question = encodeURIComponent(ask(markdown));
   const rows = [
-    { href: `${page.route}.md`, label: 'View as Markdown', hint: 'This page as plain text' },
+    { href: onSite(`${page.route}.md`), label: 'View as Markdown', hint: 'This page as plain text' },
     { href: `https://claude.ai/new?q=${question}`, label: 'Open in Claude', hint: 'Ask questions about this page' },
     { href: `https://chatgpt.com/?q=${question}`, label: 'Open in ChatGPT', hint: 'Ask questions about this page' },
   ];
   return (
     <div className="page-actions">
-      <button type="button" className="page-actions-copy" data-copy-page={`${page.route}.md`} hidden>
+      <button type="button" className="page-actions-copy" data-copy-page={onSite(`${page.route}.md`)} hidden>
         <Copy />
         <Check />
         <span aria-live="polite">Copy page</span>
@@ -29,7 +29,7 @@ export function PageActions({ page }: { page: DocPage }) {
       <div id="page-actions" popover="auto" className="menu menu-end page-actions-menu" aria-label="This page for an assistant">
         <ul>
           <li data-copy-row hidden>
-            <button type="button" data-copy-page={`${page.route}.md`}>
+            <button type="button" data-copy-page={onSite(`${page.route}.md`)}>
               <span>
                 Copy page
                 <small>As markdown, for an assistant</small>

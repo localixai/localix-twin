@@ -43,3 +43,13 @@
   gap: 0.75rem;
   margin: clamp(2.25rem, 4vw, 3.25rem) 0 0;
 }
+
+.closing-steps a {
+  color: var(--white);
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 0.2em;
+}
+.closing-steps a:hover {
+  text-decoration-color: currentColor;
+}

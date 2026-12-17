@@ -1,4 +1,4 @@
-import { LANDING, RELEASES } from '@/shared/config';
+import { LANDING, RELEASES, onSite } from '@/shared/config';
 import { SectionHead } from '@/shared/ui';
 import './Releases.css';
 
@@ -19,7 +19,7 @@ export function Releases() {
         title={releases.title}
         aside={
           releases.more && (
-            <a className="label" href={releases.more.href}>
+            <a className="label" href={onSite(releases.more.href)}>
               {releases.more.label} →
             </a>
           )

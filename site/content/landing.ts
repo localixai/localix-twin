@@ -8,13 +8,14 @@ const GITHUB = 'https://github.com/localixai/localix-twin';
 
 const landing: LandingContent = {
   hero: {
-    title: { before: 'A second', chip: 'Mac', rest: 'for your agent' },
-    lede: 'A clean, isolated macOS, Linux, Android or iPhone on your Mac that your agent can see, click, type into and run commands in. Your own screen stays yours.',
+    identity: { name: 'localix-twin', logo: '/logo.svg' },
+    title: { before: 'Give your AI agent its own', chip: 'screen', rest: '' },
+    lede: 'Let an agent test your app and record the run while you keep using your Mac. Run macOS, Linux, Android or iOS locally through one CLI or MCP server.',
     links: [
-      { label: 'Get started', href: `${DOCS}/getting-started` },
-      { label: 'GitHub', href: GITHUB },
+      { label: 'Install twin', href: `${DOCS}/getting-started` },
+      { label: 'Connect an agent', href: `${DOCS}/agents` },
     ],
-    under: 'Free and open source. One binary, an MCP server and a Claude Code plugin.',
+    under: 'Apple silicon · macOS 15+ · Free and open source',
     picture: {
       src: '/oses.jpg',
       alt: 'Four twins running at once on one Mac: Ubuntu with a terminal, macOS with Finder, an Android phone and an iPhone on their home screens.',
@@ -22,17 +23,54 @@ const landing: LandingContent = {
       height: 1000,
     },
   },
+  loop: {
+    title: 'See twin in action',
+    cards: [
+      {
+        tag: 'CLI',
+        title: 'Start with a clean Mac',
+        text: 'Install macOS once. Clone it for each test, run commands and capture the desktop. Delete the clone when you’re done. The original image stays clean.',
+        media: { kind: 'film', src: '/demo.cast', label: 'Create a macOS VM, run commands, take a screenshot and remove the VM' },
+        links: [{ label: 'Prepare an image', href: `${DOCS}/images` }],
+      },
+      {
+        tag: 'MCP',
+        title: 'Give your agent control',
+        text: 'Ask your agent to open Settings and switch to dark mode. It sees the guest screenshot and clicks at the same pixel coordinates. Your pointer stays put.',
+        media: {
+          kind: 'terminal',
+          label: 'MCP client configuration',
+          blocks: [{ lang: 'json', text: JSON.stringify({ mcpServers: { twin: { command: 'twin', args: ['mcp'] } } }, null, 2) }],
+        },
+        links: [{ label: 'Set up Claude Code or MCP', href: `${DOCS}/agents` }],
+      },
+      {
+        tag: 'UI testing',
+        title: 'Show how to reproduce a bug',
+        text: 'Record a test on a running Android emulator. Save the final screen as a PNG and attach the MP4 to the issue so the next developer can see every step.',
+        media: {
+          kind: 'terminal',
+          blocks: [{ lang: 'shell', text: `twin record start pixel --to ~/Movies
+# Reproduce the bug in the app
+twin wait pixel
+twin screenshot pixel -o bug.png
+twin record stop pixel` }],
+        },
+        links: [{ label: 'Set up Android', href: `${DOCS}/android` }, { label: 'Try iOS', href: `${DOCS}/ios` }],
+      },
+    ],
+  },
   docs: { title: 'Documentation' },
   closing: {
-    title: 'Give your agent its own Mac',
+    title: 'Run your first twin',
     aside: 'Free · MIT license',
     steps: [
       { title: 'Install twin', text: 'One signed binary for a Mac with Apple silicon.' },
-      { title: 'Pick a system', text: 'macOS from Apple, Ubuntu, Android or iPhone.' },
+      { title: 'Pick a system', text: 'Try Ubuntu, clone macOS, or use Android Studio or Xcode for mobile tests.' },
       { title: 'Hand it to your agent', text: 'Through the Claude Code plugin or any MCP client.' },
     ],
     links: [
-      { label: 'Get started', href: `${DOCS}/getting-started` },
+      { label: 'Install twin', href: `${DOCS}/getting-started` },
       { label: 'Source on GitHub', href: GITHUB },
     ],
   },

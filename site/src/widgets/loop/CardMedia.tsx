@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Film } from '@/features/film';
-import type { Media } from '@/shared/config';
+import { onSite, type Media } from '@/shared/config';
 import { Panel } from '@/shared/ui';
 
 /** What a card shows beside its words: a drawn terminal, a picture, a clip or a recording.
@@ -12,14 +12,14 @@ export function CardMedia({ media, title }: { media: Media; title: string }) {
     case 'image':
       return (
         // The picture itself is the link to it whole: a screenshot is read at its own size.
-        <a className="loop-shot" href={media.src} aria-label={`${media.alt} (open the picture)`}>
-          <img src={media.src} alt={media.alt} width={media.width} height={media.height} loading="lazy" decoding="async" />
+        <a className="loop-shot" href={onSite(media.src)} aria-label={`${media.alt} (open the picture)`}>
+          <img src={onSite(media.src)} alt={media.alt} width={media.width} height={media.height} loading="lazy" decoding="async" />
         </a>
       );
     case 'video':
       return <Clip media={media} />;
     case 'film':
-      return <Film src={media.src} label={media.label} />;
+      return <Film src={onSite(media.src)} label={media.label} />;
   }
 }
 
@@ -44,8 +44,8 @@ function Clip({ media }: { media: Extract<Media, { kind: 'video' }> }) {
     <video
       ref={video}
       className="loop-shot"
-      src={media.src}
-      poster={media.poster}
+      src={onSite(media.src)}
+      poster={media.poster && onSite(media.poster)}
       width={media.width}
       height={media.height}
       aria-label={media.label}

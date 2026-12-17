@@ -24,9 +24,12 @@ for (const mark of [mount, head]) {
 }
 // The landing's few kilobytes of style go into the page itself: one round trip less before its
 // first paint. The docs keep their stylesheets as files, cached from one page to the next.
-const sheet = /<link rel="stylesheet" crossorigin href="(\/assets\/[^"]+\.css)">/g;
+// A page names a file by its address, under the site's path (ssr.BASE, '' at a domain's root);
+// dist/ holds it without that path.
+const base = ssr.BASE.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const sheet = new RegExp(`<link rel="stylesheet" crossorigin href="(${base}/assets/[^"]+\\.css)">`, 'g');
 const styles = new Map();
-for (const [, href] of html.matchAll(sheet)) styles.set(href, await readFile(`${dist}${href.slice(1)}`, 'utf8'));
+for (const [, href] of html.matchAll(sheet)) styles.set(href, await readFile(`${dist}${href.slice(ssr.BASE.length + 1)}`, 'utf8'));
 if (styles.size === 0) throw new Error('dist/index.html links no stylesheet to inline');
 await writeFile(
   page,
@@ -62,6 +65,9 @@ await writeFile(`${dist}404.html`, ssr.renderNotFound(template));
 // The build's assets are named by their content's hash, so a browser keeps them for good; the
 // fonts and the favicon keep their names, so they are kept a week. Everything else Pages
 // revalidates on each visit, its default. A site's own rules (public/_headers) stay first.
+// Its paths, like public/_redirects', are dist/'s own, without the site's path: the host serves
+// dist/ at its root, and a site under a path is reached through a proxy that strips it
+// (content/docs/deploy.md, "Under a path").
 const headers = [
   '/assets/*',
   '  Cache-Control: public, max-age=31536000, immutable',

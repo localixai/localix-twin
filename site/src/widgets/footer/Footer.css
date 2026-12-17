@@ -48,6 +48,8 @@
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
+  min-width: 2.25rem;
+  justify-content: center;
   color: var(--soft);
 }
 /* The tip page's link leads with its cup. */

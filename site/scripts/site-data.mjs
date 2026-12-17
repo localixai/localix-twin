@@ -42,7 +42,7 @@ export function siteData(root) {
     titles[name.slice(0, -3)] = /^#\s+(.+)$/m.exec(readFileSync(join(docs, name), 'utf8'))?.[1]?.replace(/`/g, '').trim() ?? name;
   }
   return {
-    files: [...names.map((name) => join(docs, name)), changelog],
+    files: [...names.map((name) => join(docs, name)), ...(existsSync(changelog) ? [changelog] : [])],
     titles,
     releases: existsSync(changelog) ? releases(readFileSync(changelog, 'utf8')).slice(0, 5) : [],
   };

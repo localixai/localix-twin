@@ -8,11 +8,12 @@
 <h1 align="center">localix-twin</h1>
 
 <p align="center">
-  <strong>A second computer for your agent, or for you</strong>
+  <strong>Give your AI agent its own screen</strong>
 </p>
 
 <p align="center">
-  A twin is a macOS or Ubuntu virtual machine, an Android emulator or an iPhone simulator on a Mac with Apple silicon that you or an agent can see, click, type into and run commands in, without touching your own screen: for computer use, testing desktop apps, CI jobs and demo videos. One binary, <code>twin</code>: a command line, an MCP server for any agent, and a Claude Code plugin.
+  Run macOS and Linux VMs, Android emulators and iOS simulators locally on Apple silicon.<br>
+  Your agent can click, type and record a test run while you keep using your Mac.
 </p>
 
 <p align="center">
@@ -23,8 +24,8 @@
 
 <p align="center">
   <a href="#quick-start">Quick start</a> ·
-  <a href="#what-it-does">What it does</a> ·
-  <a href="#example-a-macos-runner-for-github-actions">Example</a> ·
+  <a href="#connect-an-agent">MCP &amp; Claude Code</a> ·
+  <a href="#example-a-macos-runner-for-github-actions">GitHub Actions</a> ·
   <a href="#documentation">Docs</a> ·
   <a href="CHANGELOG.md">Changelog</a> ·
   <a href="https://twin.localix.ai">twin.localix.ai</a>
@@ -34,48 +35,48 @@
   <img src="assets/oses.jpg" width="860" alt="Four twins pictured by twin screenshot: Ubuntu 24.04 with a terminal, macOS 26 with Finder open on its apps, Android 17 and an iPhone with iOS 27 on their home screens">
 </p>
 
-An agent that tests a desktop app on your own screen takes your focus, needs your permissions and
-pictures whatever window is in front. A twin has its own display: the agent sees it through VNC,
-needs no Screen Recording or Accessibility rights on your Mac, and you keep working while it clicks.
+One binary, `twin`, gives you a CLI and an MCP server. Both control the guest display, so
+your agent can test a login flow without moving your pointer or capturing your desktop.
+Twin needs no Screen Recording or Accessibility permissions on the host.
 
 ## Quick start
 
-On a Mac with Apple silicon and macOS 15 or newer:
-
-1. Install `twin`, signed and notarized, into `~/.local/bin` (add it to your `PATH` if it is not):
-
-   ```sh
-   mkdir -p ~/.local/bin && curl -fsSL \
-     https://github.com/localixai/localix-twin/releases/latest/download/twin-macos-arm64.tar.gz |
-     tar -xz -C ~/.local/bin
-   ```
-
-2. Install macOS from Apple, once. It takes about 30 minutes, most of it the download:
-
-   ```sh
-   twin image install tahoe
-   ```
-
-3. Make a twin and look at it:
-
-   ```sh
-   twin create work --from tahoe && twin up work --wait
-   twin screenshot work    # prints the PNG's path
-   ```
-
-<details>
-<summary><strong>A Linux twin instead</strong></summary>
-
-Ubuntu 24.04 with an Xfce desktop, made unattended in about 45 seconds from Ubuntu's cloud image
-(a 230 MB download). A twin of it answers commands about 2 seconds after it starts:
+On **Apple silicon with macOS 15+**, install the [signed and notarized release](https://github.com/localixai/localix-twin/releases/latest).
 
 ```sh
-twin create box --os linux && twin up box --wait    # makes the ubuntu image the first time
-twin sh box -- 'uname -a'
+mkdir -p ~/.local/bin && curl -fsSL \
+  https://github.com/localixai/localix-twin/releases/latest/download/twin-macos-arm64.tar.gz |
+  tar -xz -C ~/.local/bin
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
-`--os` picks the newest image of that OS, so an agent only says which system it needs.
-`twin image install ubuntu --os linux` makes the image on its own.
+### Capture your first desktop
+
+Start with Ubuntu 24.04. Twin downloads the cloud image on first use (about 230 MB)
+and sets up an Xfce desktop. You can skip the macOS image download.
+
+```sh
+twin create box --os linux
+twin up box --wait
+twin sh box -- 'uname -a'
+twin screenshot box -o box.png
+open box.png
+```
+
+You should see the guest desktop in `box.png`. Leave `box` running for the agent example below,
+or stop it with `twin down box`. To delete the stopped VM and its disk, run `twin rm box`.
+
+<details>
+<summary><strong>Run macOS instead</strong> · about 25 GB free for the first image</summary>
+
+Install once from Apple (about 30 minutes), then clone the prepared image for each test.
+
+```sh
+twin image install tahoe
+twin create work --from tahoe
+twin up work --wait
+twin screenshot work -o work.png
+```
 
 </details>
 
@@ -95,12 +96,13 @@ See [Android](https://twin.localix.ai/docs/android) and [iPhone](https://twin.lo
 
 </details>
 
-<details>
-<summary><strong>In Claude Code, or any MCP client</strong></summary>
+## Connect an agent
+
+**Claude Code** users can install the plugin after installing `twin`.
 
 ```sh
-claude plugin marketplace add localixai/plugins
-claude plugin install localix-twin@localix-lab
+claude plugin marketplace add localixai/localix-twin
+claude plugin install localix-twin@localix-twin
 ```
 
 The plugin starts `twin mcp` from `$TWIN_BIN`, `twin` on `PATH`, or the checkout's
@@ -110,7 +112,12 @@ The plugin starts `twin mcp` from `$TWIN_BIN`, `twin` on `PATH`, or the checkout
 { "mcpServers": { "twin": { "command": "twin", "args": ["mcp"] } } }
 ```
 
-</details>
+With `box` running, try this prompt in your MCP client.
+
+> On the twin named box, open Terminal from the desktop menu, type `uname -a`,
+> press Enter and show me a screenshot of the result.
+
+[Agent setup and MCP tools](https://twin.localix.ai/docs/agents)
 
 <details>
 <summary><strong>From source</strong></summary>

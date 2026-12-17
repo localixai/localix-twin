@@ -1,4 +1,4 @@
-import { DOCS, DOCS_NAV, DOC_TITLES, LANDING } from '@/shared/config';
+import { DOCS, DOCS_NAV, DOC_TITLES, LANDING, onSite } from '@/shared/config';
 import { SectionHead } from '@/shared/ui';
 import './Roster.css';
 
@@ -16,7 +16,7 @@ export function Roster() {
         id="roster-title"
         title={docs.title}
         aside={
-          <a className="label" href={DOCS}>
+          <a className="label" href={onSite(DOCS)}>
             {count(total)} →
           </a>
         }
@@ -28,7 +28,7 @@ export function Roster() {
             <ul>
               {group.pages.map((page, at) => (
                 <li key={page}>
-                  <a className="roster-row" href={`${DOCS}/${page}`}>
+                  <a className="roster-row" href={onSite(`${DOCS}/${page}`)}>
                     <span className="roster-name">{DOC_TITLES[page] ?? page}</span>
                     <span className="roster-no" aria-hidden="true">
                       {String(at + 1).padStart(2, '0')}

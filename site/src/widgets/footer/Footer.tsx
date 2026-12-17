@@ -1,6 +1,6 @@
 import { OPEN } from '@/features/consent';
 import { measurementId } from '@/shared/analytics';
-import { SITE } from '@/shared/config';
+import { SITE, onSite } from '@/shared/config';
 import { Coffee } from '@/shared/ui';
 import './Footer.css';
 
@@ -14,7 +14,7 @@ export function Footer() {
     <footer className="foot wrap">
       <p>
         {maker && (
-          <a className="foot-maker" href={maker.href}>
+          <a className="foot-maker" href={onSite(maker.href)}>
             {maker.label}
           </a>
         )}
@@ -22,12 +22,12 @@ export function Footer() {
       </p>
       <nav aria-label="Footer">
         {SITE.footer.links.map((link) => (
-          <a key={link.href} className="label" href={link.href}>
+          <a key={link.href} className="label" href={onSite(link.href)}>
             {link.label}
           </a>
         ))}
         {support && (
-          <a className="label foot-support" href={support.href}>
+          <a className="label foot-support" href={onSite(support.href)}>
             <Coffee />
             {support.label}
           </a>

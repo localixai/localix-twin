@@ -5,12 +5,12 @@ import type { SiteConfig } from '@/shared/config';
 const GITHUB = 'https://github.com/localixai/localix-twin';
 const URL = 'https://twin.localix.ai';
 const DESCRIPTION =
-  'A second computer for your agent, or for you: macOS and Linux virtual machines, Android and iPhone on your Mac that an agent can see, click, type into and run commands in, while you keep your own screen. Any other system, Windows included, is driven by its screen.';
+  'Give your AI agent its own screen. Run macOS and Linux VMs, Android emulators and iOS simulators locally on Apple silicon via CLI or MCP.';
 
 const site: SiteConfig = {
   name: 'localix-twin',
   // The family's pattern, "<Product>: <its line>".
-  title: 'localix-twin: a second computer for your agent, or for you',
+  title: 'localix-twin: give your AI agent its own screen',
   description: DESCRIPTION,
   url: URL,
   github: GITHUB,
@@ -22,7 +22,7 @@ const site: SiteConfig = {
     ],
     [
       'Claude Code',
-      'claude plugin marketplace add localixai/plugins\nclaude plugin install localix-twin@localix-lab',
+      'claude plugin marketplace add localixai/localix-twin\nclaude plugin install localix-twin@localix-twin',
     ],
   ],
   image: {
@@ -35,7 +35,7 @@ const site: SiteConfig = {
       { label: 'Changelog', href: `${GITHUB}/blob/main/CHANGELOG.md` },
       { label: 'GitHub', href: GITHUB },
     ],
-    action: { label: 'Install', href: '/#start' },
+    action: { label: 'Install', href: '/docs/getting-started#install-twin' },
   },
   maker: { label: 'Localix Lab', href: 'https://localix.ai' },
   support: { label: 'Buy us a coffee', href: 'https://buymeacoffee.com/localix' },

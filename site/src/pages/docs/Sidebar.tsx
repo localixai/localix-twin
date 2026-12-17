@@ -1,4 +1,5 @@
 import { GROUPS } from '@/entities/doc';
+import { onSite } from '@/shared/config';
 import { ChevronRight } from '@/shared/ui';
 
 /** Every page, a branch a group: the rail beside the text. The branch of the page shown is open
@@ -15,7 +16,7 @@ export function Sidebar({ active }: { active?: string | undefined }) {
           <ul>
             {group.pages.map((page) => (
               <li key={page.slug}>
-                <a href={page.route} aria-current={page.slug === active ? 'page' : undefined}>
+                <a href={onSite(page.route)} aria-current={page.slug === active ? 'page' : undefined}>
                   {page.title}
                 </a>
               </li>

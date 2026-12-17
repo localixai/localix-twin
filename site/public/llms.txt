@@ -1,5 +1,5 @@
 # localix-twin
 
-> A second computer for your agent, or for you: macOS virtual machines on your Mac that an agent can see, click, type into and run commands in, while you keep your own screen.
+> Give your AI agent its own screen. Run macOS and Linux VMs, Android emulators and iOS simulators locally on Apple silicon via CLI or MCP.
 
 From Localix Lab. One Rust binary, `twin`: a command line, an MCP server (`twin mcp`) and the agent that runs inside a twin (`twin guest serve`). It has its own engine on Apple's Virtualization framework: macOS is downloaded from Apple and installed (`twin image install`), a twin is a copy-on-write clone of an image (`twin create`), started with `twin up --wait`, driven through its screen (`twin screenshot`, `click`, `type`, `key`) and its shell (`twin sh`), and thrown away. Any VNC screen can be attached too. A Claude Code plugin in the repository is its first client. Needs a Mac with Apple silicon; Apple allows two macOS guests at a time. MIT.

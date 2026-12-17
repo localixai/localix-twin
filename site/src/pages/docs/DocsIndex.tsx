@@ -1,5 +1,5 @@
 import { GROUPS } from '@/entities/doc';
-import { DOCS_NAV } from '@/shared/config';
+import { DOCS_NAV, onSite } from '@/shared/config';
 import { ReadingBar } from './ReadingBar';
 
 const INDEX = DOCS_NAV.index;
@@ -25,7 +25,7 @@ export function DocsIndex() {
             <ul className="docs-cards">
               {group.pages.map((page) => (
                 <li key={page.slug}>
-                  <a href={page.route}>
+                  <a href={onSite(page.route)}>
                     <span className="docs-card-title">{page.title}</span>
                     <span className="docs-card-text">{page.description}</span>
                   </a>

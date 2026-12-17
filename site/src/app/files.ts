@@ -1,5 +1,5 @@
 import { GROUPS, PAGES, SOLO_PAGES } from '@/entities/doc';
-import { DOCS, DOCS_NAV, SITE as CONFIG } from '@/shared/config';
+import { DOCS, DOCS_NAV, SITE as CONFIG, onSite } from '@/shared/config';
 
 const SITE = CONFIG.url;
 const INDEX = DOCS_NAV.index;
@@ -58,7 +58,7 @@ export function searchIndex(): string {
     page.html.split(/(?=<h[23] id=")/).map((part) => {
       const head = /^<h[23] id="([^"]+)">([\s\S]*?)<\/h[23]>/.exec(part);
       const body = head ? part.slice(head[0].length) : part;
-      return { u: head ? `${page.route}#${head[1]}` : page.route, p: page.title, g: page.group, h: head ? plain(head[2] ?? '') : '', x: plain(body) };
+      return { u: onSite(head ? `${page.route}#${head[1]}` : page.route), p: page.title, g: page.group, h: head ? plain(head[2] ?? '') : '', x: plain(body) };
     }),
   );
   return JSON.stringify(rows);

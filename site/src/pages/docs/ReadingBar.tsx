@@ -1,5 +1,5 @@
 import { GROUPS, type DocPage } from '@/entities/doc';
-import { DOCS } from '@/shared/config';
+import { DOCS, onSite } from '@/shared/config';
 import { ArrowLeft, Check, ChevronDown, ChevronRight, Type } from '@/shared/ui';
 
 type Item = { href: string; label: string; active: boolean };
@@ -27,7 +27,7 @@ function Crumb({ id, label, items, current }: { id: string; label: string; items
         <ul>
           {items.map((item) => (
             <li key={item.href}>
-              <a href={item.href} aria-current={item.active ? 'true' : undefined}>
+              <a href={onSite(item.href)} aria-current={item.active ? 'true' : undefined}>
                 <span>{item.label}</span>
                 <Check />
               </a>
@@ -58,7 +58,7 @@ export function ReadingBar({ page }: { page?: DocPage | undefined }) {
   });
   return (
     <div className="docs-bar">
-      <a className="docs-bar-button" href={page ? DOCS : '/'} data-back aria-label="Back">
+      <a className="docs-bar-button" href={onSite(page ? DOCS : '/')} data-back aria-label="Back">
         <ArrowLeft />
       </a>
       <nav className="crumbs" aria-label="Breadcrumb">

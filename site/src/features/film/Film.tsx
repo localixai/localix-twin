@@ -59,7 +59,7 @@ export function Film({ src, label }: { src: string; label: string }) {
         cols: cast.cols,
         rows: cast.rows,
         disableStdin: true,
-        cursorBlink: true,
+        cursorBlink: false,
         scrollback: 2000,
         fontFamily: 'Mono, ui-monospace, monospace',
         lineHeight: LINE,
@@ -68,6 +68,8 @@ export function Film({ src, label }: { src: string; label: string }) {
       // Measured before it is shown: the recording is printed once, then wiped.
       node.style.visibility = 'hidden';
       term.open(node);
+      // Playback has its own controls. The terminal never accepts keyboard input.
+      if (term.textarea) term.textarea.tabIndex = -1;
       // A row's height by the type's size, as this font really sets it: its own line height times
       // the terminal's, which no constant here could know.
       const pitch = (node.querySelector<HTMLElement>('.xterm-screen')?.offsetHeight ?? 0) / (term.rows * (term.options.fontSize ?? 15)) || 1.5;
@@ -80,7 +82,8 @@ export function Film({ src, label }: { src: string; label: string }) {
       // recording's columns to the frame's width, and the rows are those its height holds; a
       // full-screen program keeps the rows it drew in.
       const fit = () => {
-        const wide = (node.clientWidth - PADDING) / (cols * CELL);
+        // xterm rounds advance widths to device pixels. Leave room for that rounding.
+        const wide = (node.clientWidth - PADDING - 6) / (cols * CELL);
         // A full-screen program is shown whole, its rows too, however small that makes it: cut,
         // it loses its header or its prompt. Anything else keeps a readable size and scrolls.
         const size = fullScreen ? Math.min(wide, (node.clientHeight - PADDING_BLOCK) / (cast.rows * pitch)) : wide;

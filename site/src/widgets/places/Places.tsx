@@ -1,4 +1,4 @@
-import { LANDING, type Place } from '@/shared/config';
+import { LANDING, onSite, type Place } from '@/shared/config';
 import { SectionHead } from '@/shared/ui';
 import './Places.css';
 
@@ -17,9 +17,9 @@ export function PlacesRow(places: { title: string; aside?: string; items: Place[
       <ul className="places-row">
         {places.items.map((place) => (
           <li key={place.name} className="reveal">
-            <a className="place" href={place.href}>
+            <a className="place" href={onSite(place.href)}>
               <span className="place-shot">
-                <img src={place.image.src} alt={place.image.alt} width={place.image.width} height={place.image.height} loading="lazy" decoding="async" />
+                <img src={onSite(place.image.src)} alt={place.image.alt} width={place.image.width} height={place.image.height} loading="lazy" decoding="async" />
               </span>
               <span className="place-name">{place.name}</span>
               <span className="place-text">{place.text}</span>

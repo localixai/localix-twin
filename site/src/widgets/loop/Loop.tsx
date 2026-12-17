@@ -1,5 +1,5 @@
 import { type CSSProperties, useEffect, useRef } from 'react';
-import { type Card, LANDING } from '@/shared/config';
+import { type Card, LANDING, onSite } from '@/shared/config';
 import { rich } from '@/shared/lib/rich';
 import { SectionHead } from '@/shared/ui';
 import { CardMedia } from './CardMedia';
@@ -64,7 +64,7 @@ export function LoopCard({ card, index = 0 }: { card: Card; index?: number }) {
         {card.links && card.links.length > 0 && (
           <p className="loop-links">
             {card.links.map((link) => (
-              <a key={link.href} className="label" href={link.href}>
+              <a key={link.href} className="label" href={onSite(link.href)}>
                 {link.label}
               </a>
             ))}

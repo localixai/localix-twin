@@ -10,7 +10,8 @@ import './InstallCommand.css';
 export function InstallCommand({ tabs }: { tabs: readonly (readonly [string, string])[] }) {
   const [shown, setShown] = useState(0);
   const command = tabs[shown]?.[1] ?? '';
-  const [copied, setCopied] = useState(false);
+  const [result, setResult] = useState<'Copy' | 'Copied' | 'Selected'>('Copy');
+  const line = useRef<HTMLSpanElement>(null);
   const timer = useRef<number | undefined>(undefined);
   const id = useId();
   const row = useRef<HTMLDivElement>(null);
@@ -19,7 +20,7 @@ export function InstallCommand({ tabs }: { tabs: readonly (readonly [string, str
 
   const show = (at: number) => {
     setShown(at);
-    setCopied(false);
+    setResult('Copy');
   };
   /** The tabs as one stop of the keyboard, the arrows moving between them (WAI-ARIA's tabs). */
   const move = (event: KeyboardEvent) => {
@@ -34,19 +35,21 @@ export function InstallCommand({ tabs }: { tabs: readonly (readonly [string, str
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(command);
-      setCopied(true);
+      setResult('Copied');
       track('install_copied', { method: tabs[shown]?.[0] ?? '' });
     } catch {
-      return;
+      // Some browsers disallow clipboard writes. Leave the exact command ready for manual copy.
+      if (line.current) window.getSelection()?.selectAllChildren(line.current);
+      setResult('Selected');
     }
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => setCopied(false), 1600);
+    timer.current = window.setTimeout(() => setResult('Copy'), 1600);
   };
 
   const copyButton = (
     <button type="button" className="install-copy" onClick={copy} aria-label="Copy the install command">
-      {copied ? <Check /> : <Copy />}
-      <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+      {result === 'Copied' ? <Check /> : <Copy />}
+      <span aria-live="polite">{result}</span>
     </button>
   );
 
@@ -76,7 +79,7 @@ export function InstallCommand({ tabs }: { tabs: readonly (readonly [string, str
       <div className="install" {...(several && { id: `${id}-panel`, role: 'tabpanel', 'aria-labelledby': `${id}-tab-${shown}` })}>
         <code>
           <span className="tk-prompt" aria-hidden="true">$ </span>
-          <span className="install-line">
+          <span ref={line} className="install-line">
             <Tokens line={shellLine(command, false)} />
           </span>
         </code>

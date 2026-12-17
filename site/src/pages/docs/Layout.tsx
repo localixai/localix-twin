@@ -1,5 +1,5 @@
 import type { DocPage } from '@/entities/doc';
-import { DOCS } from '@/shared/config';
+import { DOCS, onSite } from '@/shared/config';
 import { Footer } from '@/widgets/footer';
 import { Nav } from '@/widgets/nav';
 import { Article } from './Article';
@@ -39,7 +39,7 @@ function NotFound() {
         <p className="docs-label">404</p>
         <h1>Page not found</h1>
         <p className="docs-lede">
-          Nothing lives at this address. Go to the <a href="/">home page</a> or the <a href={DOCS}>docs</a>.
+          Nothing lives at this address. Go to the <a href={onSite('/')}>home page</a> or the <a href={onSite(DOCS)}>docs</a>.
         </p>
       </header>
     </div>

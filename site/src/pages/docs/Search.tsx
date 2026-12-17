@@ -1,4 +1,4 @@
-import { DOCS } from '@/shared/config';
+import { DOCS, onSite } from '@/shared/config';
 import { Search as SearchIcon } from '@/shared/ui';
 
 /** Where the build writes what the search reads: every section of every page, as text. */
@@ -19,7 +19,7 @@ export function SearchButton() {
  *  inside it and Esc closes it. The page's script fills the results. */
 export function SearchDialog() {
   return (
-    <dialog className="search" data-index={SEARCH_INDEX} aria-label="Search the docs">
+    <dialog className="search" data-index={onSite(SEARCH_INDEX)} aria-label="Search the docs">
       <form method="dialog" className="search-field">
         <SearchIcon />
         <input

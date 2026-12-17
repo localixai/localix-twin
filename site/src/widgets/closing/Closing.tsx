@@ -1,4 +1,4 @@
-import { LANDING } from '@/shared/config';
+import { LANDING, onSite } from '@/shared/config';
 import { rich } from '@/shared/lib/rich';
 import { Action, SectionHead } from '@/shared/ui';
 import './Closing.css';
@@ -23,7 +23,7 @@ export function Closing() {
       </ol>
       <p className="closing-links">
         {links.map((link, at) => (
-          <Action key={link.href} href={link.href} filled={at === 0}>
+          <Action key={link.href} href={onSite(link.href)} filled={at === 0}>
             {link.label}
           </Action>
         ))}

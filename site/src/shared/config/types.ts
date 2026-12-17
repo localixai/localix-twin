@@ -11,7 +11,9 @@ export type SiteConfig = {
   title: string;
   /** One or two sentences: the meta description, the link preview. */
   description: string;
-  /** Where the site is published, with no trailing slash: canonical URLs, the sitemap. */
+  /** Where the site is published, with no trailing slash: canonical URLs, the sitemap. A path
+   *  after the domain (`https://example.com/code`) builds the site to live under it: every page
+   *  then links and loads under `/code/` (content/docs/deploy.md, "Under a path"). */
   url: string;
   /** The product's repository. */
   github: string;
@@ -87,6 +89,9 @@ export type Place = { name: string; text: string; href: string; label: string; i
  *  section left out is not drawn. */
 export type LandingContent = {
   hero: {
+    /** Compact masthead above the headline. The logo is decorative beside the name. */
+    identity?: { name: string; logo: string };
+    proof?: string[];
     /** The headline: an optional first word on a chip, what follows it unbroken (a comma), and
      *  the rest. */
     /** `before`, then `chip` on the white chip with `after` (a comma) kept beside it, then
@@ -97,7 +102,7 @@ export type LandingContent = {
      *  install steps then live in the closing alone. */
     links?: NavLink[];
     /** The small line under the install command; it takes [links](/docs). */
-    under: string;
+    under?: string;
     /** A recorded terminal session (asciinema v3) under public/, and what it shows, in words. */
     film?: { src: string; label: string };
     /** A picture in the film's place (a file under public/, with its size in pixels); a hero
