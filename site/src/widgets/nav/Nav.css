@@ -1,12 +1,56 @@
-/* The bar: links and one pill, on the right. */
+/* The bar: an optional parent / product breadcrumb on the left, links and one pill on the right. */
 .nav {
   height: var(--bar);
+}
+.nav-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  height: 100%;
+}
+.nav-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-width: 0;
+  white-space: nowrap;
+  font-size: 0.9375rem;
+  line-height: 1;
+}
+.nav-parent,
+.nav-current {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+}
+.nav-parent {
+  color: var(--soft);
+  font-weight: 500;
+}
+.nav-sep {
+  color: var(--faint);
+  user-select: none;
+}
+.nav-current {
+  color: var(--white);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-parent:hover {
+    color: var(--white);
+  }
+  .nav-current:hover {
+    color: var(--soft);
+  }
 }
 .nav-links {
   display: flex;
   justify-content: flex-end;
   align-items: center;
   gap: clamp(0.9rem, 2.4vw, 1.9rem);
+  margin-left: auto;
   height: 100%;
 }
 .nav-links > a.label {
@@ -38,9 +82,10 @@
     color: var(--white);
   }
 }
-/* On a phone: the first link and the action (and the way home, where there is one). */
+/* On a phone: the brand stays on the left, the first link and the action on the right. */
 @media (max-width: 34rem) {
-  .nav-links > a.label:not(:first-of-type) {
+  .nav-links > a.label:not(:first-of-type),
+  .nav-bar:has(.nav-brand) .nav-support {
     display: none;
   }
 }

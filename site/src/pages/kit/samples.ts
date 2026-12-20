@@ -1,4 +1,4 @@
-import type { Block, Card, Place } from '@/shared/config';
+import type { Block, Card, Place, RelatedItem } from '@/shared/config';
 
 /** The kit's specimens. They are the template's, not a site's content: a site's copy never
  *  changes what the kit shows, only its theme does. */
@@ -104,3 +104,10 @@ export const PLACES: { title: string; aside: string; items: Place[] } = {
     { name: 'The phone', text: 'In your pocket, on your own machine.', label: 'Get it', href: '#places', image: PICTURE },
   ],
 };
+
+/** Contextual links to sibling products, shown above the closing steps. */
+export const RELATED: RelatedItem[] = [
+  { name: 'Sibling CLI', text: 'Run the same workflows from your terminal and CI.', href: '#related', label: 'Explore' },
+  { name: 'Shared library', text: 'The streaming parser behind the desktop and web apps.', href: '#related', label: 'Read docs' },
+  { name: 'Plugins hub', text: 'Extensions that share settings and session history.', href: '#related', label: 'Browse' },
+];

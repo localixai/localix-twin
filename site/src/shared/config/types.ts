@@ -23,12 +23,16 @@ export type SiteConfig = {
   /** The install command, one tab per way in (a tab row shows only with several). */
   install: (readonly [label: string, command: string])[];
   /** The 1200×630 card every link preview shows, under public/. */
-  image: { path: string; alt: string };
-  /** The bar over every page: its links, on the right, and the one action after them, a filled
-   *  pill. On a phone only the first link and the action show. */
-  bar: { links: NavLink[]; action?: NavLink };
-  /** Under every page: one line, and links. */
-  footer: { note: string; links: NavLink[] };
+  image: { path: string; alt: string; width?: number; height?: number };
+  /** The bar over every page: an optional parent / product breadcrumb on the left, its links on
+   *  the right, and the one action after them, a filled pill. On a phone only the first link and
+   *  the action show beside the brand. */
+  bar: { brand?: { parent?: NavLink; label: string }; links: NavLink[]; action?: NavLink };
+  /** Under every page: one line, links, and an optional ecosystem strip linking sibling sites. */
+  footer: { note: string; links: NavLink[]; ecosystem?: { label?: string; links: NavLink[] } };
+  /** Child sitemaps for a hub site: when set, sitemap.xml is a sitemap index naming this site's
+   *  own sitemap-root.xml and every address listed here. */
+  sitemaps?: string[];
   /** Who makes the product, and the page of everything they make: signed first in the footer,
    *  before its line, and the way there from every page. */
   maker?: NavLink;
@@ -85,6 +89,10 @@ export type Card = { tag?: string; title: string; text: string; media?: Media; l
  *  pixels), its name, one line, and the way in. */
 export type Place = { name: string; text: string; href: string; label: string; image: { src: string; alt: string; width: number; height: number } };
 
+/** A related product or library linked from the landing: its name, one line, where it lives and an
+ *  optional short cue (`Explore`, `Docs`). */
+export type RelatedItem = { name: string; text: string; href: string; label?: string };
+
 /** The landing: content/landing.ts. `code` between backticks in a text is drawn as code. A
  *  section left out is not drawn. */
 export type LandingContent = {
@@ -119,6 +127,8 @@ export type LandingContent = {
   docs?: { title: string };
   /** The latest releases, read from CHANGELOG.md; `more` is the link at the heading's right. */
   releases?: { title: string; more?: NavLink };
+  /** Contextual links to sibling products or libraries, shown above the closing steps. */
+  related?: { title: string; aside?: string; items: RelatedItem[] };
   /** The page's end: how to start, in numbered steps, and where to go; the first link is the
    *  filled action. Its address on the page is `#start`. */
   closing: { title: string; aside?: string; steps: { title: string; text: string }[]; links: NavLink[] };

@@ -1,0 +1,48 @@
+/* Related products: equal hairline cards in one row on a laptop, stacked on a phone. */
+.related-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.related-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  height: 100%;
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--card);
+  color: inherit;
+  transition: border-color 160ms var(--ease-out), background-color 160ms var(--ease-out);
+}
+.related-name {
+  color: var(--white);
+  font-family: var(--display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.related-text {
+  color: var(--soft);
+  font-size: 0.9375rem;
+  line-height: 1.5;
+}
+.related-go {
+  margin-top: auto;
+  padding-top: 0.5rem;
+  color: var(--muted);
+}
+@media (hover: hover) and (pointer: fine) {
+  .related-card:hover {
+    border-color: var(--line-strong);
+    background: var(--raised);
+  }
+  .related-card:hover .related-go {
+    color: var(--white);
+  }
+}

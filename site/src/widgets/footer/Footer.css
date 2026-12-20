@@ -1,17 +1,27 @@
-/* One strip under a hairline: the site's line on the left, the links on the right; one under the
-   other on a phone. */
+/* One strip under a hairline, with an optional ecosystem bar below it; stacks on a phone. */
 .foot {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.25rem 1.5rem;
   margin-top: auto;
   padding-block: 0.6rem;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.8125rem;
   line-height: 1.5;
+}
+.foot-row,
+.foot-eco {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.25rem 1.5rem;
+}
+.foot-eco {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--line);
+}
+.foot-eco-label {
+  color: var(--muted);
 }
 .foot p {
   margin: 0;
@@ -51,6 +61,10 @@
   min-width: 2.25rem;
   justify-content: center;
   color: var(--soft);
+}
+.foot nav a[aria-current] {
+  color: var(--white);
+  font-weight: 500;
 }
 /* The tip page's link leads with its cup. */
 .foot nav .foot-support {

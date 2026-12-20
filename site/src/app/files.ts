@@ -15,6 +15,23 @@ export function sitemap(): string {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
+/** sitemap.xml as a sitemap index when a hub site lists child sitemaps: references this site's own
+ *  sitemap-root.xml beside every product sitemap under it. */
+export function sitemapIndex(): string | undefined {
+  if (!CONFIG.sitemaps || CONFIG.sitemaps.length === 0) return undefined;
+  const entries = [`${SITE}/sitemap-root.xml`, ...CONFIG.sitemaps]
+    .map((loc) => `  <sitemap>\n    <loc>${loc}</loc>\n  </sitemap>`)
+    .join('\n');
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${entries}\n</sitemapindex>\n`;
+}
+
+/** Back-link to the hub's llms.txt when the site belongs to a maker. */
+export function llmsMaker(): string {
+  if (!CONFIG.maker) return '';
+  const root = CONFIG.maker.href.replace(/\/+$/, '');
+  return `Part of [${CONFIG.maker.label}](${CONFIG.maker.href}) — full catalog: ${root}/llms.txt\n`;
+}
+
 /** The docs' part of llms.txt: each page with what it covers, by group, and the whole in one file. */
 export function llmsDocs(): string {
   if (PAGES.length === 0) return '';

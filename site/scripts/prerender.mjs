@@ -56,7 +56,13 @@ for (const image of ssr.IMAGES) {
   await cp(repo + image, dist + image);
 }
 await writeFile(`${dist}kit.html`, ssr.renderKit(await readFile(`${dist}kit.html`, 'utf8')));
-await writeFile(`${dist}sitemap.xml`, ssr.sitemap());
+const indexXml = ssr.sitemapIndex();
+if (indexXml) {
+  await writeFile(`${dist}sitemap-root.xml`, ssr.sitemap());
+  await writeFile(`${dist}sitemap.xml`, indexXml);
+} else {
+  await writeFile(`${dist}sitemap.xml`, ssr.sitemap());
+}
 const indexNow = ssr.indexNowKey();
 if (indexNow) await writeFile(dist + indexNow.file, indexNow.text);
 // Any URL the site does not have: Pages serves 404.html with a 404 status, where it would
@@ -84,10 +90,11 @@ const headers = [
 const own = existsSync(`${dist}_headers`) ? `${(await readFile(`${dist}_headers`, 'utf8')).trimEnd()}\n` : '';
 await writeFile(`${dist}_headers`, `${own}${headers.join('\n')}\n`);
 await writeFile(`${dist}llms-full.txt`, ssr.llmsFull());
-// public/llms.txt is the site's own words; the docs' list follows them.
+// public/llms.txt is the site's own words; the docs' list and hub link follow them.
 if (!existsSync(`${dist}llms.txt`)) throw new Error('public/llms.txt is missing');
 const llms = await readFile(`${dist}llms.txt`, 'utf8');
-await writeFile(`${dist}llms.txt`, `${llms.trimEnd()}\n\n${ssr.llmsDocs()}`);
+const parts = [llms.trimEnd(), ssr.llmsDocs().trimEnd(), ssr.llmsMaker().trimEnd()].filter(Boolean);
+await writeFile(`${dist}llms.txt`, `${parts.join('\n\n')}\n`);
 
 await rm(server, { recursive: true, force: true });
 console.log(`prerendered dist/index.html, ${ssr.DOCS_ROUTES.length} docs pages and ${ssr.SOLO_ROUTES.length} pages of their own`);
