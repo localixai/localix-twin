@@ -61,6 +61,15 @@ twin record stop pixel` }],
     ],
   },
   docs: { title: 'Documentation' },
+  related: {
+    title: 'Part of Localix Lab',
+    aside: 'Tools that run on localix-twin',
+    items: [
+      { name: 'Localix Code', text: 'Run coding agents on your computers and drive them from any device.', href: 'https://localix.ai/code' },
+      { name: 'Claude Code plugins', text: 'Includes test-anything and demo-anything for recording and replaying app walks.', href: 'https://localix.ai/plugins' },
+      { name: 'Localix CLI', text: 'Lightweight coding agent for terminal scripts and CI pipelines.', href: 'https://localix.ai/cli' },
+    ],
+  },
   closing: {
     title: 'Run your first twin',
     aside: 'Free · MIT license',

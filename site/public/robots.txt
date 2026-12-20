@@ -1,5 +1,5 @@
 User-agent: *
 Allow: /
-Disallow: /kit
-Disallow: /og-card.html
-Sitemap: https://twin.localix.ai/sitemap.xml
+Disallow: /twin/kit
+Disallow: /twin/og-card.html
+Sitemap: https://localix.ai/twin/sitemap.xml

@@ -3,7 +3,7 @@ import type { SiteConfig } from '@/shared/config';
 // What the site knows about itself: the product's name, where the site is to be published, the
 // repository, how twin is installed.
 const GITHUB = 'https://github.com/localixai/localix-twin';
-const URL = 'https://twin.localix.ai';
+const URL = 'https://localix.ai/twin';
 const DESCRIPTION =
   'Give your AI agent its own screen. Run macOS and Linux VMs, Android emulators and iOS simulators locally on Apple silicon via CLI or MCP.';
 
@@ -30,6 +30,7 @@ const site: SiteConfig = {
     alt: 'localix-twin: a macOS twin started from a terminal, ready for commands in about 16 seconds',
   },
   bar: {
+    brand: { parent: { label: 'Localix', href: 'https://localix.ai' }, label: 'Twin' },
     links: [
       { label: 'Docs', href: '/docs' },
       { label: 'Changelog', href: `${GITHUB}/blob/main/CHANGELOG.md` },
@@ -46,6 +47,22 @@ const site: SiteConfig = {
       { label: 'GitHub', href: GITHUB },
       { label: 'Changelog', href: `${GITHUB}/blob/main/CHANGELOG.md` },
     ],
+    ecosystem: {
+      label: 'Localix Lab',
+      links: [
+        { label: 'All projects', href: 'https://localix.ai' },
+        { label: 'Code', href: 'https://localix.ai/code' },
+        { label: 'CLI', href: 'https://localix.ai/cli' },
+        { label: 'Twin', href: 'https://localix.ai/twin' },
+        { label: 'Plugins', href: 'https://localix.ai/plugins' },
+        { label: 'flowdown', href: 'https://localix.ai/flowdown' },
+        { label: 'flowschema', href: 'https://localix.ai/flowschema' },
+        { label: 'flowapi', href: 'https://localix.ai/flowapi' },
+        { label: 'Grammar', href: 'https://localix.ai/grammar' },
+        { label: 'Privacy', href: 'https://localix.ai/privacy' },
+        { label: 'X', href: 'https://x.com/localixai' },
+      ],
+    },
   },
   // The landing's WebSite gets these: what it is, beyond a page about it.
   jsonLd: {
