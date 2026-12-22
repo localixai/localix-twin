@@ -29,29 +29,51 @@ pub enum Keymap {
     /// Apple's Virtualization framework screen: Alt_L is Command and Meta_L is Option (seen on
     /// macOS 15 guests).
     AppleVirtualization,
+    /// An Android twin's screen: X11's modifiers, and an emulator that drops keys sent at once.
+    AndroidEmulator,
 }
+
+/// The name an Android twin's screen gives itself.
+pub const ANDROID_SCREEN: &str = "twin android";
 
 impl Keymap {
     /// The keymap of a screen by the desktop name it sends in its init message.
     #[must_use]
     pub fn for_desktop(name: &str) -> Self {
-        if name == "Virtualization" {
-            Self::AppleVirtualization
-        } else {
-            Self::X11
+        match name {
+            "Virtualization" => Self::AppleVirtualization,
+            ANDROID_SCREEN => Self::AndroidEmulator,
+            _ => Self::X11,
+        }
+    }
+
+    /// The least time between two key events this screen takes, in microseconds; zero for a screen
+    /// that queues them itself (T11). Measured idle and, for the first, with every CPU busy:
+    ///
+    /// - The Virtualization framework puts each key event into one USB keyboard at once. Text sent
+    ///   in one piece loses letters on Linux and arrives after a later click on macOS; 1 ms keeps
+    ///   it whole and in order, so 2 ms is twice what was needed.
+    /// - Android's emulator drops what overflows its keyboard's queue, a long word whole; 1 ms
+    ///   loses letters on an idle Mac, 5 ms still does on a busy one, 10 ms was whole.
+    #[must_use]
+    pub const fn gap_us(self) -> u64 {
+        match self {
+            Self::X11 => 0,
+            Self::AppleVirtualization => 2000,
+            Self::AndroidEmulator => 10_000,
         }
     }
 
     const fn command(self) -> u32 {
         match self {
-            Self::X11 => SUPER_L,
+            Self::X11 | Self::AndroidEmulator => SUPER_L,
             Self::AppleVirtualization => ALT_L,
         }
     }
 
     const fn option(self) -> u32 {
         match self {
-            Self::X11 => ALT_L,
+            Self::X11 | Self::AndroidEmulator => ALT_L,
             Self::AppleVirtualization => META_L,
         }
     }

@@ -12,8 +12,9 @@
 </p>
 
 <p align="center">
-  Run macOS and Linux VMs, Android emulators and iOS simulators locally on Apple silicon.<br>
-  Your agent can click, type and record a test run while you keep using your Mac.
+  A clean Mac, Linux box, Android phone or iPhone for your coding agent to test on, run locally on
+  Apple silicon.<br>
+  It installs your app, clicks through it and records the run while you keep using your Mac.
 </p>
 
 <p align="center">
@@ -32,23 +33,34 @@
 </p>
 
 <p align="center">
-  <img src="assets/oses.jpg" width="860" alt="Four twins pictured by twin screenshot: Ubuntu 24.04 with a terminal, macOS 26 with Finder open on its apps, Android 17 and an iPhone with iOS 27 on their home screens">
+  <img src="assets/tested.jpg" width="860" alt="The same expense tracker open in two twins: in Safari on a macOS desktop and in Chrome on an Android phone">
 </p>
 
-One binary, `twin`, gives you a CLI and an MCP server. Both control the guest display, so
-your agent can test a login flow without moving your pointer or capturing your desktop.
-Twin needs no Screen Recording or Accessibility permissions on the host.
+Your own Mac has your settings, your files and last week's build on it, so "works here" says little
+about a new user's first launch. A twin is a machine that has never seen your app. The agent tests
+there, shows you the screenshots or the video, and the twin is deleted.
+
+- **Clean every time.** Each twin is a copy of one image: a Mac is up in about 20 seconds, Linux in
+  about 4.
+- **Out of your way.** Your pointer stays yours, and the host needs no Screen Recording or
+  Accessibility permission.
+- **Any agent.** One binary, `twin`, is a CLI and an MCP server.
 
 ## Quick start
 
-On **Apple silicon with macOS 15+**, install the [signed and notarized release](https://github.com/localixai/localix-twin/releases/latest).
+**Let your agent do it.** Paste this into Claude Code or any agent with a shell:
+
+> Install localix-twin by following https://github.com/localixai/localix-twin/blob/main/INSTALL.md
+> and show me a screenshot of the Linux desktop it starts.
+
+**Or by hand**, on Apple silicon with macOS 15+:
 
 ```sh
-mkdir -p ~/.local/bin && curl -fsSL \
-  https://github.com/localixai/localix-twin/releases/latest/download/twin-macos-arm64.tar.gz |
-  tar -xz -C ~/.local/bin
-export PATH="$HOME/.local/bin:$PATH"
+curl -fsSL https://raw.githubusercontent.com/localixai/localix-twin/main/install.sh | sh
 ```
+
+It checks the [signed and notarized release](https://github.com/localixai/localix-twin/releases/latest)
+against its SHA-256 and puts it in `~/.local/bin`. Run it again to update.
 
 ### Capture your first desktop
 
@@ -117,6 +129,12 @@ With `box` running, try this prompt in your MCP client.
 > On the twin named box, open Terminal from the desktop menu, type `uname -a`,
 > press Enter and show me a screenshot of the result.
 
+Then something real, with a [macOS image](https://twin.localix.ai/docs/images) installed:
+
+> Create a fresh macOS twin, copy `dist/MyApp.dmg` into it, install the app and go through its first
+> launch as a new user. Record the screen, list everything that was unclear or broken, then delete
+> the twin.
+
 [Agent setup and MCP tools](https://twin.localix.ai/docs/agents)
 
 <details>
@@ -135,8 +153,8 @@ install -d ~/.local/bin && install target/release/twin ~/.local/bin/
 
 ## What it does
 
-One `twin` for four systems: macOS and Ubuntu as virtual machines, Android in its emulator and
-iPhone in Xcode's Simulator. The picture at the top is four fresh twins, each taken with
+macOS and Ubuntu run as virtual machines, Android in its emulator and iPhone in Xcode's Simulator.
+The picture at the top is one demo app open in a Mac twin and an Android twin, each taken with
 `twin screenshot`.
 
 | Feature | What you get |
@@ -269,9 +287,10 @@ that needs it (`{"services": ["spotlight"]}`). See [Images](https://twin.localix
 <details>
 <summary><strong>How much of my Mac does a twin take?</strong></summary>
 
-About its memory plus 1.5 GB for as long as it runs: 4096 MiB by default, or `--memory` on
-`create`. A clone's disk takes no space until it changes. Apple allows two macOS VMs at a time on
-one Mac. See [Limits](https://twin.localix.ai/docs/limits).
+A macOS twin takes about its memory plus 1.5 GB for as long as it runs: 4096 MiB by default, or
+`--memory` on `create`. A Linux twin takes what it uses: a fresh Ubuntu desktop held about 0.8 GB
+on an Apple M5, and four started together were ready in 4 seconds. A clone's disk takes no space
+until it changes. Apple allows two macOS VMs at a time on one Mac. See [Limits](https://twin.localix.ai/docs/limits).
 
 </details>
 
@@ -304,8 +323,8 @@ approves it.
 <summary><strong>Can it run Linux?</strong></summary>
 
 Yes: `twin create box --os linux` makes Ubuntu 24.04 with an Xfce desktop the first time, in
-about 45 seconds, and every twin of it starts in about 2. Commands, files and styles work as on
-macOS. See [Images](https://twin.localix.ai/docs/images#linux).
+about 45 seconds, and every twin of it shows its desktop in about 4. Commands, files
+and styles work as on macOS. See [Images](https://twin.localix.ai/docs/images#linux).
 
 </details>
 

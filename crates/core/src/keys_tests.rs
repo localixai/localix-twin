@@ -1,6 +1,6 @@
 //! Typing and chords.
 
-use super::{KeyEvent, Keymap, chord, type_text};
+use super::{ANDROID_SCREEN, KeyEvent, Keymap, chord, type_text};
 
 fn downs(events: &[KeyEvent]) -> Vec<u32> {
     events.iter().filter(|e| e.down).map(|e| e.sym).collect()
@@ -54,4 +54,17 @@ fn the_apple_screen_reads_alt_as_command() {
     assert_eq!(downs(&chord("cmd+n", apple).unwrap()), vec![0xffe9, 0x6e]);
     assert_eq!(downs(&chord("alt+n", apple).unwrap()), vec![0xffe7, 0x6e]);
     assert_eq!(Keymap::for_desktop("fake twin"), Keymap::X11);
+}
+
+#[test]
+fn screens_that_drop_keys_sent_at_once_get_time_between_them() {
+    assert_eq!(Keymap::for_desktop("Virtualization").gap_us(), 2000);
+    assert_eq!(Keymap::for_desktop(ANDROID_SCREEN).gap_us(), 10_000);
+    assert_eq!(Keymap::for_desktop("QEMU").gap_us(), 0);
+}
+
+#[test]
+fn an_android_screen_reads_modifiers_as_x11_does() {
+    let on = |k| chord("cmd+alt+a", k).unwrap();
+    assert_eq!(on(Keymap::AndroidEmulator), on(Keymap::X11));
 }

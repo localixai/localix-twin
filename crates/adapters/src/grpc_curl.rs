@@ -5,8 +5,9 @@
 //! (`streamScreenshot`, read from its output as the emulator sends one on each change). The token
 //! goes in a header file only the user can read, never on a command line.
 
+use crate::vm_store::LOG;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, Stdio};
@@ -63,6 +64,15 @@ impl Service {
     /// # Errors
     /// `engine` when curl cannot start.
     pub fn input(&self) -> Result<Input, Failure> {
+        let (child, stdin) = self.open_input()?;
+        Ok(Input {
+            service: self.clone(),
+            child,
+            stdin,
+        })
+    }
+
+    fn open_input(&self) -> Result<(Child, Option<ChildStdin>), Failure> {
         let mut child = self
             .call(emulator_wire::INPUT)
             .args(["-T", "-"])
@@ -72,7 +82,7 @@ impl Service {
             .spawn()
             .map_err(|e| engine("cannot start curl", e))?;
         let stdin = child.stdin.take();
-        Ok(Input { child, stdin })
+        Ok((child, stdin))
     }
 
     /// Reads frames until the emulator stops sending them or `on` says enough (returns false).
@@ -124,38 +134,56 @@ fn read_frames(mut out: impl Read, on: &mut impl FnMut(&Image<'_>) -> bool) -> R
     }
 }
 
-/// The input stream: each event written goes to the emulator at once.
+/// The input stream: each event written goes to the emulator at once. The call may end while the
+/// emulator keeps running (seen on a busy Mac), so a stream that ended is opened again: left
+/// closed, it lost every later key and click, and `type` still answered that it had typed.
 pub struct Input {
+    service: Service,
     child: Child,
     stdin: Option<ChildStdin>,
 }
 
 impl Input {
-    /// Sends one `InputEvent`.
+    /// Sends one `InputEvent`, over a new stream when the last one ended.
     ///
     /// # Errors
-    /// `engine` when the stream has closed.
+    /// `engine` when a new stream does not take it either.
     pub fn send(&mut self, event: &[u8]) -> Result<(), Failure> {
-        let stdin = self
-            .stdin
-            .as_mut()
-            .ok_or_else(|| Failure::new(Code::Engine, "the emulator's input stream is closed"))?;
-        stdin
-            .write_all(&proto::frame(event))
-            .and_then(|()| stdin.flush())
+        let ended = self.child.try_wait().ok().flatten().is_some();
+        if !ended && self.write(event).is_ok() {
+            return Ok(());
+        }
+        self.reopen()?;
+        self.write(event)
             .map_err(|e| engine("the emulator's input stream closed", e))
     }
 
-    /// Whether curl still runs.
-    pub fn alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+    fn write(&mut self, event: &[u8]) -> std::io::Result<()> {
+        let stdin = self.stdin.as_mut().ok_or(ErrorKind::BrokenPipe)?;
+        stdin.write_all(&proto::frame(event))?;
+        stdin.flush()
+    }
+
+    fn reopen(&mut self) -> Result<(), Failure> {
+        self.close();
+        let status = self.child.try_wait().ok().flatten();
+        let log = self.service.headers.with_file_name(LOG);
+        if let Ok(mut log) = fs::OpenOptions::new().append(true).open(log) {
+            let _ = writeln!(log, "input: the stream ended ({status:?}), opened again");
+        }
+        (self.child, self.stdin) = self.service.open_input()?;
+        Ok(())
+    }
+
+    fn close(&mut self) {
+        drop(self.stdin.take());
+        let _ = self.child.kill();
+        let _ = self.child.wait();
     }
 }
 
 impl Drop for Input {
     fn drop(&mut self) {
-        drop(self.stdin.take());
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        self.close();
     }
 }

@@ -160,7 +160,7 @@ fn serve(
             })
         }),
         password: password.clone(),
-        name: "twin android",
+        name: twin_core::keys::ANDROID_SCREEN,
     });
     go("screen-server", move || {
         screen_bridge::serve(&listener, &bridge)

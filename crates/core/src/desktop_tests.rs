@@ -1,6 +1,6 @@
-//! The desktop is drawn only with the Dock's icons in its band.
+//! The desktop is drawn only with the Dock's icons in its band, or a Linux panel at the top.
 
-use super::drawn;
+use super::{drawn, panel_drawn};
 use crate::frame::Frame;
 
 /// A frame of one colour, with `band` (from the top, in rows) painted another.
@@ -37,4 +37,19 @@ fn black_and_grey_are_not_drawn_icons_are() {
         !drawn(&frame([10, 10, 10], Some((40, 60, [30, 120, 240])))),
         "colour elsewhere"
     );
+}
+
+#[test]
+fn a_linux_desktop_is_its_panel_not_the_boot() {
+    assert!(!panel_drawn(&frame([0, 0, 0], None)), "the empty screen");
+    assert!(!panel_drawn(&frame([1, 1, 1], None)), "the console's black");
+    assert!(
+        !panel_drawn(&frame([1, 1, 1], Some((10, 60, [170, 170, 170])))),
+        "the boot's text below the strip"
+    );
+    assert!(
+        panel_drawn(&frame([5, 5, 5], Some((0, 3, [53, 53, 53])))),
+        "the dark panel"
+    );
+    assert!(panel_drawn(&frame([240, 240, 240], None)), "a light theme");
 }

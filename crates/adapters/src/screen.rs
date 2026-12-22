@@ -20,6 +20,8 @@ use twin_core::url::ScreenUrl;
 #[path = "screen_follow.rs"]
 mod follow;
 pub use follow::{Next, Waker};
+#[path = "screen_input.rs"]
+mod input;
 
 /// How long connecting and the handshake may take.
 const CONNECT: Duration = Duration::from_secs(4);
@@ -206,14 +208,6 @@ impl Session {
         (st.frame.width(), st.frame.height())
     }
 
-    /// Sends client messages (input).
-    ///
-    /// # Errors
-    /// `unreachable` when the connection is gone.
-    pub fn send(&self, bytes: &[u8]) -> Result<(), Failure> {
-        self.shared.write(bytes)
-    }
-
     /// Runs `f` on the held frame once a whole frame has arrived.
     ///
     /// # Errors
@@ -247,12 +241,20 @@ impl Session {
     /// # Errors
     /// `timeout` when it keeps changing past `deadline`, or the connection's failure.
     pub fn wait_idle(&self, idle: Duration, deadline: Instant) -> Result<(), Failure> {
+        self.wait_still(idle, deadline, |st| st.last_change)
+    }
+
+    /// Waits until `idle` has passed since the moment `since` reads from the state.
+    fn wait_still(
+        &self,
+        idle: Duration,
+        deadline: Instant,
+        since: impl Fn(&State) -> Option<Instant>,
+    ) -> Result<(), Failure> {
         self.want_frames()?;
         let mut st = self.wait_until(deadline, |st| st.ready)?;
         loop {
-            let quiet = st
-                .last_change
-                .map_or(Duration::ZERO, |t| now().saturating_duration_since(t));
+            let quiet = since(&st).map_or(Duration::ZERO, |t| now().saturating_duration_since(t));
             if quiet >= idle {
                 return Ok(());
             }

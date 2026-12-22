@@ -4,7 +4,9 @@
 //! `down` asks the runner through its control socket. The state is whether a live runner holds
 //! the bundle.
 
+use crate::clock::now;
 use crate::engine::{Down, Engine, OnRun, TwinState, Up};
+use crate::screen::Session;
 use crate::twins::Twins;
 use crate::vm_store::{self, LOG};
 use crate::vz_runner::Options;
@@ -15,11 +17,12 @@ use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use twin_core::bundle::{Bundle, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::details::Machine;
 use twin_core::record::{EngineKind, Os, Record};
+use twin_core::url::ScreenUrl;
 
 /// Apple's Virtualization framework on this Mac.
 pub struct Vz;
@@ -133,10 +136,32 @@ impl Engine for Vz {
     }
 
     /// The guest announces its agent when it boots and the runner answers on that event; an
-    /// agent older than this `twin` is then replaced (`refresh_agent`).
+    /// agent older than this `twin` is then replaced (`refresh_agent`). A Linux guest's agent is up
+    /// before its desktop, so that one is waited for too; a macOS image is saved settled (T43).
     fn wait_ready(&self, twins: &Twins, rec: &Record, within: Duration) -> Result<(), Failure> {
+        let deadline = now() + within;
         crate::vz_ready::wait(&vm(&twins.store.dir(&rec.name)), within)?;
-        twins.refresh_agent(rec.name.as_str()).map(drop)
+        twins.refresh_agent(rec.name.as_str())?;
+        if rec.os == Os::Linux {
+            return wait_panel(&rec.screen, deadline);
+        }
+        Ok(())
+    }
+}
+
+/// How long a Linux guest whose agent is up may take to draw its desktop. Past it the twin is
+/// ready all the same: an image without a desktop, or with a panel twin cannot tell, still works.
+const DESKTOP: Duration = Duration::from_secs(8);
+
+/// Waits, on the screen's updates, until the Linux image's panel is drawn, at most [`DESKTOP`].
+fn wait_panel(screen: &ScreenUrl, deadline: Instant) -> Result<(), Failure> {
+    let session = Session::connect(screen)?;
+    match session.wait_for(
+        deadline.min(now() + DESKTOP),
+        twin_core::desktop::panel_drawn,
+    ) {
+        Err(f) if f.code != Code::Timeout => Err(f),
+        Ok(()) | Err(_) => Ok(()),
     }
 }
 

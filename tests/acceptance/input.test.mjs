@@ -107,6 +107,17 @@ test('type: characters that need Shift on a US layout are sent with Shift held',
   assertTyped(await run(['type', 'demo', text], 'key'), text)
 })
 
+// A Virtualization screen loses keys sent at once: they come one by one, and a click sent after
+// the command returned comes after the last of them.
+test('type: a Virtualization screen gets its keys spaced, and whole', T, async (t) => {
+  const { run } = await screen(t, { name: 'Virtualization' })
+  const text = 'abcdefghijklmnopqrstuvwxyz0123456789'
+  const start = performance.now()
+  assertTyped(await run(['type', 'demo', text], 'key'), text)
+  const least = text.length * 2 * 2
+  assert.ok(performance.now() - start >= least, `72 key events take at least ${least} ms`)
+})
+
 test('type: a newline is Return and a tab is Tab', T, async (t) => {
   const { run } = await screen(t)
   const text = 'a\tb\nc'

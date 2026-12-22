@@ -148,8 +148,9 @@ impl Twins {
     /// `usage` for a rate out of range, then `not_found`, `unreachable`, `auth`.
     pub fn type_paced(&mut self, name: &str, text: &str, cps: u32) -> Result<u64, Failure> {
         let events = cadence::paced(text, cps)?;
-        let start = now();
         let rec = self.record(name)?;
+        self.session(&rec)?.input_taken()?;
+        let start = now();
         let (mut tape, began) = (self.tape(&rec), unix_ms());
         for t in &events {
             sleep_until(start + Duration::from_millis(u64::from(t.at_ms)));
@@ -159,6 +160,8 @@ impl Twins {
         if let Some(tape) = &mut tape {
             tape.put(&camera_tape::typed(began, unix_ms()));
         }
-        Ok(ms_since(start))
+        let ms = ms_since(start);
+        self.session(&rec)?.input_taken()?;
+        Ok(ms)
     }
 }

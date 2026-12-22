@@ -2,7 +2,7 @@ import type { LandingContent } from '@/shared/config';
 
 // The landing's words. The design is the template's; this file is the site's. The landing is kept
 // short on purpose: what twin is, one picture, and the way in; everything else is in the docs.
-// The picture is four twins running at once on one Mac, each pictured by `twin screenshot`.
+// The picture is one demo app in a Mac twin and an Android twin, each taken with `twin screenshot`.
 const DOCS = '/docs';
 const GITHUB = 'https://github.com/localixai/localix-twin';
 
@@ -17,10 +17,10 @@ const landing: LandingContent = {
     ],
     under: 'Apple silicon · macOS 15+ · Free and open source',
     picture: {
-      src: '/oses.jpg',
-      alt: 'Four twins running at once on one Mac: Ubuntu with a terminal, macOS with Finder, an Android phone and an iPhone on their home screens.',
+      src: '/tested.jpg',
+      alt: 'The same expense tracker open in two twins on one Mac: in Safari on a macOS desktop and in Chrome on an Android phone.',
       width: 1600,
-      height: 1000,
+      height: 880,
     },
   },
   loop: {

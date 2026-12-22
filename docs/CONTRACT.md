@@ -59,7 +59,7 @@ answer), `auth` (the screen refused the password), `timeout`, `engine` (the engi
 | T8 | `twin rm <name>` | Removes the record (and for `vz`, stops the VM and deletes its clone). |
 | T9 | `twin screenshot <name> [-o file] [--scale f] [--max n] [--region x,y,w,h] [--space shot\|screen]` | One frame as PNG. With `--json`: `{path, width, height, screenWidth, screenHeight, scale, region {x,y,w,h}, ms}`, `region` in screen pixels; without `-o` the PNG goes to a file in the twin's directory and its path is printed. `--max n` scales so the longer side is at most `n` (default 1568); `--scale` wins over `--max`. `--region` is read in the same space as a click (T10): by default the last full screenshot's pixels, with `--space screen` screen pixels; it is cut before scaling. A shot with `--region` is a picture to look at and never becomes the click space; only a full shot does. |
 | T10 | `twin click <name> <x> <y> [--button left\|right\|middle] [--double] [--space screen\|shot]` | Moves the pointer and clicks. `--space shot` (default) reads `x y` in the last full screenshot's pixels (T9) and maps them through its scale to screen pixels; with no screenshot yet they are screen pixels. `screen` takes screen pixels. A last screenshot of a screen of another size (its resolution changed since) is not used: `usage`, asking for a new screenshot. The answer is `{x, y, space}`: the screen pixel pressed and the space the coordinates were read in (`shot`, or `screen`, also when no shot was there). `scroll` and `drag` read their points the same way. |
-| T11 | `twin type <name> <text>` | Types the text, Unicode included: characters that need Shift on a US layout are sent with Shift held; `\n` is Return, `\t` is Tab. |
+| T11 | `twin type <name> <text>` | Types the text, Unicode included: characters that need Shift on a US layout are sent with Shift held; `\n` is Return, `\t` is Tab. The command returns once the screen had time to take every key, so a click sent next never overtakes the text: a `vz` twin's screen gets a key event every 2 ms and an Android twin's every 10 ms, as both lose keys sent at once; other screens get them in one piece. On those two `type`, with or without `--cps`, waits before its first key and after its last until 250 ms have passed with neither input nor a change of the screen, 2 s at most each time: an app that lags reads a click before keys the guest already has, and a key before the click that chose its field. The time before the first key is not in T47's `ms`. `key` (T13) is spaced the same way and does not wait for the screen. |
 | T13 | `twin key <name> <combo>` | A key or chord: `return`, `escape`, `tab`, `space`, `delete`, `up`, `f5`, `cmd+t`, `cmd+shift+4`, `ctrl+c`, `alt+left`. Modifiers: `cmd`, `ctrl`, `alt` (`option`), `shift`; a modifier alone is a key too (`cmd` on a Windows screen is the Windows key). Unknown names are `usage`. |
 | T14 | `twin scroll <name> <x> <y> <dy> [--dx n]` | Scrolls `dy` notches (negative is up) at the point. |
 | T15 | `twin drag <name> <x1> <y1> <x2> <y2>` | Presses at the first point, moves, releases at the second. |
@@ -196,7 +196,10 @@ A profile is JSON. Every field is optional; unknown fields are `usage`.
 
 - **T57** `twin up <name> --wait` answers once the guest's agent runs commands: a `vz` guest's
   agent announces itself when it boots and the runner answers on that event, a twin somebody
-  else runs is asked once; never asked again and again (LS-EVT-1). The `up` answer adds
+  else runs is asked once; never asked again and again (LS-EVT-1). A Linux twin's agent is up
+  before its desktop, so `--wait` then waits, on the screen's updates, for the panel across the
+  top to be drawn, at most 8 s (an image without one is ready all the same); a macOS twin shows
+  its desktop at ready already (T43). The `up` answer adds
   `readyMs`, the time from the command's start. Past `--timeout` it is `timeout` (exit 4).
 
 ## 11. Any other OS, by its screen

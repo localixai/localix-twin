@@ -305,7 +305,9 @@ impl Twins {
     /// `not_found`, `unreachable`, `auth`.
     pub fn type_text(&mut self, name: &str, text: &str) -> Result<(), Failure> {
         let rec = self.record(name)?;
-        self.keys(&rec, &keys::type_text(text))
+        self.session(&rec)?.input_taken()?;
+        self.keys(&rec, &keys::type_text(text))?;
+        self.session(&rec)?.input_taken()
     }
 
     /// Presses a key or chord; an unknown key sends nothing.
@@ -321,11 +323,7 @@ impl Twins {
     }
 
     pub(crate) fn keys(&mut self, rec: &Record, events: &[keys::KeyEvent]) -> Result<(), Failure> {
-        let bytes: Vec<u8> = events
-            .iter()
-            .flat_map(|e| rfb_wire::key_event(e.down, e.sym))
-            .collect();
-        self.session(rec)?.send(&bytes)?;
+        self.session(rec)?.send_keys(events)?;
         if let Some(mut tape) = self.tape(rec) {
             let at = crate::clock::unix_ms();
             tape.put(&twin_core::camera_tape::typed(at, at));

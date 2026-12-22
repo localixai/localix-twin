@@ -52,6 +52,8 @@ pub struct State {
     pub ready: bool,
     /// When pixels last changed.
     pub last_change: Option<Instant>,
+    /// When input was last sent.
+    pub last_input: Option<Instant>,
     /// Why the connection ended, once it did.
     pub failure: Option<Failure>,
     /// Frames were asked for.
@@ -73,6 +75,7 @@ impl State {
             frame,
             ready: false,
             last_change: None,
+            last_input: None,
             failure: None,
             requested: false,
             flicker: Flicker::new(),

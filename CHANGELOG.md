@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.1 — 2026-12-22
+
+- `install.sh` installs or updates `twin` in one line: the latest release, checked against its
+  published SHA-256, into `~/.local/bin`; nothing is written when the check fails.
+- `twin type` keeps every letter (T11). Keys went to the screen in one piece, faster than a guest
+  reads them: on Linux 71 of 225 characters arrived, on Android a word of 52 letters was lost
+  whole, and on macOS a click sent right after overtook the text, so 59 of 60 letters landed in
+  the next field. Keys are now spaced (2 ms on macOS and Linux, 10 ms on Android) and the command
+  waits for the app before its first key and after its last (250 ms with neither input nor a
+  change of the screen, 2 s at most): on a busy Mac an app had read 20 of 60 letters when the
+  next click moved the focus, and the first letter after a click went to the field before it.
+- An Android twin's keys and clicks survive a broken input stream (T60). When the call that carries
+  them to the emulator ended while the emulator ran on, every later `type`, `key` and `click`
+  answered as done and reached nothing until the twin was restarted. The stream is opened again
+  and the run's log says so.
+- `INSTALL.md`: the whole setup written for an agent, from checking the Mac to a first screenshot.
+- `twin up --wait` on a Linux twin answers once the desktop is drawn (T57). It answered when the
+  agent was up, about 2 s earlier, so the first screenshot of the quick start showed boot
+  messages. A fresh twin is now ready in 3 to 4 s.
+
 ## 0.2.0 — 2026-12-09
 
 - Every twin records (T49): Linux, Android, iPhone, Windows and any attached screen are recorded

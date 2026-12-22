@@ -11,15 +11,15 @@ Install twin and capture your first screenshot with Ubuntu, macOS, Android or iO
 ## Install twin
 
 ```sh
-mkdir -p ~/.local/bin && curl -fsSL \
-  https://github.com/localixai/localix-twin/releases/latest/download/twin-macos-arm64.tar.gz |
-  tar -xz -C ~/.local/bin
+curl -fsSL https://raw.githubusercontent.com/localixai/localix-twin/main/install.sh | sh
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
 The latest release: one binary for Apple silicon, signed with a Developer ID and
-notarized by Apple. `SHA256SUMS` beside it on the
-[release page](https://github.com/localixai/localix-twin/releases/latest) holds its checksum.
+notarized by Apple. The script checks it against `SHA256SUMS` from the
+[release page](https://github.com/localixai/localix-twin/releases/latest) before it writes anything;
+run it again to update. An agent can do the whole setup itself from
+[INSTALL.md](https://github.com/localixai/localix-twin/blob/main/INSTALL.md).
 Add the export line to your shell profile to keep `twin` available in new terminals.
 
 ## Try Ubuntu
@@ -32,7 +32,7 @@ open box.png
 ```
 
 The first time, this makes the `ubuntu` image from Ubuntu's cloud image in about 45 seconds; every
-twin after starts in about 2. See [Images](images.md#linux).
+twin after shows its desktop in about 4. See [Images](images.md#linux).
 
 Stop the VM with `twin down box`. To delete its disk too, run `twin rm box` after shutdown.
 

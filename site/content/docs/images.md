@@ -69,9 +69,9 @@ twin create box --os linux                # the newest Linux image; makes ubuntu
 The Linux image is Ubuntu 24.04's minimal cloud image, pinned and checked against its SHA-256 (a
 230 MB download), written as a sparse disk and set up at its first boot with nobody at the screen:
 the user `twin` logged in to an Xfce desktop, twin's agent on the virtual socket, the lab's dark
-wallpaper, and no screen blanking, notifications, updates or boot waits. A twin of it answers
-commands about 2 seconds after `twin up --wait`, and `twin style apply` sets its theme,
-wallpaper, desktop icons, resolution and apt packages. Linux guests are not counted against
+wallpaper, and no screen blanking, notifications, updates or boot waits. With `twin up
+<name> --wait` a twin of it shows its desktop in about 4 seconds, and `twin style apply` sets its
+theme, wallpaper, desktop icons, resolution and apt packages. Linux guests are not counted against
 Apple's two macOS guests.
 
 ## Sizes

@@ -1,15 +1,17 @@
 // §3 The command line: --json, exit codes and error shapes; T23 version; T12's commands exist.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { attach, closedPort, failsWith, json, ok, scope, twin } from './lib/proc.mjs'
 
 const T = { timeout: 30000 }
 
-test('cli: version --json is {name:"localix-twin", version} at 0.1', T, async (t) => {
+test('cli: version --json is {name:"localix-twin", version} of the workspace', T, async (t) => {
   const home = scope(t).tmp()
   const v = json(ok(await twin(['version', '--json'], { home })))
   assert.equal(v.name, 'localix-twin')
-  assert.match(String(v.version), /^0\.1\.\d+/)
+  const cargo = readFileSync(new URL('../../Cargo.toml', import.meta.url), 'utf8')
+  assert.equal(v.version, /^version = "(.+)"$/m.exec(cargo)?.[1])
 })
 
 test('cli: version without --json exits 0 and names the version', T, async (t) => {
