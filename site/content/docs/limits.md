@@ -18,9 +18,11 @@ What localix-twin needs, what it costs, and what it does not do yet.
 - A running macOS twin holds its memory plus about 1.5 GB on the host, and does not give memory
   back while it runs. A 4 GB twin holds about 5.6 GB. A Linux twin holds what its guest has
   touched: about 0.8 GB for a fresh Ubuntu desktop with 4 GB.
-- A macOS twin's boot to answering commands takes 14 to 28 s; a Linux twin shows its desktop in
+- A new macOS twin is ready in about 3 s: it resumes the machine its image keeps booted. One twin
+  at a time can, as the framework ties a saved machine to its network address; a second one started
+  beside it boots, and so does every later start, in 14 to 28 s; a Linux twin shows its desktop in
   about 4 s.
-- An image is about 21 GB on disk; twins cloned from it take only what they write.
+- A macOS image is about 21 GB on disk, and its quick start 1.5 GB more; twins cloned from it take only what they write.
 
 ## What it does not do yet
 

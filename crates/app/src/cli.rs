@@ -140,6 +140,7 @@ const SPECS: &[Spec] = &[
         &["--from", "--memory", "--display", "--timeout"],
         &[],
     ),
+    spec(&["image", "warm"], 1, &["--timeout"], &[]),
     spec(&["image", "list"], 0, &[], &[]),
     spec(&["image", "rm"], 1, &[], &[]),
 ];

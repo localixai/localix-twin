@@ -24,7 +24,7 @@ The error's `code` says more: `usage`, `not_found`, `exists`, `invalid_name`, `u
 
 - `twin create <name> --from <image> [--cpus n] [--memory MiB] [--display WxH[@ppi]]`: a new twin, a clone of the image, with a new network address. `--display` gives the clone another display, in pixels at 254 ppi unless `@ppi` says otherwise.
 - `twin create <name> --os macos|linux|android|ios [--from …]`: a twin of that system, from its newest image (Linux makes the `ubuntu` image the first time). For `android`, `--from` names an Android Virtual Device ([Android](android.md)); for `ios`, a device type such as `iPhone 17` ([iPhone](ios.md)).
-- `twin up <name> [--wait] [--timeout ms] [--share name=path[:ro],…] [--fresh]`: starts it. With `--wait`, returns once the guest's agent is up (default limit 120 s). `--share` gives the guest a folder of the host.
+- `twin up <name> [--wait] [--timeout ms] [--share name=path[:ro],…] [--fresh]`: starts it. With `--wait`, returns once the guest's agent is up (default limit 120 s). `--share` gives the guest folders of the host; a suspended twin cannot take them.
 - `twin down <name> [--suspend|--force]`: asks the guest to shut down; after 90 s without an answer, stops it. `--suspend` saves a macOS or Android twin as it runs, and the next `twin up` resumes it in 2 to 3 s. `--force` stops it at once, and the next boot is slower for it.
 - `twin list`: a table of every twin: its state (`running, ready`, `running, booting`, `stopped`, `unknown`), engine, OS, image, CPUs, memory, disk size, IP address and uptime.
 - `twin show <name>`: one twin in full: also its display, the disk's allocated blocks, MAC address, process, when it was made, whether a suspended state waits, its screen and agent. With `--json` both give the same facts under `machine`; times are seconds since the Unix epoch.
@@ -36,6 +36,7 @@ The error's `code` says more: `usage`, `not_found`, `exists`, `invalid_name`, `u
 - `twin image install <name> [--bare] [--ipsw file] [--disk GiB] [--cpus n] [--memory MiB] [--display WxH[@ppi]] [--keep-ipsw]`: installs macOS from Apple's restore image (the newest for this Mac, or the file given) and makes it the ready image every twin starts from, with nobody at the screen; see [Images](images.md). `--bare` keeps it as Apple installs it. The display is 3024x1964 at 254 ppi (a 14-inch laptop's Retina) unless told. The download is removed afterwards unless `--keep-ipsw`.
 - `twin image prepare <name> --from <bare image> [--memory MiB] [--display WxH[@ppi]] [--timeout ms]`: makes the ready image from a bare install, which stays as it was.
 - `twin image make <name> --from <twin|image|tart-vm-folder> [--cpus n] [--memory MiB]`: saves a stopped twin as an image.
+- `twin image warm <name> [--timeout ms]`: gives a macOS image its quick start: the machine is booted once and saved as it runs, and a new twin's first `twin up` resumes it in about 3 s instead of booting. New images have it already.
 - `twin image list`, `twin image rm <name>`: the images, and removing one.
 
 ## Screen

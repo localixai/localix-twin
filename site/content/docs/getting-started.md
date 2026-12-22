@@ -52,7 +52,7 @@ Mac the download took 14 minutes, the install 3 and making it ready about 8. Wha
 
 ```sh
 twin create work --from tahoe         # a clone: a hundredth of a second, almost no disk
-twin up work --wait                   # back once the guest's agent answers, about 17 s
+twin up work --wait                   # back once the guest's agent answers, about 3 s
 twin sh work -- 'node -v && bun -v'
 twin screenshot work -o work.png
 twin down work                        # about 6 s

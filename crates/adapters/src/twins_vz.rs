@@ -51,7 +51,10 @@ impl Twins {
         };
         self.store.create(&rec)?;
         let made = match src {
-            Source::Bundle(p) => engine.clone_bundle(&p, &vm, size),
+            Source::Bundle(p) => engine.clone_bundle(&p, &vm, size).and_then(|b| {
+                crate::vz_warm::offer(&p, &vm, &b)?;
+                Ok(b)
+            }),
             Source::Tart(p) => vm_store::import_tart(&p, &vm, size),
         };
         // The guest's OS is the bundle's; where it came from goes to `list` and `show` (T40).

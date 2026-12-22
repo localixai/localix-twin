@@ -5,6 +5,7 @@
 mod cli;
 mod commands;
 mod commands_guest;
+mod commands_image;
 mod commands_motion;
 mod commands_record;
 mod commands_sh;

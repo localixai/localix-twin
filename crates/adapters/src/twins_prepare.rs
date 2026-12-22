@@ -165,7 +165,16 @@ impl Twins {
             self.image_make(name, &work, Size::default()).map(|_| ())
         });
         let _ = self.remove(&work);
-        made
+        made?;
+        // The image is whole without its warm start (T65), so a failure here takes nothing away.
+        let left = deadline.saturating_duration_since(now());
+        if let Err(e) = self.image_warm(name, left, say) {
+            say(&format!(
+                "no warm start ({}): its twins boot; `twin image warm {name}` tries again",
+                e.message
+            ));
+        }
+        Ok(())
     }
 
     fn prepare_in(
@@ -212,7 +221,11 @@ impl Twins {
 
     /// Waits until the twin's screen shows its desktop (the Dock with its icons, T43); answers how
     /// long that took.
-    fn wait_drawn(&mut self, name: &str, deadline: Instant) -> Result<Duration, Failure> {
+    pub(crate) fn wait_drawn(
+        &mut self,
+        name: &str,
+        deadline: Instant,
+    ) -> Result<Duration, Failure> {
         let rec = self.record(name)?;
         let started = now();
         let waited = self

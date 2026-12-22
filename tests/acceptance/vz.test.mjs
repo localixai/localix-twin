@@ -1,7 +1,7 @@
 // T12, only what needs no virtual machine: the commands exist and fail cleanly without an image.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { failsWith, json, ok, scope, twin } from './lib/proc.mjs'
 
@@ -100,4 +100,25 @@ test('vz: image prepare of a disk that holds no macOS fails and leaves no image 
   failsWith(await twin(['image', 'prepare', 'ready', '--from', 'img', '--json'], { home }), 'engine', 1)
   assert.deepEqual(json(ok(await twin(['list', '--json'], { home }))), [], 'no twin left')
   assert.deepEqual(json(ok(await twin(['image', 'list', '--json'], { home }))).map((i) => i.name), ['img'], 'no image made')
+})
+
+test('vz: image warm of a missing image is not_found, of a Linux one unsupported; nothing is left', T, async (t) => {
+  const home = scope(t).tmp()
+  failsWith(await twin(['image', 'warm', 'ghost', '--json'], { home }), 'not_found', 3)
+  const dir = join(home, 'images', 'lin')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'disk.img'), '')
+  writeFileSync(join(dir, 'vm.json'), JSON.stringify({ version: 1, os: 'linux', cpus: 4, memoryMib: 4096, display: { width: 1280, height: 800, ppi: 96 }, mac: '02:00:00:00:00:02' }))
+  failsWith(await twin(['image', 'warm', 'lin', '--json'], { home }), 'unsupported', 1)
+  assert.deepEqual(json(ok(await twin(['list', '--json'], { home }))), [], 'no twin left')
+})
+
+test('vz: up --share of a suspended twin is refused and keeps its saved state', T, async (t) => {
+  const home = scope(t).tmp()
+  fakeImage(home, 'img')
+  ok(await twin(['create', 'a', '--from', 'img', '--json'], { home }))
+  const state = join(home, 'twins', 'a', 'vm', 'state.vzvmsave')
+  writeFileSync(state, 'saved')
+  failsWith(await twin(['up', 'a', '--share', `x=${home}`, '--json'], { home }), 'engine', 1)
+  assert.ok(existsSync(state), 'the saved state is kept')
 })

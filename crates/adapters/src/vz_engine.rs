@@ -41,7 +41,7 @@ fn log_tail(path: &Path) -> String {
 }
 
 /// Marks a machine whose disk approves the agent's screen captures.
-const APPROVED: &str = "capture-approved";
+pub(crate) const APPROVED: &str = "capture-approved";
 
 /// Writes the agent's screen-capture approval onto a stopped machine's disk once (T43): a twin
 /// made from an image prepared before the approval was, so its first recording never asks.
@@ -87,7 +87,21 @@ impl Engine for Vz {
         if vm_store::running(&vm).is_some() {
             return Ok(());
         }
-        if rec.os == Os::Macos && (how.fresh || !vm.join(vm_store::STATE).exists()) {
+        let saved = vm.join(vm_store::STATE);
+        if !how.shares.is_empty() && !how.fresh && saved.exists() {
+            return Err(Failure::new(
+                Code::Engine,
+                "a suspended twin resumes without shared folders: `twin up` it first and stop it, \
+                 or start afresh with --fresh",
+            ));
+        }
+        // Held until the machine runs (T65).
+        let _address = crate::vz_warm::before_start(
+            dir.parent().unwrap_or(dir),
+            &vm,
+            !how.fresh && how.shares.is_empty(),
+        )?;
+        if rec.os == Os::Macos && (how.fresh || !saved.exists()) {
             approve_once(&vm)?;
         }
         start_runner(rec, &vm, how)
@@ -165,6 +179,19 @@ fn wait_panel(screen: &ScreenUrl, deadline: Instant) -> Result<(), Failure> {
     }
 }
 
+/// The runner's command line. The folders go as `up` got them, in one `--share`: a flag given
+/// twice keeps its last value.
+fn runner_args(name: &str, how: &Up) -> Vec<String> {
+    let mut args = vec!["run".into(), name.into(), "--json".into()];
+    if how.fresh {
+        args.push("--fresh".into());
+    }
+    if !how.shares.is_empty() {
+        args.extend(["--share".into(), how.shares.join(",")]);
+    }
+    args
+}
+
 /// Starts the runner of twin `rec` (`twin run <name>`) as its own process group, so it outlives
 /// the command that started it, its stderr appended to the log in `vm`; returns once the
 /// runner says the machine runs. Every engine that runs machines on this Mac starts it so.
@@ -180,13 +207,7 @@ pub(crate) fn start_runner(rec: &Record, vm: &Path, how: &Up) -> Result<(), Fail
         .open(vm.join(LOG))
         .map_err(|e| Failure::new(Code::Engine, format!("cannot open the runner's log: {e}")))?;
     let mut cmd = std::process::Command::new(exe);
-    cmd.args(["run", rec.name.as_str(), "--json"]);
-    if how.fresh {
-        cmd.arg("--fresh");
-    }
-    for s in &how.shares {
-        cmd.args(["--share", s]);
-    }
+    cmd.args(runner_args(rec.name.as_str(), how));
     let mut child = cmd
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -212,4 +233,20 @@ pub(crate) fn start_runner(rec: &Record, vm: &Path, how: &Up) -> Result<(), Fail
             str::to_owned,
         );
     Err(Failure::new(Code::Engine, message))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Up, runner_args};
+
+    #[test]
+    fn every_shared_folder_reaches_the_runner_in_one_flag() {
+        let how = Up {
+            fresh: true,
+            shares: vec!["a=/a".into(), "b=/b:ro".into()],
+        };
+        let want = ["run", "box", "--json", "--fresh", "--share", "a=/a,b=/b:ro"];
+        assert_eq!(runner_args("box", &how), want);
+        assert_eq!(runner_args("box", &Up::default()), ["run", "box", "--json"]);
+    }
 }

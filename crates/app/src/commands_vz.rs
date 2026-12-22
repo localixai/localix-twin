@@ -3,6 +3,7 @@
 
 use crate::cli::Args;
 use crate::commands::{Done, out};
+use crate::commands_image;
 use serde_json::json;
 use std::io::Write;
 use std::path::PathBuf;
@@ -10,7 +11,6 @@ use twin_adapters::engine::{Down, Up};
 use twin_adapters::twins::Twins;
 use twin_adapters::twins_install::Install;
 use twin_adapters::twins_linux::LinuxInstall;
-use twin_adapters::twins_prepare::Prepare;
 use twin_adapters::vz_runner::Options;
 use twin_core::bundle::{DisplaySize, Size};
 use twin_core::code::{Code, Failure};
@@ -93,7 +93,7 @@ pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
         display: display(a)?,
         keep_ipsw: a.has("--keep-ipsw"),
     };
-    let ready = prepare_how(a)?;
+    let ready = commands_image::prepare_how(a)?;
     let mut twins = Twins::new(home.clone());
     let into = if bare {
         name.clone()
@@ -116,7 +116,7 @@ pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
             ),
         );
     }
-    let ms = run_prepare(&mut twins, &name, &into, &ready).map_err(|e| {
+    let ms = commands_image::run_prepare(&mut twins, &name, &into, &ready).map_err(|e| {
         Failure::new(
             e.code,
             format!(
@@ -168,30 +168,6 @@ fn install_linux(home: PathBuf, a: &Args, name: &str, bare: bool) -> Result<Done
         json!({ "image": name, "os": "linux", "bare": bare, "ms": ms }),
         format!("image {name} (linux) installed in {} s", ms / 1000),
     )
-}
-
-/// How `image prepare` (and `image install`) make the ready image: `--memory`, `--display`,
-/// `--timeout`.
-fn prepare_how(a: &Args) -> Result<Prepare, Failure> {
-    let num = |flag: &str, default: u64| {
-        a.value(flag)
-            .map_or(Ok(default), |t| crate::commands::num::<u64>(flag, t))
-    };
-    Ok(Prepare {
-        memory_mib: num("--memory", 4096)?,
-        display: display(a)?.unwrap_or(DisplaySize::INSTALL),
-        timeout: std::time::Duration::from_millis(num("--timeout", 2_700_000)?),
-    })
-}
-
-/// Prepares `name` from `from`, each step said on stderr; answers the milliseconds it took.
-fn run_prepare(twins: &mut Twins, name: &str, from: &str, how: &Prepare) -> Result<u128, Failure> {
-    let start = twin_adapters::clock::now();
-    twins.image_prepare_any(name, from, how, &mut |line| {
-        let mut e = std::io::stderr();
-        let _ = writeln!(e, "prepare: {line}");
-    })?;
-    Ok(start.elapsed().as_millis())
 }
 
 /// Runs one of the commands.
@@ -264,7 +240,8 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
                 format!("image {name} made from {from}"),
             )
         }
-        ["image", "prepare"] => prepare(twins, a),
+        ["image", "prepare"] => commands_image::prepare(twins, a),
+        ["image", "warm"] => commands_image::warm(twins, a),
         ["image", "list"] => {
             let list = twins.images();
             let text = list
@@ -293,19 +270,6 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
     }
 }
 
-/// `twin image prepare`: a bare install made into the one ready image (T43).
-fn prepare(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
-    let name = a.at(0);
-    let from = a.value("--from").ok_or_else(|| {
-        Failure::usage("image prepare needs --from <image>, one `twin image install --bare` made")
-    })?;
-    let ms = run_prepare(twins, name, from, &prepare_how(a)?)?;
-    out(
-        json!({ "image": name, "ms": ms }),
-        format!("image {name} prepared from {from} in {} s", ms / 1000),
-    )
-}
-
 /// `--cpus`, `--memory` (MiB) and `--display`, where given.
 fn size(a: &Args) -> Result<Size, Failure> {
     let cpus = a
@@ -326,7 +290,7 @@ fn size(a: &Args) -> Result<Size, Failure> {
 }
 
 /// `--display <width>x<height>[@ppi]`, where given.
-fn display(a: &Args) -> Result<Option<DisplaySize>, Failure> {
+pub(crate) fn display(a: &Args) -> Result<Option<DisplaySize>, Failure> {
     a.value("--display").map(DisplaySize::parse).transpose()
 }
 

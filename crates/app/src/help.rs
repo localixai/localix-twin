@@ -22,6 +22,7 @@ Images
                      [--display WxH[@ppi]]   made ready (user twin, agent, tools) unless --bare
   twin image prepare <name> --from <bare image> [--memory MiB] [--display WxH[@ppi]]
   twin image make <name> --from <twin|image> [--cpus n] [--memory MiB] [--display WxH[@ppi]]
+  twin image warm <name>    macOS: its new twins start in about 3 s instead of booting
   twin image list | rm <name>
 
 Screen (points and regions are in the last full screenshot's pixels)

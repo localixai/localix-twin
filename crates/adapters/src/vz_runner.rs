@@ -144,11 +144,14 @@ pub fn run(
     if vm_store::running(dir).is_some() {
         return Err(Failure::new(Code::Engine, "the machine is already running"));
     }
-    let bundle = vm_store::read(dir)?;
     let state = dir.join(STATE);
     if opts.fresh {
         let _ = std::fs::remove_file(&state);
     }
+    if !state.is_file() {
+        crate::vz_warm::own_address(dir)?;
+    }
+    let bundle = vm_store::read(dir)?;
     let shares = opts
         .shares
         .iter()

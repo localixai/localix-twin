@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2 — 2026-12-22
+
+- A new macOS twin is ready in about 3 s instead of 16 to 20 (T65): its image keeps a machine
+  already booted, and the twin's first `up` resumes it. New images have it; `twin image warm
+  <name>` gives it to one you have, in about 40 s and 1.5 GB of disk. While one such twin runs,
+  another first started beside it boots as before.
+- `twin up --share a=…,b=…` shares every folder. Only the last one reached the guest.
+- `twin up --share` of a suspended twin is refused. It booted and left the saved state behind, and
+  the next plain `up` resumed old memory over a disk that had moved on.
+
 ## 0.2.1 — 2026-12-22
 
 - `install.sh` installs or updates `twin` in one line: the latest release, checked against its
