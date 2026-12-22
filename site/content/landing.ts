@@ -11,10 +11,7 @@ const landing: LandingContent = {
     identity: { name: 'localix-twin', logo: '/logo.svg' },
     title: { before: 'Give your AI agent its own', chip: 'screen', rest: '' },
     lede: 'Let an agent test your app and record the run while you keep using your Mac. Run macOS, Linux, Android or iOS locally through one CLI or MCP server.',
-    links: [
-      { label: 'Install twin', href: `${DOCS}/getting-started` },
-      { label: 'Connect an agent', href: `${DOCS}/agents` },
-    ],
+    // No links here: the hero then shows the install command (content/site.ts).
     under: 'Apple silicon · macOS 15+ · Free and open source',
     picture: {
       src: '/tested.jpg',
@@ -26,6 +23,21 @@ const landing: LandingContent = {
   loop: {
     title: 'See twin in action',
     cards: [
+      {
+        tag: 'Recording',
+        title: 'Watch a test run',
+        text: 'Here twin adds an expense to a demo app in Safari on a macOS VM. It clicks, types and saves, and the recording zooms in on each step.',
+        // Made with `twin record` and its live camera, then scaled for the page: 11 s, silent.
+        media: {
+          kind: 'video',
+          src: '/film.mp4',
+          poster: '/film-poster.webp',
+          label: 'A demo expense tracker in a macOS twin: Add expense is clicked, Concert tickets and 56.00 are typed, and the week’s total grows from $248.60 to $304.60',
+          width: 1600,
+          height: 1038,
+        },
+        links: [{ label: 'Recording commands', href: `${DOCS}/commands` }],
+      },
       {
         tag: 'CLI',
         title: 'Start with a clean Mac',

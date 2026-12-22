@@ -18,7 +18,7 @@ const site: SiteConfig = {
   install: [
     [
       'Install twin',
-      'mkdir -p ~/.local/bin && curl -fsSL \\\n  https://github.com/localixai/localix-twin/releases/latest/download/twin-macos-arm64.tar.gz |\n  tar -xz -C ~/.local/bin',
+      'curl -fsSL https://raw.githubusercontent.com/localixai/localix-twin/main/install.sh | sh',
     ],
     [
       'Claude Code',
