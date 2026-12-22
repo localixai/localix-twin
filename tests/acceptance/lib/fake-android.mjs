@@ -88,7 +88,9 @@ server.on('stream', (st, headers) => {
     st.on('end', () => st.end())
   }
 })
-const stop = () => { try { fs.rmSync(ini) } catch {} process.exit(0) }
+// A device's programs end with it, so the agent the fake adb started does too.
+const endAgent = () => { try { process.kill(JSON.parse(fs.readFileSync(path.join(state, 'agent.json'), 'utf8')).pid) } catch {} }
+const stop = () => { endAgent(); try { fs.rmSync(ini) } catch {} process.exit(0) }
 process.on('SIGTERM', stop)
 server.listen(Number(arg('-grpc')), '127.0.0.1', () => console.log('INFO         | Boot completed in 5 ms'))
 `
