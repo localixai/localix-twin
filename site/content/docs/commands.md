@@ -36,7 +36,7 @@ The error's `code` says more: `usage`, `not_found`, `exists`, `invalid_name`, `u
 - `twin image install <name> [--bare] [--ipsw file] [--disk GiB] [--cpus n] [--memory MiB] [--display WxH[@ppi]] [--keep-ipsw]`: installs macOS from Apple's restore image (the newest for this Mac, or the file given) and makes it the ready image every twin starts from, with nobody at the screen; see [Images](images.md). `--bare` keeps it as Apple installs it. The display is 3024x1964 at 254 ppi (a 14-inch laptop's Retina) unless told. The download is removed afterwards unless `--keep-ipsw`.
 - `twin image prepare <name> --from <bare image> [--memory MiB] [--display WxH[@ppi]] [--timeout ms]`: makes the ready image from a bare install, which stays as it was.
 - `twin image make <name> --from <twin|image|tart-vm-folder> [--cpus n] [--memory MiB]`: saves a stopped twin as an image.
-- `twin image warm <name> [--timeout ms]`: gives a macOS image its quick start: the machine is booted once and saved as it runs, and a new twin's first `twin up` resumes it in about 3 s instead of booting. New images have it already.
+- `twin image warm <name> [--timeout ms]`: gives a macOS image its quick start: the machine is booted once and saved as it runs, and a new twin's first `twin up` resumes it in about 4 s instead of booting. New images have it already.
 - `twin image list`, `twin image rm <name>`: the images, and removing one.
 
 ## Screen

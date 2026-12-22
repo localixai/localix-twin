@@ -40,7 +40,7 @@ Your own Mac has your settings, your files and last week's build on it, so "work
 about a new user's first launch. A twin is a machine that has never seen your app. The agent tests
 there, shows you the screenshots or the video, and the twin is deleted.
 
-- **Clean every time.** Each twin is a copy of one image: a new Mac is up in about 3 seconds, Linux in
+- **Clean every time.** Each twin is a copy of one image: a new Mac is up in about 4 seconds, Linux in
   about 4.
 - **Out of your way.** Your pointer stays yours, and the host needs no Screen Recording or
   Accessibility permission.
@@ -176,7 +176,7 @@ and `twin bench` measures them.
 ```sh
 twin create work --from tahoe            # an instant copy-on-write clone of the image
 twin create box --os linux               # or: the newest image of an OS
-twin up work --wait                      # answers once macOS inside is up, in about 3 s
+twin up work --wait                      # answers once macOS inside is up, in about 4 s
 twin screenshot work --max 1200          # prints the PNG's path
 twin click work 412 230                  # in that screenshot's pixels
 twin type work "hello" && twin key work cmd+s
@@ -192,7 +192,7 @@ Every command takes `--json` and then prints exactly one JSON value. A failure c
 
 ## Example: a macOS runner for GitHub Actions
 
-A twin is a clean Mac for one CI job: it is up in about 3 seconds, with Xcode's command line
+A twin is a clean Mac for one CI job: it is up in about 4 seconds, with Xcode's command line
 tools, Homebrew, Node, Bun and Python already in it, and it is thrown away after the job with
 whatever the job left behind. With `gh` signed in on the host:
 

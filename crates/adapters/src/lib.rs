@@ -61,4 +61,5 @@ pub mod vz_facts;
 pub mod vz_guest;
 pub mod vz_ready;
 pub mod vz_runner;
+mod vz_time;
 pub mod vz_warm;

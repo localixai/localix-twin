@@ -151,7 +151,8 @@ impl Engine for Vz {
 
     /// The guest announces its agent when it boots and the runner answers on that event; an
     /// agent older than this `twin` is then replaced (`refresh_agent`). A Linux guest's agent is up
-    /// before its desktop, so that one is waited for too; a macOS image is saved settled (T43).
+    /// before its desktop, so that one is waited for too; a macOS image is saved settled (T43),
+    /// but one that resumes has the time it was saved at until it is told (T65).
     fn wait_ready(&self, twins: &Twins, rec: &Record, within: Duration) -> Result<(), Failure> {
         let deadline = now() + within;
         crate::vz_ready::wait(&vm(&twins.store.dir(&rec.name)), within)?;
@@ -159,6 +160,7 @@ impl Engine for Vz {
         if rec.os == Os::Linux {
             return wait_panel(&rec.screen, deadline);
         }
+        crate::vz_time::set(twins, rec.name.as_str());
         Ok(())
     }
 }

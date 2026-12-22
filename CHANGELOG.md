@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 — 2026-12-22
+
+- A new or resumed macOS twin has the right time when `twin up --wait` answers (T65). For its first
+  second or two it had the time its machine was saved at, so a command sent at once could see a
+  date hours or weeks old.
+- The documentation says a new macOS twin is ready in about 4 s: with other work on the Mac it
+  takes 3.5 to 5.5, not the 3 measured on a quiet one.
+
 ## 0.2.2 — 2026-12-22
 
 - A new macOS twin is ready in about 3 s instead of 16 to 20 (T65): its image keeps a machine
