@@ -96,6 +96,19 @@ export type RelatedItem = { name: string; text: string; href: string; label?: st
 /** The landing: content/landing.ts. `code` between backticks in a text is drawn as code. A
  *  section left out is not drawn. */
 export type LandingContent = {
+  /** The first screen of a product best seen at work: its line, and a silent film under it. */
+  show?: {
+    title: string;
+    lede: string;
+    under: string;
+    film: { src: string; poster: string; label: string; caption: string; width: number; height: number };
+  };
+  /** What one does with it, each by its command. */
+  verbs?: { label: string; items: { title: string; runs: string; text: string; link: NavLink }[] };
+  /** The systems it can be, by name, over one picture of them. */
+  systems?: { title: string; lede: string; names: NavLink[]; picture: { src: string; alt: string; width: number; height: number } };
+  /** The rest, a name and a line each, to the page that tells it. */
+  rest?: { title: string; items: { name: string; text: string; href: string }[] };
   hero: {
     /** Compact masthead above the headline. The logo is decorative beside the name. */
     identity?: { name: string; logo: string };

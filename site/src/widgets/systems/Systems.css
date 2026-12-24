@@ -1,0 +1,58 @@
+/* The systems by their names, as large as words can be read in a row, over their picture. */
+.systems {
+  padding-top: clamp(5rem, 9vw, 8.5rem);
+}
+.systems header {
+  display: grid;
+  gap: 1rem;
+}
+.systems h2 {
+  margin: 0;
+  font: 600 clamp(2rem, 1.3rem + 2.6vw, 3.5rem) / 1.04 var(--display);
+  letter-spacing: -0.04em;
+}
+.systems header p {
+  max-width: 30em;
+  margin: 0;
+  color: var(--soft);
+  font-size: var(--step-1);
+  line-height: 1.5;
+}
+.systems ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 clamp(1.25rem, 2.6vw, 2.5rem);
+  margin: clamp(1.75rem, 3.5vw, 3rem) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.systems ul a {
+  display: block;
+  padding-block: 0.3rem;
+  font: 500 clamp(1.5rem, 1.1rem + 1.7vw, 2.75rem) / 1.25 var(--display);
+  letter-spacing: -0.03em;
+  transition: color 160ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .systems ul:hover a {
+    color: var(--muted);
+  }
+  .systems ul a:hover {
+    color: var(--white);
+  }
+}
+.systems img {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: clamp(1.25rem, 2.5vw, 2rem);
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+}
+@media (min-width: 60rem) {
+  .systems header {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    align-items: end;
+    gap: 3rem;
+  }
+}

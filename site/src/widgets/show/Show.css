@@ -1,0 +1,76 @@
+/* The line as large as the page, what it is and how to have it under it, then the film. */
+.show {
+  padding-block: clamp(1.5rem, 4vw, 3.5rem) 0;
+}
+.show h1 {
+  margin: 0;
+  font: 600 clamp(2.5rem, 5.6vw, 6.25rem) / 1.02 var(--display);
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+.show-row {
+  display: grid;
+  gap: 1.75rem;
+  margin-top: clamp(1.25rem, 2.4vw, 2.25rem);
+}
+.show-lede {
+  max-width: 27em;
+  margin: 0;
+  color: var(--soft);
+  font-size: clamp(1.0625rem, 0.95rem + 0.45vw, 1.3rem);
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.show-have {
+  min-width: 0;
+}
+.show-have .install-box {
+  margin-top: 0;
+}
+.show-have > p {
+  margin: 0.75rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.show-film {
+  margin: clamp(2rem, 4vw, 3.5rem) auto 0;
+  max-width: 76rem;
+}
+.show-film video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 14px;
+  background: var(--card);
+}
+.show-film figcaption {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1.5rem;
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.show-film button {
+  flex: none;
+  min-width: 3.5rem;
+  min-height: 2.5rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  font: inherit;
+  text-align: right;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+@media (min-width: 60rem) {
+  .show-row {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 34rem);
+    align-items: start;
+    gap: 3rem;
+  }
+}

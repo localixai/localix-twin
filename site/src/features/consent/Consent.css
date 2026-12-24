@@ -55,3 +55,8 @@
     animation: none;
   }
 }
+/* A link in the card's sentence is told by its line, not by its colour alone. */
+.consent p a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}

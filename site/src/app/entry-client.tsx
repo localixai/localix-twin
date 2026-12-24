@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot, hydrateRoot } from 'react-dom/client';
 import { startConsent } from '@/features/consent';
 import { LandingPage } from '@/pages/landing';
+import { keepPageOpen } from '@/shared/lib/leave';
 import '@/shared/styles/global.css';
 import '@/features/consent/Consent.css';
 // The site's own tokens, last: they win over the template's.
@@ -22,3 +23,4 @@ if (container.hasChildNodes()) hydrateRoot(container, app);
 else createRoot(container).render(app);
 
 startConsent();
+keepPageOpen();

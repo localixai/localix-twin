@@ -5,12 +5,12 @@ import type { SiteConfig } from '@/shared/config';
 const GITHUB = 'https://github.com/localixai/localix-twin';
 const URL = 'https://localix.ai/twin';
 const DESCRIPTION =
-  'Give your AI agent its own screen. Run macOS and Linux VMs, Android emulators and iOS simulators locally on Apple silicon via CLI or MCP.';
+  'Give your AI agent its own screen: macOS and Linux VMs, Android emulators and iOS simulators on your own Mac, driven by commands or MCP. Free, MIT.';
 
 const site: SiteConfig = {
   name: 'localix-twin',
-  // The family's pattern, "<Product>: <its line>".
-  title: 'localix-twin: give your AI agent its own screen',
+  // The family's pattern, "<Product>: …", here in the words people search for; the line is the page's own.
+  title: 'localix-twin: virtual machines and phones for AI agents',
   description: DESCRIPTION,
   url: URL,
   github: GITHUB,
@@ -41,24 +41,21 @@ const site: SiteConfig = {
   maker: { label: 'Localix Lab', href: 'https://localix.ai' },
   support: { label: 'Buy us a coffee', href: 'https://buymeacoffee.com/localix' },
   footer: {
-    note: 'localix-twin is MIT-licensed.',
+    note: 'MIT-licensed',
     links: [
       { label: 'Docs', href: '/docs' },
       { label: 'GitHub', href: GITHUB },
       { label: 'Changelog', href: `${GITHUB}/blob/main/CHANGELOG.md` },
     ],
     ecosystem: {
-      label: 'Localix Lab',
       links: [
-        { label: 'All projects', href: 'https://localix.ai' },
         { label: 'Code', href: 'https://localix.ai/code' },
         { label: 'CLI', href: 'https://localix.ai/cli' },
-        { label: 'Twin', href: 'https://localix.ai/twin' },
-        { label: 'Plugins', href: 'https://localix.ai/plugins' },
+        { label: 'Plugins', href: 'https://github.com/localixai/plugins' },
         { label: 'flowdown', href: 'https://localix.ai/flowdown' },
-        { label: 'flowschema', href: 'https://localix.ai/flowschema' },
-        { label: 'flowapi', href: 'https://localix.ai/flowapi' },
-        { label: 'Grammar', href: 'https://localix.ai/grammar' },
+        { label: 'flowschema', href: 'https://github.com/localixai/flowschema' },
+        { label: 'flowapi', href: 'https://github.com/localixai/flowapi' },
+        { label: 'Grammar', href: 'https://github.com/localixai/localix-grammar' },
         { label: 'Privacy', href: 'https://localix.ai/privacy' },
         { label: 'X', href: 'https://x.com/localixai' },
       ],

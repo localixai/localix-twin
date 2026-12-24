@@ -4,9 +4,11 @@
 
 import { startConsent } from '@/features/consent';
 import { track } from '@/shared/analytics';
+import { keepPageOpen } from '@/shared/lib/leave';
 import './docs-menus';
 
 startConsent();
+keepPageOpen();
 
 for (const button of document.querySelectorAll<HTMLButtonElement>('.fd-code-copy')) {
   const code = button.closest('.fd-code')?.querySelector('pre');

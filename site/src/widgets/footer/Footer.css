@@ -1,7 +1,8 @@
-/* One strip under a hairline, with an optional ecosystem bar below it; stacks on a phone. */
+/* Two quiet lines under one hairline: the product's links, then the lab's; both in the words' own
+   case, since nothing here is to be shouted. */
 .foot {
   margin-top: auto;
-  padding-block: 0.6rem;
+  padding-block: 1.25rem;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 0.8125rem;
@@ -14,11 +15,6 @@
   justify-content: space-between;
   align-items: center;
   gap: 0.25rem 1.5rem;
-}
-.foot-eco {
-  margin-top: 0.35rem;
-  padding-top: 0.35rem;
-  border-top: 1px solid var(--line);
 }
 .foot-eco-label {
   color: var(--muted);
@@ -54,13 +50,14 @@
   gap: 0 1.4rem;
 }
 .foot nav a,
-.foot-consent {
+.foot nav .foot-consent {
   display: inline-flex;
   align-items: center;
   min-height: 2.75rem;
-  min-width: 2.25rem;
-  justify-content: center;
-  color: var(--soft);
+  color: var(--muted);
+  font: inherit;
+  letter-spacing: 0;
+  text-transform: none;
 }
 .foot nav a[aria-current] {
   color: var(--white);
