@@ -342,6 +342,8 @@ fn start(
         .map_err(|e| Failure::new(Code::Engine, format!("cannot start {name}: {e}")))
 }
 
+// What they run is the Mac's own.
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 #[path = "viewer_tests.rs"]
 mod tests;

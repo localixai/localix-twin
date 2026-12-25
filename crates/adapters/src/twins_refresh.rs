@@ -158,6 +158,8 @@ impl Twins {
     }
 }
 
+// What they run is the Mac's own.
 #[cfg(test)]
+#[cfg(target_os = "macos")]
 #[path = "twins_refresh_tests.rs"]
 mod tests;
