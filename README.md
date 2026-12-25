@@ -364,8 +364,9 @@ through it; an agent can do the Windows Setup clicks itself once the machine is 
 localix-twin is free and made by a small lab without investors. If it saves you time, you can
 [buy us a coffee](https://buymeacoffee.com/localix).
 
-Questions and bugs: [open an issue](https://github.com/localixai/localix-twin/issues). A security
-problem: privately, as [SECURITY.md](SECURITY.md) says, never in a public issue.
+Questions, ideas and what you built: [r/LocalixLab](https://www.reddit.com/r/LocalixLab/) on Reddit. Bugs:
+[open an issue](https://github.com/localixai/localix-twin/issues). A security problem: privately, as
+[SECURITY.md](SECURITY.md) says, never in a public issue.
 
 ## Contributing
 
