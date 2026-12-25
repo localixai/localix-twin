@@ -227,7 +227,8 @@ impl Viewer {
                 .as_ref()
                 .is_some_and(|(e, of)| e.makes(size, shot.picture.colours) && *of == shot.screen);
             if !known {
-                drop(encoder.take());
+                // The last one is let go before the next is made: the hardware holds few.
+                let _ = encoder.take();
                 encoder = Some((self.encoder(size, &shot)?, shot.screen));
             }
             let Some((enc, _)) = &mut encoder else {
