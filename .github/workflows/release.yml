@@ -2,13 +2,13 @@
 # version and have its section in CHANGELOG.md.
 #
 # Nothing is built before the gate: the tag is on main and CI passed for its commit (a release
-# takes CI's pass, it does not run the checks again). Then one Apple silicon executable, built on
-# GitHub's Mac from a clean checkout before any secret is on the machine, signed with the
+# takes CI's pass, it does not run the checks again). Then one Apple silicon executable, built on a
+# Mac from a clean checkout before any secret is on the machine, signed with the
 # Developer ID (hardened runtime, a secure timestamp, twin.entitlements: the Virtualization
 # framework runs no VM without it) and notarized. A bare executable holds no stapled ticket;
 # Gatekeeper finds it online. The GitHub release gets `twin-macos-arm64.tar.gz` (the name stays
 # the same, so `releases/latest/download/` always has it) and `SHA256SUMS`; its notes are the
-# version's CHANGELOG.md section. The Apple secrets reach the macos job alone, on GitHub's runner.
+# version's CHANGELOG.md section. The Apple secrets reach the macos job alone, on a machine made for it.
 name: release
 
 on:
@@ -76,7 +76,9 @@ jobs:
 
   macos:
     needs: gate
-    runs-on: macos-15
+    # The lab's own Mac, a fresh virtual one for this job alone, while the variable MAC_RUNNER names it:
+    # GitHub's often run out.
+    runs-on: ${{ vars.MAC_RUNNER || 'macos-15' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
