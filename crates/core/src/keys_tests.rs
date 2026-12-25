@@ -1,6 +1,7 @@
 //! Typing and chords.
 
-use super::{ANDROID_SCREEN, KeyEvent, Keymap, chord, type_text};
+use super::{ANDROID_SCREEN, IOS_SCREEN, KeyEvent, Keymap, chord, type_text};
+use crate::code::Code;
 
 fn downs(events: &[KeyEvent]) -> Vec<u32> {
     events.iter().filter(|e| e.down).map(|e| e.sym).collect()
@@ -67,4 +68,20 @@ fn screens_that_drop_keys_sent_at_once_get_time_between_them() {
 fn an_android_screen_reads_modifiers_as_x11_does() {
     let on = |k| chord("cmd+alt+a", k).unwrap();
     assert_eq!(on(Keymap::AndroidEmulator), on(Keymap::X11));
+}
+
+#[test]
+fn an_iphone_screen_refuses_text_its_keyboard_lacks() {
+    let phone = Keymap::for_desktop(IOS_SCREEN);
+    let all: String = (' '..='~').chain(['\n', '\t']).collect();
+    assert_eq!(phone.can_type(&all), Ok(()));
+    for text in ["a\u{44f}", "Gr\u{fc}\u{df}e", "\u{1f600}", "a\u{8}"] {
+        assert_eq!(phone.can_type(text).unwrap_err().code, Code::Unsupported);
+    }
+    let said = phone.can_type("a\u{44f}\u{fc}").unwrap_err().message;
+    assert!(said.contains("'\u{44f}'"), "the first one is named: {said}");
+    assert_eq!(phone.gap_us(), 0);
+    for other in ["Virtualization", ANDROID_SCREEN, "QEMU"] {
+        assert_eq!(Keymap::for_desktop(other).can_type("\u{44f}"), Ok(()));
+    }
 }

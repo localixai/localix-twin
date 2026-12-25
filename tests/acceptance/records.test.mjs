@@ -1,9 +1,9 @@
-// T2-T8: the home, the twin records, attach, list, show, rm.
+// T2-T8: the home, the twin records, attach, list, show, open, rm.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { attach, closedPort, failsWith, json, ok, scope, twin, twinEnv } from './lib/proc.mjs'
+import { attach, closedPort, failsWith, json, ok, scope, startProcess, twin, twinEnv } from './lib/proc.mjs'
 
 const T = { timeout: 30000 }
 const STATES = ['running', 'stopped', 'unknown']
@@ -42,6 +42,56 @@ test('records: without TWIN_HOME the home is ~/.localix-twin', T, async (t) => {
   delete env.TWIN_HOME
   ok(await twin(['attach', 'demo', '--screen', 'vnc://127.0.0.1:5900', '--json'], { env }))
   assert.ok(existsSync(join(fakeHome, '.localix-twin', 'twins', 'demo', 'twin.json')))
+})
+
+// The record holds the screen's password: no other account of this Mac reads it (T2, T4).
+const mode = (path) => (statSync(path).mode & 0o777).toString(8)
+
+test('records: a home twin makes is its user\'s alone, and so is a record in any home', T, async (t) => {
+  const s = scope(t)
+  const made = join(s.tmp(), 'home')
+  await attach(made, 'demo', 'vnc://:secret@127.0.0.1:5900')
+  assert.equal(mode(made), '700')
+  assert.equal(mode(join(made, 'twins', 'demo', 'twin.json')), '600')
+  const opened = s.tmp()
+  chmodSync(opened, 0o755)
+  await attach(opened, 'demo', 'vnc://:secret@127.0.0.1:5900')
+  assert.equal(mode(opened), '755', 'a TWIN_HOME that was there keeps the mode its owner gave it')
+  assert.equal(mode(join(opened, 'twins', 'demo', 'twin.json')), '600')
+})
+
+test('records: a record an older twin left open in any home is closed when it is read', T, async (t) => {
+  const s = scope(t)
+  const home = s.tmp()
+  const open = (name, file, text) => {
+    const path = join(home, 'twins', name, file)
+    writeFileSync(path, JSON.stringify(text))
+    chmodSync(path, 0o644)
+    return path
+  }
+  for (const name of ['shown', 'listed']) {
+    mkdirSync(join(home, 'twins', name, 'vm'), { recursive: true })
+    const path = open(name, 'twin.json', { version: 1, name, engine: 'attach', os: 'macos', screen: 'vnc://:secret@127.0.0.1:5900' })
+    ok(await twin(name === 'shown' ? ['show', name, '--json'] : ['list', '--json'], { home }))
+    assert.equal(mode(path), '600', name)
+  }
+  // The run's record of a machine whose runner an older twin started, which holds no lock.
+  open('listed', 'twin.json', { version: 1, name: 'listed', engine: 'vz', os: 'linux', screen: 'vnc://127.0.0.1:1' })
+  const { pid } = startProcess(s, '/bin/sh', ['-c', 'read line; exit', 'twin', 'run', 'listed'])
+  const run = open('listed', 'vm/run.json', { pid, screen: 'vnc://:secret@127.0.0.1:1', agent: 'unix:/none', suspendable: true })
+  assert.equal(json(ok(await twin(['show', 'listed', '--json'], { home }))).state, 'running')
+  assert.equal(mode(run), '600')
+})
+
+test('records: the default home an older twin left open is closed at the next command', T, async (t) => {
+  const user = scope(t).tmp()
+  const home = join(user, '.localix-twin')
+  mkdirSync(home)
+  chmodSync(home, 0o755)
+  const env = twinEnv(user)
+  delete env.TWIN_HOME
+  ok(await twin(['list', '--json'], { env }))
+  assert.equal(mode(home), '700')
 })
 
 test('records: an existing name is exists, exit 1', T, async (t) => {
@@ -130,6 +180,34 @@ test('records: rm removes the record; a second rm is not_found', T, async (t) =>
   assert.deepEqual(json(ok(await twin(['list', '--json'], { home }))).map((x) => x.name), ['keep'])
 })
 
+test('records: rm removes a twin whose record is missing or cannot be read', T, async (t) => {
+  const home = scope(t).tmp()
+  const dir = (name) => join(home, 'twins', name)
+  mkdirSync(dir('cut'), { recursive: true })
+  mkdirSync(join(dir('empty'), 'vm'), { recursive: true })
+  writeFileSync(join(dir('empty'), 'twin.json'), '')
+  for (const name of ['cut', 'empty']) {
+    ok(await twin(['rm', name, '--json'], { home }))
+    assert.ok(!existsSync(dir(name)), name)
+  }
+  failsWith(await twin(['rm', 'cut', '--json'], { home }), 'not_found', 3)
+})
+
+test('records: rm keeps a twin whose record cannot be read while a runner holds it', T, async (t) => {
+  const s = scope(t)
+  const home = s.tmp()
+  const vm = join(home, 'twins', 'held', 'vm')
+  mkdirSync(vm, { recursive: true })
+  writeFileSync(join(home, 'twins', 'held', 'twin.json'), '')
+  // A runner of a `twin` older than the run lock: its command line and its record say it.
+  const { pid } = startProcess(s, '/bin/sh', ['-c', 'read line; exit', 'twin', 'run', 'held'])
+  writeFileSync(join(vm, 'run.json'), JSON.stringify({ pid, screen: 'vnc://127.0.0.1:1', agent: 'unix:/none', suspendable: true }))
+  const r = await twin(['rm', 'held', '--json'], { home })
+  failsWith(r, 'engine', 1)
+  assert.match(r.stdout, new RegExp(`process ${pid}`))
+  assert.ok(existsSync(vm))
+})
+
 test('records: a record in the documented form is read', T, async (t) => {
   const home = scope(t).tmp()
   mkdirSync(join(home, 'twins', 'handmade'), { recursive: true })
@@ -175,4 +253,31 @@ test('records: commands on a missing twin are not_found, exit 3', T, async (t) =
     const r = await twin(full, { home })
     failsWith(r, 'not_found', 3)
   }
+})
+
+test('records: a record that cannot be read is a row unknown with its reason, the others stand', T, async (t) => {
+  const home = scope(t).tmp()
+  await attach(home, 'alpha', 'vnc://127.0.0.1:5900')
+  await attach(home, 'charlie', 'vnc://127.0.0.1:5900')
+  mkdirSync(join(home, 'twins', 'bravo'))
+  writeFileSync(join(home, 'twins', 'bravo', 'twin.json'), '')
+  const list = json(ok(await twin(['list', '--json'], { home })))
+  assert.deepEqual(list.map((x) => [x.name, x.state === 'unknown' && x.engine === undefined]), [['alpha', false], ['bravo', true], ['charlie', false]])
+  assert.match(list[1].error, /twin\.json of bravo/)
+  const table = ok(await twin(['list'], { home })).stdout
+  assert.match(table, /^bravo +unknown +-.*twin\.json of bravo/m)
+})
+
+// T67. Only what opens no window is asked here: the exam runs on a person's own screen.
+test('T67: open of a twin that does not exist is not_found', T, async (t) => {
+  const home = scope(t).tmp()
+  failsWith(await twin(['open', 'nobody', '--json'], { home }), 'not_found', 3)
+})
+
+test('T67: open of a stopped twin somebody else runs says who starts it', T, async (t) => {
+  const home = scope(t).tmp()
+  await attach(home, 'demo', `vnc://:secret@127.0.0.1:${await closedPort()}`)
+  const r = await twin(['open', 'demo', '--json'], { home })
+  assert.match(failsWith(r, 'unsupported', 1).message, /whoever runs it starts it/)
+  assert.ok(!`${r.stdout}${r.stderr}`.includes('secret'), 'the password is not said')
 })

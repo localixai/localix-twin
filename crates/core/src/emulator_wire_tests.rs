@@ -108,3 +108,55 @@ fn keys_go_by_their_web_names() {
     let up = inner(&key_event(false, 0xff0d).unwrap());
     assert_eq!(fields(&up).unwrap()[0], Field::Uint(2, 1));
 }
+
+#[test]
+fn a_shared_picture_is_asked_for_by_file_and_told_without_its_pixels() {
+    let asked = super::shared_format("/tmp/v", 786, 1746);
+    assert!(asked.windows(13).any(|w| w == b"file:///tmp/v"));
+    // An emulator's own answer, on its side: its format (RGBA, turned one quarter, 786x353, the
+    // transport), its number and its time.
+    let turned = [0x08, 0x01, 0x21, 0, 0, 0, 0, 0, 0x80, 0x56, 0x40];
+    let format = Writer::new()
+        .uint(1, 1)
+        .bytes(2, &turned)
+        .uint(3, 786)
+        .uint(4, 353);
+    let said = Writer::new()
+        .message(1, &format)
+        .uint(5, 2)
+        .uint(6, 1_798_157_542_928_530)
+        .finish();
+    let read = super::shared(&said).unwrap();
+    assert_eq!((read.size, read.quarters), ((786, 353), 1));
+    assert!((read.made - 1_798_157_542_928.53).abs() < 0.01);
+    assert_eq!(
+        super::shared(&[]).unwrap().size,
+        (0, 0),
+        "a display that is off"
+    );
+}
+
+#[test]
+fn a_turn_is_degrees_about_the_axis_through_the_screen() {
+    let (method, m) = super::hold(true);
+    assert_eq!(method, "setPhysicalModel");
+    assert!(m.ends_with(&90.0f32.to_le_bytes()), "{m:?}");
+    assert!(super::hold(false).1.ends_with(&[0; 4]));
+}
+
+#[test]
+fn a_size_is_asked_for_that_comes_back_even() {
+    let screen = (1080, 2400);
+    assert_eq!(super::even_size(screen, screen), screen);
+    assert_eq!(super::even_size(screen, (786, 1746)), (786, 1747));
+    for most in [(402, 892), (300, 666), (64, 142), (1000, 2222)] {
+        let (w, h) = super::even_size(screen, most);
+        // As the emulator does: as wide as asked, as high as that makes it, rounded down.
+        let high = w * 2400 / 1080;
+        assert!(high <= h && w % 2 == 0 && high % 2 == 0, "{w}x{h}");
+        assert!(
+            w <= most.0 && high <= most.1 && most.0 - w < 20,
+            "{w}x{high}"
+        );
+    }
+}

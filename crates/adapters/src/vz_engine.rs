@@ -6,19 +6,20 @@
 
 use crate::clock::now;
 use crate::engine::{Down, Engine, OnRun, TwinState, Up};
+use crate::run_lock;
 use crate::screen::Session;
 use crate::twins::Twins;
 use crate::vm_store::{self, LOG};
 use crate::vz_runner::Options;
 use crate::vz_runner::{self, Command};
 use std::fs::OpenOptions;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Write};
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
-use twin_core::bundle::{Bundle, Size};
+use twin_core::bundle::{Bundle, RunRecord, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::details::Machine;
 use twin_core::record::{EngineKind, Os, Record};
@@ -44,18 +45,46 @@ fn log_tail(path: &Path) -> String {
 pub(crate) const APPROVED: &str = "capture-approved";
 
 /// Writes the agent's screen-capture approval onto a stopped machine's disk once (T43): a twin
-/// made from an image prepared before the approval was, so its first recording never asks.
+/// made from an image prepared before the approval was, so its first recording never asks. A disk
+/// that refuses the approval starts all the same.
 fn approve_once(vm: &Path) -> Result<(), Failure> {
     let mark = vm.join(APPROVED);
     if mark.exists() {
         return Ok(());
     }
     let m = crate::vm_disk::Mounted::open(&vm.join(vm_store::DISK), &vm.join("mnt"))?;
-    let wrote = crate::twins_prepare::approve_capture(&m);
+    let wrote = crate::twins_prepare::approve_capture(m.root());
     m.close()?;
-    wrote?;
-    std::fs::write(&mark, b"")
-        .map_err(|e| Failure::new(Code::Engine, format!("{}: {e}", mark.display())))
+    note_approval(vm, wrote)
+}
+
+/// Marks the machine in `vm` as approved; or says in its log why it is not, and leaves it without
+/// the mark, so `permissions` tells it (T41) and the next cold start tries again.
+fn note_approval(vm: &Path, wrote: Result<(), Failure>) -> Result<(), Failure> {
+    let (path, line) = match wrote {
+        Ok(()) => (vm.join(APPROVED), String::new()),
+        Err(e) => (
+            vm.join(LOG),
+            format!("the agent's captures are not approved: {}\n", e.message),
+        ),
+    };
+    OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .and_then(|mut f| f.write_all(line.as_bytes()))
+        .map_err(|e| Failure::new(Code::Engine, format!("{}: {e}", path.display())))
+}
+
+/// Refuses to suspend a `run` whose state cannot be saved.
+fn saves(run: &RunRecord) -> Result<(), Failure> {
+    if run.suspendable {
+        return Ok(());
+    }
+    Err(Failure::new(
+        Code::Unsupported,
+        "a twin started with --share cannot be suspended: `twin down` shuts it down",
+    ))
 }
 
 impl Engine for Vz {
@@ -84,9 +113,9 @@ impl Engine for Vz {
     fn up(&self, rec: &Record, dir: &Path, how: &Up) -> Result<(), Failure> {
         let vm = vm(dir);
         vm_store::read(&vm)?;
-        if vm_store::running(&vm).is_some() {
+        let Some(_start) = run_lock::begin(&vm)? else {
             return Ok(());
-        }
+        };
         let saved = vm.join(vm_store::STATE);
         if !how.shares.is_empty() && !how.fresh && saved.exists() {
             return Err(Failure::new(
@@ -107,21 +136,19 @@ impl Engine for Vz {
         start_runner(rec, &vm, how)
     }
 
-    fn down(&self, _: &Record, dir: &Path, how: Down) -> Result<(), Failure> {
+    fn down(&self, rec: &Record, dir: &Path, how: Down) -> Result<(), Failure> {
+        self.may_down(rec, dir, how)?;
         let vm = vm(dir);
-        let bundle = vm_store::read(&vm)?;
-        if how == Down::Suspend && !bundle.can_suspend() {
-            return Err(Failure::new(
-                Code::Unsupported,
-                format!(
-                    "a {} twin cannot be suspended: the framework cannot restore its USB pointer; \
-                     `twin down` shuts it down, and it starts again in about two seconds",
-                    bundle.os().as_str()
-                ),
-            ));
-        }
-        if vm_store::running(&vm).is_none() {
+        let run = match how {
+            Down::Kill => run_lock::to_kill(&vm)?,
+            Down::Stop | Down::Suspend => run_lock::to_stop(&vm),
+        };
+        let Some(run) = run else {
             return Ok(());
+        };
+        // Asked again: `to_stop` waited for a start that `may_down` found not yet running.
+        if how == Down::Suspend {
+            saves(&run)?;
         }
         let cmd = match how {
             Down::Stop => Command::Stop,
@@ -129,6 +156,27 @@ impl Engine for Vz {
             Down::Kill => Command::Kill,
         };
         vz_runner::control(&vm, cmd)
+    }
+
+    /// Only a suspend asks what the machine is: one whose bundle is gone still stops.
+    fn may_down(&self, _: &Record, dir: &Path, how: Down) -> Result<(), Failure> {
+        if how != Down::Suspend {
+            return Ok(());
+        }
+        let vm = vm(dir);
+        let bundle = vm_store::read(&vm)?;
+        if !bundle.can_suspend() {
+            return Err(Failure::new(
+                Code::Unsupported,
+                format!(
+                    "a {} twin cannot be suspended: the framework cannot restore its USB \
+                     pointer; `twin down` shuts it down, and it starts again in about two \
+                     seconds",
+                    bundle.os().as_str()
+                ),
+            ));
+        }
+        vm_store::running(&vm).map_or(Ok(()), |run| saves(&run))
     }
 
     fn clone_bundle(&self, from: &Path, to: &Path, size: Size) -> Result<Bundle, Failure> {
@@ -224,6 +272,11 @@ pub(crate) fn start_runner(rec: &Record, vm: &Path, how: &Up) -> Result<(), Fail
     let line = first.unwrap_or_default();
     let v: serde_json::Value = serde_json::from_str(line.trim()).unwrap_or_default();
     if v.get("ready").is_some() {
+        // Waited for on the side: under a caller that lives on (`twin mcp`), a runner that ended
+        // would stay a dead process with its number taken.
+        crate::emulator_boot::go("twin-reap", move || {
+            let _ = child.wait();
+        });
         return Ok(());
     }
     let _ = child.wait();
@@ -238,17 +291,5 @@ pub(crate) fn start_runner(rec: &Record, vm: &Path, how: &Up) -> Result<(), Fail
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{Up, runner_args};
-
-    #[test]
-    fn every_shared_folder_reaches_the_runner_in_one_flag() {
-        let how = Up {
-            fresh: true,
-            shares: vec!["a=/a".into(), "b=/b:ro".into()],
-        };
-        let want = ["run", "box", "--json", "--fresh", "--share", "a=/a,b=/b:ro"];
-        assert_eq!(runner_args("box", &how), want);
-        assert_eq!(runner_args("box", &Up::default()), ["run", "box", "--json"]);
-    }
-}
+#[path = "vz_engine_tests.rs"]
+mod tests;

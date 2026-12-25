@@ -165,3 +165,11 @@ fn a_key_the_device_has_not_is_nothing() {
     assert!(key(true, 0x0100_0436).is_empty());
     assert!(key(true, 0xe9).is_empty());
 }
+
+/// `Keymap::can_type` lets these through, so none of them may be dropped here.
+#[test]
+fn every_printable_ascii_character_has_a_key() {
+    for c in ' '..='~' {
+        assert!(!key(true, u32::from(c)).is_empty(), "{c:?}");
+    }
+}

@@ -1,10 +1,12 @@
 //! Choosing what a twin starts from by the OS asked for (docs/CONTRACT.md T55): an agent says
 //! `create <name> --os linux` and gets a Linux twin, from the newest image of that OS, made once
-//! when there is none and it can be made unattended (Linux, in about two minutes); macOS takes
+//! when there is none and it can be made unattended (Linux, in about 45 seconds); macOS takes
 //! half an hour and Apple's download, so its first image is the person's to start. Also where
 //! `image install` and `image prepare` go for each guest OS: the bundle's platform picks, here
 //! alone.
 
+use crate::android_sdk;
+use crate::image_bare::{Asked, keep_source};
 use crate::twins::Twins;
 use crate::twins_linux::LinuxInstall;
 use crate::twins_prepare::Prepare;
@@ -13,6 +15,7 @@ use std::fs;
 use std::time::{Duration, SystemTime};
 use twin_core::bundle::{Platform, Size};
 use twin_core::code::{Code, Failure};
+use twin_core::name::TwinName;
 use twin_core::record::{Os, Record};
 
 /// The Linux image `create --os linux` makes when there is none.
@@ -38,7 +41,8 @@ impl Twins {
     }
 
     /// Makes the ready Linux image `name` (T54): the bare image (the cloud image, cached),
-    /// prepared, and the bare one removed; with `bare`, only the bare image as `name`.
+    /// prepared, and the bare one removed unless it was a person's; with `bare`, only the bare
+    /// image as `name`.
     ///
     /// # Errors
     /// As the bare install and the prepare; a failed prepare leaves `<name>-bare` to prepare again.
@@ -49,34 +53,44 @@ impl Twins {
         (bare, timeout): (bool, Duration),
         say: &dyn Fn(&str),
     ) -> Result<(), Failure> {
-        let name = twin_core::name::TwinName::parse(name)?.as_str().to_owned();
+        let name = TwinName::parse(name)?.as_str().to_owned();
         if bare {
-            return self.image_install_linux_bare(&name, how, say).map(drop);
+            return self
+                .image_install_linux_bare(&name, how, false, say)
+                .map(drop);
         }
-        if self.store.images().join(&name).exists() {
-            return Err(Failure::new(Code::Exists, format!("image {name} exists")));
-        }
+        let _making = self.making_new(&name, &mut |l| say(l))?;
+        self.linux_image(&name, how, timeout, say)
+    }
+
+    /// The ready Linux image `name`, whose making the caller holds, through `<name>-bare`.
+    fn linux_image(
+        &mut self,
+        name: &str,
+        how: &LinuxInstall,
+        timeout: Duration,
+        say: &dyn Fn(&str),
+    ) -> Result<(), Failure> {
+        let hear: &mut dyn FnMut(&str) = &mut |l| say(l);
         let into = format!("{name}-bare");
-        if !self.store.images().join(&into).exists() {
-            self.image_install_linux_bare(&into, how, say)?;
-        }
-        self.image_prepare_linux(&name, &into, timeout, &mut |l| say(l))
-            .map_err(|e| {
-                Failure::new(
-                    e.code,
-                    format!(
-                        "{}; the bare image stays as {into}: `twin image prepare {name} --from {into}`",
-                        e.message
-                    ),
-                )
-            })?;
-        self.image_remove(&into)
+        let asked = Asked {
+            disk_gib: how.disk_gib,
+            ipsw: None,
+        };
+        let size = if self.bare_left(name, Os::Linux, asked, hear)?.is_some() {
+            how.size.raised()
+        } else {
+            self.image_install_linux_bare(&into, how, true, say)?;
+            Size::default()
+        };
+        let made = self.image_prepare_linux(name, (&into, size), timeout, hear);
+        self.end_bare(name, made, hear)
     }
 
     /// Prepares image `name` from the bare image `from`, as its guest OS needs (T43, T54).
     ///
     /// # Errors
-    /// `not_found`, then the OS's prepare's failure.
+    /// `not_found`, `invalid_name`, `exists`, then the OS's prepare's failure.
     pub fn image_prepare_any(
         &mut self,
         name: &str,
@@ -84,11 +98,27 @@ impl Twins {
         how: &Prepare,
         say: &mut dyn FnMut(&str),
     ) -> Result<(), Failure> {
-        let source = vm_store::read(&self.store.images().join(from))?;
+        let dir = self.store.images().join(from);
+        let source = vm_store::read(&dir)?;
+        // Before the leftovers go, which the source may be one of.
+        keep_source(&dir)?;
+        let _making = self.making_new(name, say)?;
         match source.platform {
             Platform::Mac { .. } => self.image_prepare(name, from, how, say),
-            Platform::Linux => self.image_prepare_linux(name, from, how.timeout, say),
+            Platform::Linux => {
+                self.image_prepare_linux(name, (from, Size::default()), how.timeout, say)
+            }
         }
+    }
+
+    /// The OSes of what is called `from` here, an image and a twin.
+    fn oses_of(&self, from: &str) -> Vec<Os> {
+        let Ok(name) = TwinName::parse(from) else {
+            return Vec::new();
+        };
+        let image = vm_store::read(&self.store.images().join(from)).map(|b| b.os());
+        let twin = self.store.get(&name).map(|r| r.os);
+        [image, twin].into_iter().flatten().collect()
     }
 
     /// Makes twin `name` from `from`, or, when none is named, from the image `os` defaults to
@@ -96,8 +126,8 @@ impl Twins {
     /// image is made first, as `linux` says, when there is none (`say` hears it).
     ///
     /// # Errors
-    /// `usage` when `from` is of another OS than `os`, `not_found` for no macOS image, then as
-    /// `create`.
+    /// `usage` when `from` is of another OS than `os`, `unsupported` for a phone with a `size`,
+    /// `not_found` for no macOS image, then as `create`.
     pub fn create_for(
         &mut self,
         name: &str,
@@ -106,18 +136,46 @@ impl Twins {
         linux: &LinuxInstall,
         say: &dyn Fn(&str),
     ) -> Result<(Record, String), Failure> {
-        if os == Some(Os::Android) || from.is_some_and(|f| self.is_android_twin(f)) {
-            return self.create_android(name, from);
+        if let (Some(f), Some(want)) = (from, os) {
+            let there = self.oses_of(f);
+            // An Android twin's source may be a device of this Mac that has a name of ours too.
+            let device = want == Os::Android && android_sdk::avds().iter().any(|d| d == f);
+            if let Some(is) = there.first()
+                && !there.contains(&want)
+                && !device
+            {
+                return Err(Failure::usage(format!(
+                    "{f} is {}, not {}",
+                    is.as_str(),
+                    want.as_str()
+                )));
+            }
         }
-        if os == Some(Os::Ios) {
-            return self.create_ios(name, from);
+        let phone = os
+            .filter(|&o| matches!(o, Os::Android | Os::Ios))
+            .or_else(|| {
+                from.filter(|f| self.is_android_twin(f))
+                    .map(|_| Os::Android)
+            });
+        if let Some(phone) = phone {
+            if size != Size::default() {
+                return Err(Failure::new(
+                    Code::Unsupported,
+                    "a phone keeps its device's processors, memory and display",
+                ));
+            }
+            return if phone == Os::Android {
+                self.create_android(name, from)
+            } else {
+                self.create_ios(name, from)
+            };
         }
         let from = match (from, os) {
             (Some(f), _) => f.to_owned(),
             (None, Some(os)) => self.image_for(os, linux, say)?,
             (None, None) => {
                 return Err(Failure::usage(
-                    "create needs --from <image|twin|tart-vm-folder> or --os macos|linux",
+                    "create needs --from <image|twin|tart-vm-folder> or --os macos|linux|android|ios",
                 ));
             }
         };
@@ -144,10 +202,23 @@ impl Twins {
         }
         match os {
             Os::Linux => {
+                let _making = self.making(LINUX_IMAGE, &mut |l| say(l))?;
+                // Somebody else may have made one while this waited.
+                if let Some(image) = self.default_image(os) {
+                    return Ok(image);
+                }
+                if self.store.images().join(LINUX_IMAGE).exists() {
+                    return Err(Failure::new(
+                        Code::Exists,
+                        format!(
+                            "image {LINUX_IMAGE} exists and is no Linux one: `twin image install <name> --os linux` makes one of another name"
+                        ),
+                    ));
+                }
                 say(&format!(
-                    "no Linux image yet: making {LINUX_IMAGE} (Ubuntu with a desktop, about two minutes, once)"
+                    "no Linux image yet: making {LINUX_IMAGE} (Ubuntu with a desktop, about 45 seconds, once)"
                 ));
-                self.image_install_linux(LINUX_IMAGE, linux, (false, LINUX_TIMEOUT), say)?;
+                self.linux_image(LINUX_IMAGE, linux, LINUX_TIMEOUT, say)?;
                 Ok(LINUX_IMAGE.to_owned())
             }
             Os::Macos => Err(Failure::new(

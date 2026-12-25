@@ -1,7 +1,7 @@
 //! Tests of the frame comparison.
 
 use super::{TILE, changed, dark_edges, from_bgra, to_wanted};
-use crate::rfb_server::Rect;
+use crate::rfb_update::Rect;
 
 #[test]
 fn rgb_becomes_blue_green_red_zero() {

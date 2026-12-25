@@ -4,7 +4,11 @@
 //! owners ignored, so a file made here belongs to uid 501 in the guest, and a file rewritten in
 //! place keeps the owner it had.
 
+use nix::errno::Errno;
+use nix::fcntl::{OFlag, openat};
+use nix::sys::stat::{Mode, mkdirat};
 use serde_json::Value;
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use twin_core::code::{Code, Failure};
@@ -14,7 +18,7 @@ fn engine(what: &str, why: impl std::fmt::Display) -> Failure {
 }
 
 /// Runs a host tool and returns its standard output.
-fn run(tool: &str, args: &[&std::ffi::OsStr]) -> Result<String, Failure> {
+pub(crate) fn run(tool: &str, args: &[&std::ffi::OsStr]) -> Result<String, Failure> {
     let out = Command::new(tool)
         .args(args)
         .output()
@@ -102,7 +106,7 @@ pub struct Mounted {
 /// The attached image's own disk (`diskN`) in `hdiutil attach`'s answer. Its lines are in no set
 /// order: the APFS containers synthesized from the image can come first, so the disk is the one
 /// with the partition scheme, else the first whole disk named.
-fn whole_disk(out: &str) -> Option<&str> {
+pub(crate) fn whole_disk(out: &str) -> Option<&str> {
     let disks = || {
         out.lines().filter_map(|l| {
             let mut w = l.split_whitespace();
@@ -201,6 +205,49 @@ pub fn rewrite(path: &Path, bytes: &[u8]) -> Result<(), Failure> {
         .open(path)
         .and_then(|mut f| f.write_all(bytes))
         .map_err(|e| engine(&format!("cannot rewrite {}", path.display()), e))
+}
+
+/// Opens the folder `name` in the open folder `at`, made when missing; a link is not followed.
+fn folder_in(at: &OwnedFd, name: &str) -> nix::Result<OwnedFd> {
+    let how = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
+    match openat(at, name, how, Mode::empty()) {
+        Err(Errno::ENOENT) => {
+            mkdirat(at, name, Mode::from_bits_truncate(0o777))?;
+            openat(at, name, how, Mode::empty())
+        }
+        opened => opened,
+    }
+}
+
+/// Writes `bytes` as the file `path` of the volume mounted at `root`: in place when it is there (so
+/// it keeps its owner), its folders made when missing. Whoever ran the guest chose what is on the
+/// disk, and a link there would lead to a file of this Mac, so below `root` none is followed.
+///
+/// # Errors
+/// `engine` when something on the way is a link, or the file cannot be written.
+pub fn write_inside(root: &Path, path: &str, bytes: &[u8]) -> Result<(), Failure> {
+    use std::io::Write as _;
+    let write = || -> std::io::Result<()> {
+        let mut at = OwnedFd::from(std::fs::File::open(root)?);
+        let (folders, name) = path.rsplit_once('/').unwrap_or(("", path));
+        for folder in folders.split('/').filter(|f| !f.is_empty()) {
+            at = folder_in(&at, folder)?;
+        }
+        // Not blocking, so a pipe in the file's place is refused instead of waited on.
+        let how = OFlag::O_WRONLY
+            | OFlag::O_CREAT
+            | OFlag::O_NOFOLLOW
+            | OFlag::O_NONBLOCK
+            | OFlag::O_CLOEXEC;
+        let mut file =
+            std::fs::File::from(openat(&at, name, how, Mode::from_bits_truncate(0o666))?);
+        if !file.metadata()?.is_file() {
+            return Err(std::io::Error::other("it is not a file"));
+        }
+        file.set_len(0)?;
+        file.write_all(bytes)
+    };
+    write().map_err(|e| engine(&format!("cannot write {path} on the twin's disk"), e))
 }
 
 /// Removes `key` from the property list at `path` in place (so the file keeps its owner); a

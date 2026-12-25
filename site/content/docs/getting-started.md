@@ -5,8 +5,8 @@ Install twin and capture your first screenshot with Ubuntu, macOS, Android or iO
 ## What it needs
 
 - A Mac with Apple silicon, on macOS 15 or newer.
-- For a macOS guest only, about 25 GB of free disk for the first image: the download from Apple is 18 GB and is removed
-  once the image is made.
+- For a macOS guest only, about 40 GB of free disk for the first image: the download from Apple is 18 GB and stays
+  beside the new image until macOS is installed.
 
 ## Install twin
 

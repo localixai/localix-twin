@@ -1,32 +1,36 @@
-//! Recording a twin's screen into a folder on this Mac (T49). A pump, `twin record pump`, holds
-//! the macOS agent's stream, or encodes the screen's frames itself for any other twin
-//! (`twins_record_host`), and writes the file for as long as the recording runs, under an exclusive
+//! Recording a twin's screen into a folder on this Mac (T49). A pump, `twin record pump`
+//! (`twins_record_pump`), writes the file for as long as the recording runs, under an exclusive
 //! lock on `record.lock` in the twin's folder: `start` waits for the pump's first bytes, `stop`
-//! asks the agent to end and then waits on the lock, `status` tries it. Nothing polls. When the
-//! recording ends the pump leaves its acts file beside the video and, when asked, the live
-//! camera's film (T51).
+//! asks the agent to end and then waits on the lock, `status` tries it. Nothing polls.
 
 use crate::agent_client;
-use crate::store::write_atomic;
+use crate::clock;
 use crate::twins::Twins;
 use crate::twins_agent::agent;
-use crate::twins_film::{self, Filmed};
+use crate::twins_film::Filmed;
 use crate::twins_record_host::{ask_stop, by_host};
-use crate::{clock, tape};
+use crate::vz_runner::spawn;
 use serde_json::{Value, json};
 use std::fs::{File, OpenOptions, TryLockError};
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use twin_core::agent_wire::{Recording, answer_failure, error_answer};
+use std::sync::mpsc::channel;
+use std::time::Duration;
+use twin_core::agent_wire::{Recording, answer_failure};
 use twin_core::camera::Lens;
 use twin_core::code::{Code, Failure};
 use twin_core::video_wire::{self, VideoDone};
 
+#[path = "twins_record_pump.rs"]
+mod pump;
+
 const LOCK: &str = "record.lock";
 const STATE: &str = "record.json";
 const DONE: &str = "record.done.json";
+/// How long `down` and `rm` let a running recording take to end.
+pub(crate) const ENDING: Duration = Duration::from_secs(60);
 /// What the pump prints once the file holds its first bytes.
 pub const READY: &str = "ready";
 
@@ -52,6 +56,20 @@ pub struct Stopped {
     pub film: Option<Filmed>,
     /// Why the film was asked for and not made.
     pub film_error: Option<String>,
+}
+
+/// What became of the recording an operation had to end first: none ran, it ended, or why not.
+pub type Recorded = Option<Result<Stopped, Failure>>;
+
+/// `failed`, the reason `down` or `rm` stopped at, with what became of the recording ended before
+/// it, which no later command would say.
+pub(crate) fn with_ended(failed: Failure, recorded: &Recorded) -> Failure {
+    let told = match recorded {
+        None => return failed,
+        Some(Ok(s)) => format!("its recording was ended: {}", s.path.display()),
+        Some(Err(f)) => format!("its recording did not end well: {}", f.message),
+    };
+    Failure::new(failed.code, format!("{}; {told}", failed.message))
 }
 
 /// Whether a twin is recording.
@@ -152,114 +170,65 @@ impl Twins {
         let _ = std::thread::Builder::new()
             .name("twin-record-reap".into())
             .spawn(move || child.wait());
-        match first {
-            Some(Ok(line)) if line == READY => Ok(Started { path, pid }),
-            Some(Ok(line)) => Err(serde_json::from_str::<Value>(&line)
+        let failed = match first {
+            Some(Ok(line)) if line == READY => return Ok(Started { path, pid }),
+            Some(Ok(line)) => serde_json::from_str::<Value>(&line)
                 .ok()
                 .and_then(|v| answer_failure(&v))
-                .unwrap_or_else(|| Failure::new(Code::Guest, line))),
-            Some(Err(_)) | None => Err(Failure::new(
-                Code::Guest,
-                "the recorder ended before it wrote anything",
-            )),
+                .unwrap_or_else(|| Failure::new(Code::Guest, line)),
+            Some(Err(_)) | None => {
+                Failure::new(Code::Guest, "the recorder ended before it wrote anything")
+            }
+        };
+        // Said here, so not again by the next `stop`; not the word of another that records by now.
+        if matches!(is_recording(&dir), Ok(false)) {
+            let _ = std::fs::remove_file(dir.join(DONE));
         }
+        Err(failed)
     }
 
-    /// The pump: streams the recording into `path`, printing [`READY`] to `ready` after the first
-    /// bytes, and returns when it ended. Holds the twin's recording lock all along.
-    ///
-    /// # Errors
-    /// `exists` while another runs, `usage` for a file that cannot be written, the agent's failure.
-    pub fn record_pump(
-        &self,
-        name: &str,
-        path: &Path,
-        request: &str,
-        lens: &str,
-        ready: &mut dyn Write,
-    ) -> Result<Stopped, Failure> {
-        let rec = self.record(name)?;
-        let dir = self.store.dir(&rec.name);
-        let lock = lock_file(&dir)?;
-        lock.try_lock()
-            .map_err(|_held| Failure::new(Code::Exists, format!("{name} is already recording")))?;
-        let request: Value = serde_json::from_str(request)
-            .map_err(|e| Failure::usage(format!("not a recording request: {e}")))?;
-        let lens: Value = serde_json::from_str(lens).unwrap_or(Value::Null);
-        let lens = (!lens.is_null())
-            .then(|| Lens::from_json(&lens))
-            .transpose()?;
-        let fps = request
-            .get("fps")
-            .and_then(Value::as_u64)
-            .and_then(|f| u32::try_from(f).ok())
-            .unwrap_or(60);
-        tape::start(&dir)?;
-        let began = clock::unix_ms();
-        let _ = std::fs::remove_file(dir.join(DONE));
-        let state =
-            json!({ "path": path, "pid": std::process::id(), "startedAt": clock::unix_now() });
-        write_atomic(&dir.join(STATE), state.to_string().as_bytes())?;
-        let file = OpenOptions::new()
-            .create_new(true)
-            .write(true)
-            .open(path)
-            .map_err(|e| host(path, &e))?;
-        let (result, first) = if by_host(&rec) {
-            let session = crate::screen::Session::connect(&rec.screen)?;
-            let mut say = || {
-                let _ = writeln!(ready, "{READY}").and_then(|()| ready.flush());
-            };
-            match crate::twins_record_host::pump(&session, &dir, &request, file, &mut say) {
-                Ok(p) => (Ok(p.done), Some(p.first)),
-                Err(f) => (Err(f), None),
-            }
-        } else {
-            let url = agent(&rec)?.clone();
-            let mut file = file;
-            let (mut wrote, mut first) = (false, None);
-            let result = agent_client::record(&url, request, &mut |piece| {
-                let b = match piece {
-                    twin_vz::Piece::First => {
-                        first = Some(clock::unix_ms());
-                        return Ok(());
-                    }
-                    twin_vz::Piece::Bytes(b) => b,
-                };
-                file.write_all(b).map_err(|e| host(path, &e))?;
-                if !wrote {
-                    wrote = true;
-                    let _ = writeln!(ready, "{READY}").and_then(|()| ready.flush());
-                }
-                Ok(())
-            });
-            let _ = file.sync_all();
-            (result, first)
-        };
-        if std::fs::metadata(path).map_or(0, |m| m.len()) == 0 {
-            let _ = std::fs::remove_file(path);
+    /// Ends a running recording as `record stop` does, before its machine or twin goes away;
+    /// none when nothing records. A guest that hangs holds up neither: past `within` the recorder
+    /// is left to end by itself.
+    pub(crate) fn end_recording(&self, name: &str, within: Duration) -> Recorded {
+        let dir = self.twin_dir(name).ok()?;
+        if !matches!(is_recording(&dir), Ok(true)) {
+            return None;
         }
-        let outcome = match &result {
-            Ok(d) => twins_film::ended(&dir, path, *d, first.unwrap_or(began), fps, lens),
-            Err(f) => {
-                let _ = tape::take(&dir);
-                error_answer(&Value::Null, f)
-            }
-        };
-        write_atomic(&dir.join(DONE), outcome.to_string().as_bytes())?;
-        let _ = std::fs::remove_file(dir.join(STATE));
-        drop(lock);
-        result.map(|done| stopped(&outcome, done))
+        let state = read_json(&dir.join(STATE)).unwrap_or(Value::Null);
+        let path = state.get("path").and_then(Value::as_str);
+        let (twins, who) = (Self::new(self.store.home().to_owned()), name.to_owned());
+        let (tx, rx) = channel();
+        let asked = spawn("twin-record-end", move || {
+            let _ = tx.send(twins.record_stop(&who));
+        });
+        Some(asked.and_then(|()| {
+            rx.recv_timeout(within).unwrap_or_else(|_| {
+                Err(Failure::new(
+                    Code::Timeout,
+                    format!(
+                        "it was not whole in {} s, and its recorder was left to end by itself: {}",
+                        within.as_secs(),
+                        path.unwrap_or("its file is in the folder it was started with")
+                    ),
+                ))
+            })
+        }))
     }
 
     /// Ends the recording and answers once its file is whole.
     ///
     /// # Errors
-    /// `not_found` when none runs, the agent's failure, or the recording's own.
+    /// `not_found` when none runs, the agent's failure, or the recording's own, told once also
+    /// when it ended the recording before this call.
     pub fn record_stop(&self, name: &str) -> Result<Stopped, Failure> {
         let rec = self.record(name)?;
         let dir = self.store.dir(&rec.name);
         if !is_recording(&dir)? {
+            if let Some(f) = read_json(&dir.join(DONE)).as_ref().and_then(answer_failure) {
+                let _ = std::fs::remove_file(dir.join(DONE));
+                return Err(f);
+            }
             return Err(Failure::new(
                 Code::NotFound,
                 format!("{name} is not recording"),
@@ -278,6 +247,7 @@ impl Twins {
         let v = read_json(&dir.join(DONE))
             .ok_or_else(|| Failure::new(Code::Guest, "the recorder left no outcome"))?;
         if let Some(f) = answer_failure(&v) {
+            let _ = std::fs::remove_file(dir.join(DONE));
             return Err(f);
         }
         let n = |k: &str| v.get(k).and_then(Value::as_u64).unwrap_or(0);
@@ -337,3 +307,7 @@ fn stopped(v: &Value, done: VideoDone) -> Stopped {
         film_error: text(v, "filmError"),
     }
 }
+
+#[cfg(test)]
+#[path = "twins_record_tests.rs"]
+mod tests;

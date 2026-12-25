@@ -2,6 +2,7 @@
 //! network address the twin then runs. The machines here are files alone; none is started.
 
 use super::{before_start, is_warm, keep, offer, own_address};
+use crate::run_lock::RunLock;
 use crate::vm_store::{self, STATE};
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -62,8 +63,9 @@ fn machine(dir: &Path, mac: &str, disk: &str) {
     fs::write(dir.join("aux.img"), disk).unwrap();
 }
 
-/// Marks the machine in `vm` as run by this test's process.
-fn run(vm: &Path) {
+/// Runs the machine in `vm`, as far as others can tell, while what it returns lives.
+fn run(vm: &Path) -> RunLock {
+    let hold = RunLock::take(vm).unwrap();
     let rec = RunRecord {
         pid: i32::try_from(std::process::id()).unwrap(),
         screen: "vnc://127.0.0.1:1".into(),
@@ -71,6 +73,7 @@ fn run(vm: &Path) {
         suspendable: true,
     };
     vm_store::write_run(vm, &rec).unwrap();
+    hold
 }
 
 fn disk(vm: &Path) -> String {
@@ -101,7 +104,7 @@ fn a_second_twin_boots_while_the_warm_address_is_in_use() {
     let h = Home::new("second");
     let a = h.twin("a", Size::default());
     drop(before_start(&h.twins(), &a, true).unwrap());
-    run(&a);
+    let _running = run(&a);
     let b = h.twin("b", Size::default());
     let own = mac(&b);
     drop(before_start(&h.twins(), &b, true).unwrap());
@@ -115,7 +118,7 @@ fn a_saved_twin_does_not_resume_on_an_address_in_use() {
     let (a, b) = (h.twin("a", Size::default()), h.twin("b", Size::default()));
     drop(before_start(&h.twins(), &a, true).unwrap());
     drop(before_start(&h.twins(), &b, true).unwrap());
-    run(&a);
+    let _running = run(&a);
     let refused = before_start(&h.twins(), &b, true).unwrap_err();
     assert!(
         refused.message.contains("a runs with"),

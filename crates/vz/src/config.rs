@@ -3,8 +3,8 @@
 //! the Mac keyboard and trackpad (both save with the machine) and a sound card with one output
 //! stream and no host sink (the guest expects one; nothing reaches the host's speakers or
 //! microphone); for Linux, `config_linux`. Every machine has its virtio disks, NAT networking, one
-//! vsock device, the clipboard's console, and shared folders and an entropy device unless it must
-//! be suspendable.
+//! vsock device, a console with an unshared clipboard port, and shared folders and an entropy
+//! device unless it must be suspendable.
 
 use crate::objc::{data, describe, file_url, string};
 use crate::{MachineSpec, Platform, VzError};
@@ -183,8 +183,8 @@ fn block(
     }
 }
 
-/// What every machine has: processors, memory, disks, network, vsock, the clipboard's console,
-/// entropy and shared folders.
+/// What every machine has: processors, memory, disks, network, vsock, the console, entropy and
+/// shared folders.
 fn common(
     c: &VZVirtualMachineConfiguration,
     spec: &MachineSpec,
@@ -246,12 +246,13 @@ fn validate(c: &VZVirtualMachineConfiguration, suspendable: bool) -> Result<(), 
     Ok(())
 }
 
-/// A virtio console with the SPICE agent's port: the guest's clipboard agent talks to it.
+/// A virtio console with the SPICE agent's port, sharing nothing: this Mac's clipboard is its
+/// owner's, not the guest's (T12). The device stays, so a state saved with it still restores.
 fn console() -> Retained<VZVirtioConsoleDeviceConfiguration> {
     // SAFETY: values built here, alive across each call; port 0 exists in a new device.
     unsafe {
         let spice = VZSpiceAgentPortAttachment::new();
-        spice.setSharesClipboard(true);
+        spice.setSharesClipboard(false);
         let port = VZVirtioConsolePortConfiguration::new();
         port.setName(Some(&VZSpiceAgentPortAttachment::spiceAgentPortName()));
         port.setAttachment(Some(&spice));
@@ -288,3 +289,7 @@ fn shares(spec: &MachineSpec) -> Retained<VZVirtioFileSystemDeviceConfiguration>
         fs
     }
 }
+
+#[cfg(test)]
+#[path = "config_tests.rs"]
+mod tests;

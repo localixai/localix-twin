@@ -1,12 +1,14 @@
 //! A booted iOS Simulator device driven from the host (docs/CONTRACT.md T61): Xcode's private
-//! CoreSimulator finds the device in a device set, its display's framebuffer is read as an
-//! IOSurface with no copy on the device's side, a callback says when it changed, and SimulatorKit's
+//! CoreSimulator finds the device in a device set and its display (`sim_screen`), and SimulatorKit's
 //! legacy HID client delivers touches, keys and buttons. The device must have been booted with no
 //! Device Hub attached (Device Hub's HID daemon makes iOS 27 drop this input).
 
 use crate::VzError;
 use crate::objc::{describe, string};
+use crate::picture::{Picture, Turn};
 use crate::sim_hid::{self, Fns};
+use crate::sim_screen::{Display, Frame};
+use crate::sim_turn::{self, Held};
 use block2::{ManualBlockEncoding, RcBlock};
 use dispatch2::{DispatchQueue, DispatchRetained};
 use objc2::rc::Retained;
@@ -23,26 +25,6 @@ use std::time::Duration;
 /// How long a delivered input event may take to be acknowledged.
 const DELIVERY: Duration = Duration::from_secs(3);
 
-#[link(name = "IOSurface", kind = "framework")]
-unsafe extern "C" {
-    fn IOSurfaceLock(surface: *mut c_void, options: u32, seed: *mut u32) -> i32;
-    fn IOSurfaceUnlock(surface: *mut c_void, options: u32, seed: *mut u32) -> i32;
-    fn IOSurfaceGetBaseAddress(surface: *mut c_void) -> *const u8;
-    fn IOSurfaceGetBytesPerRow(surface: *mut c_void) -> usize;
-    fn IOSurfaceGetWidth(surface: *mut c_void) -> usize;
-    fn IOSurfaceGetHeight(surface: *mut c_void) -> usize;
-}
-
-/// The signature of a block taking the changed rectangles, `void (^)(NSArray *)`: the display is
-/// a remote proxy, and XPC forwards only a block that says its signature.
-struct ChangeBlock;
-// SAFETY: the string is the Objective-C type encoding of `void (^)(NSArray *)` on 64 bits.
-unsafe impl ManualBlockEncoding for ChangeBlock {
-    type Arguments = (*mut NSArray,);
-    type Return = ();
-    const ENCODING_CSTR: &'static CStr = c"v16@?0@\"NSArray\"8";
-}
-
 /// The signature of a completion, `void (^)(NSError *)`.
 struct DoneBlock;
 // SAFETY: the Objective-C type encoding of `void (^)(NSError *)` on 64 bits.
@@ -50,20 +32,6 @@ unsafe impl ManualBlockEncoding for DoneBlock {
     type Arguments = (*mut NSError,);
     type Return = ();
     const ENCODING_CSTR: &'static CStr = c"v16@?0@\"NSError\"8";
-}
-
-/// `kIOSurfaceLockReadOnly`.
-const READ_ONLY: u32 = 1;
-
-/// The size of a frame [`Simulator::frame`] copied, in BGRA pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Frame {
-    /// Pixels across.
-    pub width: u32,
-    /// Pixels down.
-    pub height: u32,
-    /// Bytes from one row to the next in the copy.
-    pub stride: usize,
 }
 
 /// A finger's phase.
@@ -77,26 +45,30 @@ pub enum Touch {
     Up,
 }
 
-struct Inner {
-    display: Retained<AnyObject>,
-    hid: Retained<AnyObject>,
+/// The device's input: apart from its display, so a picture never waits for a finger.
+struct Hid {
+    client: Retained<AnyObject>,
     queue: DispatchRetained<DispatchQueue>,
     fns: Fns,
-    /// The change callbacks registered, kept alive while the device is.
-    callbacks: Vec<RcBlock<dyn Fn(*mut NSArray)>>,
 }
+
+// SAFETY: SimulatorKit's HID client talks to the simulator over XPC and may be called from any
+// thread; every call is made with the mutex around it held, one at a time.
+unsafe impl Send for Hid {}
+
+/// The device itself, for what is asked of it by name.
+struct Device(Retained<AnyObject>);
+// SAFETY: CoreSimulator's device is a proxy that may be messaged from any thread.
+unsafe impl Send for Device {}
+// SAFETY: as above.
+unsafe impl Sync for Device {}
 
 /// One booted device.
 pub struct Simulator {
-    inner: Mutex<Inner>,
+    hid: Mutex<Hid>,
+    display: Display,
+    device: Device,
 }
-
-// SAFETY: the objects are CoreSimulator's and SimulatorKit's remote proxies and HID client, which
-// talk to the simulator over XPC and may be called from any thread; every call is made with the
-// mutex held, one at a time.
-unsafe impl Send for Simulator {}
-// SAFETY: as above: all access goes through the mutex.
-unsafe impl Sync for Simulator {}
 
 fn fail(what: &str, e: &NSError) -> VzError {
     VzError::new(format!("{what}: {}", describe(e)))
@@ -112,7 +84,7 @@ fn class(name: &CStr) -> Result<&'static AnyClass, VzError> {
 }
 
 /// Whether `obj` answers `selector`.
-fn answers(obj: &AnyObject, selector: objc2::runtime::Sel) -> bool {
+pub(crate) fn answers(obj: &AnyObject, selector: objc2::runtime::Sel) -> bool {
     // SAFETY: `respondsToSelector:` is NSObject's, answered by every object and proxy.
     let r: Bool = unsafe { msg_send![obj, respondsToSelector: selector] };
     r.as_bool()
@@ -195,18 +167,18 @@ impl Simulator {
         .map_err(|e| fail("the simulator's HID client", &e))?;
         let queue = DispatchQueue::new("ai.localix.twin.sim", None);
         Ok(Self {
-            inner: Mutex::new(Inner {
-                display,
-                hid,
+            hid: Mutex::new(Hid {
+                client: hid,
                 queue,
                 fns,
-                callbacks: Vec::new(),
             }),
+            display: Display::new(display)?,
+            device: Device(device),
         })
     }
 
-    fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner
+    fn hid(&self) -> std::sync::MutexGuard<'_, Hid> {
+        self.hid
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
@@ -216,49 +188,38 @@ impl Simulator {
     /// # Errors
     /// When the display has no surface or it cannot be locked.
     pub fn frame(&self, out: &mut Vec<u8>) -> Result<Frame, VzError> {
-        let inner = self.lock();
-        // SAFETY: the display descriptor's framebuffer, an IOSurface (toll-free an IOSurfaceRef).
-        let surface: Option<Retained<AnyObject>> =
-            unsafe { msg_send![&*inner.display, framebufferSurface] };
-        let surface =
-            surface.ok_or_else(|| VzError::new("the simulator's display has no surface"))?;
-        let s = Retained::as_ptr(&surface).cast_mut().cast::<c_void>();
-        // SAFETY: `s` is a live IOSurface held by `surface`; it is locked for reading while its
-        // memory is copied, and unlocked after.
-        unsafe {
-            if IOSurfaceLock(s, READ_ONLY, std::ptr::null_mut()) != 0 {
-                return Err(VzError::new("cannot lock the simulator's surface"));
-            }
-            let (width, height, stride) = (
-                IOSurfaceGetWidth(s),
-                IOSurfaceGetHeight(s),
-                IOSurfaceGetBytesPerRow(s),
-            );
-            let base = IOSurfaceGetBaseAddress(s);
-            let len = stride.saturating_mul(height);
-            out.clear();
-            if !base.is_null() {
-                out.extend_from_slice(std::slice::from_raw_parts(base, len));
-            }
-            IOSurfaceUnlock(s, READ_ONLY, std::ptr::null_mut());
-            Ok(Frame {
-                width: u32::try_from(width).unwrap_or(0),
-                height: u32::try_from(height).unwrap_or(0),
-                stride,
-            })
-        }
+        self.display.copy(out)
     }
 
-    /// Calls `f` each time the display's picture changes, on a queue of the framework's.
-    pub fn on_change(&self, f: impl Fn() + Send + Sync + 'static) {
-        let mut inner = self.lock();
-        let block = RcBlock::with_encoding::<_, _, _, ChangeBlock>(move |_: *mut NSArray| f());
-        let id = NSUUID::new();
-        // SAFETY: registering a block that lives in `callbacks` as long as the display does.
-        unsafe {
-            let _: () = msg_send![&*inner.display, registerCallbackWithUUID: &*id, damageRectanglesCallback: &*block];
-        }
-        inner.callbacks.push(block);
+    /// The display's current picture, its own surface.
+    ///
+    /// # Errors
+    /// When the display has no surface.
+    pub fn picture(&self) -> Result<Picture, VzError> {
+        self.display.picture()
+    }
+
+    /// How far the device is turned.
+    #[must_use]
+    pub fn turn(&self) -> Turn {
+        self.display.turn()
+    }
+
+    /// The device's pixels a point.
+    #[must_use]
+    pub fn scale(&self) -> f64 {
+        self.display.scale()
+    }
+
+    /// Calls `f` each time the display's picture changes, on a queue of the framework's, until
+    /// [`Simulator::unwatch`] of what this returns.
+    pub fn watch(&self, f: impl Fn() + Send + Sync + 'static) -> u64 {
+        self.display.watch(f)
+    }
+
+    /// Ends a watch.
+    pub fn unwatch(&self, id: u64) {
+        self.display.unwatch(id);
     }
 
     /// A finger at `x`, `y`, each 0 to 1 of the display from its top left corner.
@@ -266,9 +227,37 @@ impl Simulator {
     /// # Errors
     /// When the message cannot be made or the simulator does not take it.
     pub fn touch(&self, x: f64, y: f64, phase: Touch) -> Result<(), VzError> {
-        let inner = self.lock();
-        let m = sim_hid::touch(&inner.fns, x, y, phase)?;
+        let inner = self.hid();
+        let m = sim_hid::touch(&inner.fns, (x, y), None, phase)?;
         deliver(&inner, m)
+    }
+
+    /// Two fingers at once, each at its place as in [`Simulator::touch`].
+    ///
+    /// # Errors
+    /// As for [`Simulator::touch`].
+    pub fn pinch(&self, a: (f64, f64), b: (f64, f64), phase: Touch) -> Result<(), VzError> {
+        let inner = self.hid();
+        let m = sim_hid::touch(&inner.fns, a, Some(b), phase)?;
+        deliver(&inner, m)
+    }
+
+    /// Louder, or quieter, pressed or released.
+    ///
+    /// # Errors
+    /// As for [`Simulator::touch`].
+    pub fn volume(&self, up: bool, down: bool) -> Result<(), VzError> {
+        let inner = self.hid();
+        let m = sim_hid::volume(&inner.fns, up, down)?;
+        deliver(&inner, m)
+    }
+
+    /// Tells the device which way it is held; an app that cannot turn stays as it is.
+    ///
+    /// # Errors
+    /// When the device does not take it.
+    pub fn hold(&self, held: Held) -> Result<(), VzError> {
+        sim_turn::hold(&self.device.0, held)
     }
 
     /// A key of the USB HID keyboard page, `usage`, pressed or released.
@@ -276,7 +265,7 @@ impl Simulator {
     /// # Errors
     /// As for [`Simulator::touch`].
     pub fn key(&self, usage: u32, down: bool) -> Result<(), VzError> {
-        let inner = self.lock();
+        let inner = self.hid();
         let m = sim_hid::key(&inner.fns, usage, down)?;
         deliver(&inner, m)
     }
@@ -286,14 +275,14 @@ impl Simulator {
     /// # Errors
     /// As for [`Simulator::touch`].
     pub fn button(&self, code: u32, down: bool) -> Result<(), VzError> {
-        let inner = self.lock();
+        let inner = self.hid();
         let m = sim_hid::button(&inner.fns, code, down)?;
         deliver(&inner, m)
     }
 }
 
 /// Sends message `m` (which SimulatorKit frees) and waits until it was taken.
-fn deliver(inner: &Inner, m: *mut c_void) -> Result<(), VzError> {
+fn deliver(inner: &Hid, m: *mut c_void) -> Result<(), VzError> {
     let (tx, rx) = channel::<Option<String>>();
     let done = RcBlock::with_encoding::<_, _, _, DoneBlock>(move |e: *mut NSError| {
         // SAFETY: the error the client hands its completion, or null.
@@ -303,7 +292,7 @@ fn deliver(inner: &Inner, m: *mut c_void) -> Result<(), VzError> {
     // SAFETY: `m` is a message SimulatorKit made and frees once sent (`freeWhenDone`); the
     // queue and the block outlive the call, the block until it ran or this function returned.
     unsafe {
-        let _: () = msg_send![&*inner.hid, sendWithMessage: m, freeWhenDone: Bool::YES, completionQueue: &*inner.queue, completion: &*done];
+        let _: () = msg_send![&*inner.client, sendWithMessage: m, freeWhenDone: Bool::YES, completionQueue: &*inner.queue, completion: &*done];
     }
     match rx.recv_timeout(DELIVERY) {
         Ok(None) => Ok(()),

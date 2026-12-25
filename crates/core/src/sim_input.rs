@@ -2,7 +2,8 @@
 //! an iOS Simulator device. The left button is one finger, its position a fraction of the screen;
 //! a key is a key of the USB HID keyboard page, with Shift pressed around it where the character
 //! needs it on a US keyboard; the home and power keys are the device's home and lock buttons. A
-//! keysym with no key on that keyboard becomes nothing.
+//! keysym with no key on that keyboard becomes nothing; twin's own client refuses such text before
+//! it is sent (`keys::Keymap::can_type`).
 
 /// The left button's bit of a pointer event.
 const LEFT: u8 = 1;

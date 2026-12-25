@@ -124,6 +124,19 @@ test('type: a newline is Return and a tab is Tab', T, async (t) => {
   assertTyped(await run(['type', 'demo', text], 'key'), text)
 })
 
+test('type: text an iPhone screen has no keys for is refused before the first key', T, async (t) => {
+  const { home, rfb } = await screen(t, { name: 'twin ios' })
+  const refused = async (args, input) => {
+    const e = failsWith(await twin([...args, '--json'], { home, input }), 'unsupported')
+    assert.ok(e.message.includes('\u044f'), e.message)
+  }
+  await refused(['type', 'demo', 'a\u044f'])
+  await refused(['type', 'demo', 'a\u044f', '--cps', '50'])
+  await refused(['do', 'demo', '-'], JSON.stringify([{ type: 'ok' }, { click: [1, 1], space: 'screen' }, { type: 'a\u044f' }]))
+  await rfb.allClosed()
+  assert.deepEqual([...rfb.messages('key'), ...rfb.messages('pointer')], [])
+})
+
 test('type: Unicode characters are sent as their keysyms', T, async (t) => {
   const { run } = await screen(t)
   const text = 'é ж✓'

@@ -1,13 +1,18 @@
 //! The runner (docs/CONTRACT.md T12): the process that holds a `vz` twin's machine while it runs.
 //! It boots the machine (or restores its saved state), serves its screen over VNC on 127.0.0.1
 //! with a fresh password, serves the guest agent's vsock port as `vm/agent.sock`, writes
-//! `run.json` and the twin's endpoints, then waits: for the guest to stop, the machine to fail,
-//! or a command on `vm/control.sock` (stop, suspend, kill). Waiting is on events, never a timer.
+//! `run.json` and the twin's endpoints, then waits (`vz_loop`): for the guest to stop, the machine
+//! to fail, or a command on `vm/control.sock` (stop, suspend, kill). Waiting is on events, never a
+//! timer.
 
+use crate::run_lock::RunLock;
+use crate::view_server::Viewers;
 use crate::vm_store::{self, AGENT, CONTROL, STATE};
+use crate::vz_control::serve_control;
 pub use crate::vz_control::{Command, control};
-use crate::vz_control::{Reply, serve_control};
+use crate::vz_loop::{Ended, Msg, wait};
 use crate::vz_ready::{READY_PORT, Readiness};
+use crate::vz_view;
 use std::io::Write;
 use std::net::{Shutdown, TcpListener};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -21,8 +26,6 @@ use twin_vz::{Event, Machine};
 
 /// The vsock port the guest agent listens on (`twin guest serve --listen vsock:7000`).
 pub const AGENT_PORT: u32 = 7000;
-/// How long a guest has to shut down when asked before the plug is pulled.
-const SHUTDOWN: Duration = Duration::from_secs(90);
 
 /// How to run.
 #[derive(Clone, Debug, Default)]
@@ -58,11 +61,6 @@ pub fn parse_share(text: &str) -> Result<twin_vz::Share, Failure> {
         path,
         read_only,
     })
-}
-
-pub(crate) enum Msg {
-    Vm(Event),
-    Control(Command, Reply),
 }
 
 fn engine(e: &twin_vz::VzError) -> Failure {
@@ -141,9 +139,20 @@ pub fn run(
     opts: Options,
     ready: impl FnOnce(&RunRecord) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
-    if vm_store::running(dir).is_some() {
-        return Err(Failure::new(Code::Engine, "the machine is already running"));
-    }
+    let mut hold = RunLock::take(dir)?;
+    let ended = run_held(dir, opts, |rec| {
+        ready(rec)?;
+        hold.started();
+        Ok(())
+    });
+    ended?.tell(hold)
+}
+
+fn run_held(
+    dir: &Path,
+    opts: Options,
+    ready: impl FnOnce(&RunRecord) -> Result<(), Failure>,
+) -> Result<Ended, Failure> {
     let state = dir.join(STATE);
     if opts.fresh {
         let _ = std::fs::remove_file(&state);
@@ -186,15 +195,9 @@ pub fn run(
         if !restore {
             return Err(engine(&e));
         }
-        // A saved state that cannot be restored (its key is in the Secure Enclave, given only to
-        // an unlocked session) would stop every later start too: dropped, and the twin boots.
-        let _ = writeln!(
-            std::io::stderr(),
-            "twin: the saved state was not restored ({e}); booting instead"
-        );
-        let _ = std::fs::remove_file(&state);
+        crate::vz_unrestored::drop_state(&state, twin_vz::screen_locked(), &e)?;
         drop(machine);
-        return run(dir, opts, ready);
+        return run_held(dir, opts, ready);
     }
     machine
         .serve_screen(port, &password)
@@ -204,9 +207,13 @@ pub fn run(
         let _ = std::fs::remove_file(&state);
     }
     let screen = format!("vnc://:{password}@127.0.0.1:{port}");
-    let result = serve(dir, &machine, (tx, up), &rx, suspendable, screen, ready);
-    vm_store::clear_run(dir);
-    result
+    let viewers = Viewers::serve(
+        dir,
+        Arc::new(vz_view::computer(&machine, &bundle, &screen)?),
+    )?;
+    let ended = serve(dir, &machine, (tx, up), &rx, suspendable, screen, ready);
+    viewers.end("the twin has stopped");
+    ended
 }
 
 fn serve(
@@ -217,7 +224,7 @@ fn serve(
     suspendable: bool,
     screen: String,
     ready: impl FnOnce(&RunRecord) -> Result<(), Failure>,
-) -> Result<(), Failure> {
+) -> Result<Ended, Failure> {
     let agent: PathBuf = dir.join(AGENT);
     serve_agent(listen(&agent)?, Arc::clone(machine))?;
     serve_control(listen(&dir.join(CONTROL))?, tx, up, Msg::Control)?;
@@ -229,46 +236,5 @@ fn serve(
     };
     vm_store::write_run(dir, &rec)?;
     ready(&rec)?;
-    wait(dir, machine, rx)
-}
-
-fn wait(dir: &Path, machine: &Machine, rx: &Receiver<Msg>) -> Result<(), Failure> {
-    let Ok(msg) = rx.recv() else { return Ok(()) };
-    let (r, reply) = match msg {
-        Msg::Vm(Event::GuestStopped) => return Ok(()),
-        // Readiness goes to its own mark, never here.
-        Msg::Vm(Event::GuestReady) => return wait(dir, machine, rx),
-        Msg::Vm(Event::Failed(why)) => return Err(Failure::new(Code::Engine, why)),
-        Msg::Control(Command::Kill, reply) => (machine.stop().map_err(|e| engine(&e)), reply),
-        Msg::Control(Command::Suspend, reply) => (
-            machine
-                .suspend(&dir.join(STATE))
-                .and_then(|()| machine.stop())
-                .map_err(|e| engine(&e)),
-            reply,
-        ),
-        Msg::Control(Command::Stop, reply) => (shut_down(machine, rx), reply),
-    };
-    reply.send(r.clone());
-    r
-}
-
-/// Asks the guest to shut down and waits for it; pulls the plug after `SHUTDOWN`. The agent is
-/// asked first; the power button, which a macOS guest answers with a dialog, only without one.
-fn shut_down(machine: &Machine, rx: &Receiver<Msg>) -> Result<(), Failure> {
-    if !crate::vz_guest::ask_shutdown(machine) && machine.request_stop().is_err() {
-        return machine.stop().map_err(|e| engine(&e));
-    }
-    loop {
-        match rx.recv_timeout(SHUTDOWN) {
-            Ok(Msg::Vm(_)) => return Ok(()),
-            Ok(Msg::Control(_, reply)) => {
-                reply.send(Err(Failure::new(
-                    Code::Engine,
-                    "the machine is shutting down",
-                )));
-            }
-            Err(_) => return machine.stop().map_err(|e| engine(&e)),
-        }
-    }
+    Ok(wait(dir, &**machine, rx))
 }

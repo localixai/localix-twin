@@ -78,7 +78,7 @@ fn an_attached_twin_has_no_machine() {
         machine: None,
     };
     assert!(d.to_json(NOW).get("machine").is_none());
-    let t = table(&[d], NOW);
+    let t = table(&[Ok(d)], NOW);
     assert!(
         t.lines()
             .nth(1)
@@ -89,7 +89,7 @@ fn an_attached_twin_has_no_machine() {
 
 #[test]
 fn the_table_aligns_its_columns() {
-    let t = table(&[running()], NOW);
+    let t = table(&[Ok(running())], NOW);
     let mut lines = t.lines();
     let head = lines.next().unwrap();
     let row = lines.next().unwrap();

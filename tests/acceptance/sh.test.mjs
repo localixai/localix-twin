@@ -1,9 +1,10 @@
 // T38 sh: a command line in the twin's shell, streamed, through its agent (`twin guest serve` here).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
 import { execFileSync } from 'node:child_process'
-import { attach, closedPort, json, scope, twin, twinEnv, BIN } from './lib/proc.mjs'
+import { existsSync, rmSync } from 'node:fs'
+import { join } from 'node:path'
+import { attach, closedPort, json, scope, sleep, startProcess, twin, twinEnv, until, BIN } from './lib/proc.mjs'
 import { startGuest } from './lib/guest.mjs'
 
 const T = { timeout: 30000 }
@@ -65,10 +66,37 @@ test('sh: a command past --timeout is killed and twin exits 4 with timeout', T, 
   assert.equal(json(r).error.code, 'timeout')
 })
 
+test('sh: a program left in the background does not hold it, and lives on', T, async (t) => {
+  const { s, home } = await withAgent(t)
+  const marker = join(s.tmp(), 'marker')
+  for (const limit of [[], ['--timeout', '8000']]) {
+    const started = performance.now()
+    const r = await twin(['sh', 'demo', ...limit, '--', `echo hi; (sleep 2; echo late; echo late; touch ${marker}; sleep 5) & exit 3`], { home })
+    const took = performance.now() - started
+    assert.equal(r.code, 3, r.stderr)
+    assert.equal(r.stdout, 'hi\n')
+    assert.ok(took < 1900, `answered after ${took} ms`)
+    await until(() => existsSync(marker), 5000, 'the background program going on')
+    rmSync(marker)
+  }
+})
+
+test('sh: all a command wrote arrives when its reader is slow', T, async (t) => {
+  const { s, home } = await withAgent(t)
+  const child = startProcess(s, BIN, ['sh', 'demo', '--', 'head -c 3000000 /dev/zero'], { env: twinEnv(home) })
+  child.stdout.pause()
+  await sleep(1500)
+  let got = 0
+  child.stdout.on('data', (b) => { got += b.length })
+  child.stdout.resume()
+  const code = await new Promise((done) => child.on('close', done))
+  assert.equal(code, 0)
+  assert.equal(got, 3000000)
+})
+
 test('sh: output arrives while the command still runs', T, async (t) => {
-  const { home } = await withAgent(t)
-  const child = spawn(BIN, ['sh', 'demo', '--', 'echo first; sleep 2; echo second'], { env: twinEnv(home) })
-  t.after(() => child.kill('SIGKILL'))
+  const { s, home } = await withAgent(t)
+  const child = startProcess(s, BIN, ['sh', 'demo', '--', 'echo first; sleep 2; echo second'], { env: twinEnv(home) })
   const started = performance.now()
   const firstAt = await new Promise((done, fail) => {
     const timer = setTimeout(() => fail(new Error('no output within 1.5 s')), 1500)
@@ -82,12 +110,11 @@ test('sh: output arrives while the command still runs', T, async (t) => {
 test('sh: a host that hangs up kills the command and what it started', T, async (t) => {
   const { s, home } = await withAgent(t)
   const marker = `twin-sh-${process.pid}-${Date.now()}`
-  const child = spawn(BIN, ['sh', 'demo', '--', `sleep 30 & exec -a ${marker} sleep 31`], { env: twinEnv(home) })
+  const child = startProcess(s, BIN, ['sh', 'demo', '--', `sleep 30 & exec -a ${marker} sleep 31`], { env: twinEnv(home) })
   const alive = () => { try { return execFileSync('/usr/bin/pgrep', ['-f', marker]).toString().trim() !== '' } catch { return false } }
   for (let i = 0; i < 50 && !alive(); i++) await new Promise((r) => setTimeout(r, 100))
   assert.ok(alive(), 'the command runs')
   child.kill('SIGTERM')
   for (let i = 0; i < 50 && alive(); i++) await new Promise((r) => setTimeout(r, 100))
   assert.ok(!alive(), 'the command is gone after the host hung up')
-  void s
 })

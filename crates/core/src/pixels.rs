@@ -1,5 +1,6 @@
-//! RFB pixel formats (RFB 3.8, section 7.4). The client asks for one format, 32-bit true colour,
-//! little-endian, red at bit 16: each pixel arrives as the bytes blue, green, red, padding.
+//! RFB pixel formats (RFB 3.8, section 7.4). twin's client asks for one format, 32-bit true colour,
+//! little-endian, red at bit 16: each pixel arrives as the bytes blue, green, red, padding. A screen
+//! twin serves itself keeps its pictures so and writes them in what another client asks for.
 
 /// A pixel format as RFB carries it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -48,6 +49,43 @@ impl PixelFormat {
     #[must_use]
     pub fn bytes(&self) -> usize {
         usize::from(self.bits_per_pixel / 8).max(1)
+    }
+
+    /// Whether pictures can be written in it: true colour of 8, 16 or 32 bits, each colour within
+    /// them.
+    #[must_use]
+    pub fn writable(&self) -> bool {
+        let fits = |max: u16, shift: u8| {
+            u32::from(shift) + (16 - max.leading_zeros()) <= u32::from(self.bits_per_pixel)
+        };
+        self.true_colour
+            && matches!(self.bits_per_pixel, 8 | 16 | 32)
+            && fits(self.red_max, self.red_shift)
+            && fits(self.green_max, self.green_shift)
+            && fits(self.blue_max, self.blue_shift)
+    }
+
+    /// Appends `pixels`, in `WANTED`'s format, to `out` in this one.
+    pub fn write(&self, pixels: &[u8], out: &mut Vec<u8>) {
+        let scaled = |max: u16, shift: u8| -> Vec<u32> {
+            (0..=255u32)
+                .map(|v| ((v * u32::from(max) + 127) / 255) << (shift & 31))
+                .collect()
+        };
+        let red = scaled(self.red_max, self.red_shift);
+        let green = scaled(self.green_max, self.green_shift);
+        let blue = scaled(self.blue_max, self.blue_shift);
+        let of = |table: &[u32], v: u8| table.get(usize::from(v)).copied().unwrap_or_default();
+        let bytes = self.bytes();
+        let (pixels, _) = pixels.as_chunks::<BYTES>();
+        for &[b, g, r, _] in pixels {
+            let v = of(&red, r) | of(&green, g) | of(&blue, b);
+            if self.big_endian {
+                out.extend_from_slice(v.to_be_bytes().get(BYTES - bytes..).unwrap_or_default());
+            } else {
+                out.extend_from_slice(v.to_le_bytes().get(..bytes).unwrap_or_default());
+            }
+        }
     }
 
     /// The 16 bytes of the format on the wire.

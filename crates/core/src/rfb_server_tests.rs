@@ -1,9 +1,8 @@
-//! Tests of the server's side: what twin's own client sends reads back, split anywhere, and what
-//! the server writes reads in twin's own client.
+//! Tests of the server's side: what a client sends reads back, split anywhere, of the version it
+//! speaks.
 
-use super::{Incoming, Reader, Rect, resize, server_init, update};
+use super::{Incoming, Reader, Version};
 use crate::pixels::WANTED;
-use crate::rfb_reader::{self, Event};
 use crate::rfb_wire::{self, ENCODINGS, Parse};
 
 fn client_bytes() -> Vec<u8> {
@@ -47,7 +46,7 @@ fn twins_client_reads_whole_and_split_anywhere() {
     assert_eq!(
         whole,
         [
-            Incoming::Version,
+            Incoming::Version(Version::V38),
             Incoming::Security,
             Incoming::Response([9; 16]),
             Incoming::Init,
@@ -72,56 +71,42 @@ fn twins_client_reads_whole_and_split_anywhere() {
     }
 }
 
+/// macOS's Screen Sharing says 3.3 to a server that is not a Mac, and that version has no choice of
+/// security: the server names the type and its challenge follows, then the client's answer.
 #[test]
-fn an_old_client_or_another_security_type_is_refused() {
-    assert!(Reader::new().next(b"RFB 003.003\n").is_err());
+fn a_client_of_3_3_is_told_the_security_type_and_answers_the_challenge_next() {
+    let mut b = b"RFB 003.003\n".to_vec();
+    b.extend([9u8; 16]);
+    b.push(1);
+    let read = [
+        Incoming::Version(Version::V33),
+        Incoming::Response([9; 16]),
+        Incoming::Init,
+    ];
+    for step in [1, 5, b.len()] {
+        assert_eq!(read_all(&b, step), read, "split every {step} bytes");
+    }
+    assert_eq!(Version::V33.security(), [0, 0, 0, 2]);
+    assert_eq!(Version::V33.refused(), [0, 0, 0, 1], "3.3 has no reason");
+    assert_eq!(Version::V37.security(), [1, 2]);
+    assert_eq!(Version::V37.refused().len(), 4);
+    assert!(Version::V38.refused().ends_with(b"wrong password"));
+}
+
+#[test]
+fn a_version_unknown_to_the_protocol_is_3_3_and_another_protocol_is_refused() {
+    let read = |v: &[u8; 12]| Reader::new().next(v);
+    for (said, version) in [
+        (b"RFB 003.005\n", Version::V33),
+        (b"RFB 003.007\n", Version::V37),
+        (b"RFB 003.889\n", Version::V38),
+    ] {
+        let expected = Parse::Done(Incoming::Version(version), 12);
+        assert_eq!(read(said).unwrap(), expected);
+    }
+    assert!(read(b"RFB 004.000\n").is_err());
+    assert!(read(b"GET / HTTP/1").is_err());
     let mut r = Reader::new();
     r.next(b"RFB 003.008\n").unwrap();
     assert!(r.next(&[1]).is_err(), "no authentication is not offered");
-}
-
-#[test]
-fn the_init_reads_in_twins_client() {
-    let b = server_init(1080, 2400, "twin android");
-    let Parse::Done(init, n) = rfb_wire::server_init(&b) else {
-        panic!()
-    };
-    assert_eq!((init.width, init.height, n), (1080, 2400, b.len()));
-    assert_eq!((init.format, init.name.as_str()), (WANTED, "twin android"));
-}
-
-#[test]
-fn an_update_reads_in_twins_client() {
-    let px: Vec<u8> = (0..48u8).collect();
-    let r = Rect {
-        x: 1,
-        y: 1,
-        w: 2,
-        h: 2,
-    };
-    let b = update(&px, 4, &[r]);
-    let mut c = rfb_reader::Reader::default();
-    let Parse::Done(Event::UpdateStart, n) = c.next(&b, 4).unwrap() else {
-        panic!()
-    };
-    let Parse::Done(Event::Raw { x, y, w, h, data }, _) = c.next(&b[n..], 4).unwrap() else {
-        panic!()
-    };
-    assert_eq!((x, y, w, h), (1, 1, 2, 2));
-    assert_eq!(data, [&px[20..28], &px[36..44]].concat());
-    let s = resize(10, 20);
-    let mut c = rfb_reader::Reader::default();
-    let Parse::Done(_, n) = c.next(&s, 4).unwrap() else {
-        panic!()
-    };
-    assert_eq!(
-        c.next(&s[n..], 4).unwrap(),
-        Parse::Done(
-            Event::DesktopSize {
-                width: 10,
-                height: 20
-            },
-            12
-        )
-    );
 }

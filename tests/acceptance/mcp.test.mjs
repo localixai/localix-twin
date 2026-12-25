@@ -88,6 +88,24 @@ test('mcp: tools/list names every tool, each with a JSON Schema for its input', 
   }
 })
 
+test('mcp: every tool says whether it only reads and whether it may destroy', T, async (t) => {
+  const { mcp } = await server(t)
+  const tools = (await mcp.request('tools/list', {})).result?.tools ?? []
+  for (const { name, annotations: a } of tools) {
+    assert.equal(typeof a?.readOnlyHint, 'boolean', `${name} says readOnlyHint`)
+    assert.equal(typeof a.destructiveHint, 'boolean', `${name} says destructiveHint`)
+    assert.ok(!(a.readOnlyHint && a.destructiveHint), `${name} is not both`)
+  }
+  const reads = tools.filter((x) => x.annotations.readOnlyHint).map((x) => x.name).sort()
+  assert.deepEqual(reads, ['twin_images', 'twin_list', 'twin_permissions', 'twin_record_status', 'twin_screenshot', 'twin_show', 'twin_wait'])
+  for (const name of ['twin_rm', 'twin_put', 'twin_get', 'twin_do', 'twin_style', 'twin_exec', 'twin_record_camera', 'twin_record_sheet']) {
+    assert.equal(tools.find((x) => x.name === name).annotations.destructiveHint, true, name)
+  }
+  for (const name of ['twin_do', 'twin_style']) {
+    assert.match(tools.find((x) => x.name === name).description, /this Mac/, `${name} says it uses this Mac's files`)
+  }
+})
+
 test('mcp: tool arguments are the commands\' arguments in camelCase', T, async (t) => {
   const { mcp } = await server(t)
   const tools = Object.fromEntries(((await mcp.request('tools/list', {})).result?.tools ?? []).map((x) => [x.name, x]))
@@ -105,7 +123,7 @@ test('mcp: tool arguments are the commands\' arguments in camelCase', T, async (
     twin_exec: ['name', 'argv', 'timeout', 'cwd'],
     twin_put: ['name', 'local', 'remote'],
     twin_get: ['name', 'remote', 'local'],
-    twin_up: ['name'],
+    twin_up: ['name', 'fresh', 'wait', 'timeout'],
     twin_down: ['name'],
   }
   for (const [tool, props] of Object.entries(want)) {
@@ -219,6 +237,20 @@ test('mcp-tools: twin_exec, twin_put and twin_get go through the agent', T, asyn
   assert.ok(readFileSync(join(dir, 'c.bin')).equals(data))
 })
 
+test('mcp-tools: twin_style with apply false plans for the twin\'s own OS, unless os names another', T, async (t) => {
+  const { mcp } = await server(t, async (s, home) => {
+    await attach(home, 'box', `vnc://127.0.0.1:${await closedPort()}`, { os: 'linux' })
+  })
+  const plan = async (args) => JSON.parse(texts(await mcp.callOk('twin_style', { name: 'box', apply: false, profile: { appearance: 'dark' }, ...args })))
+  assert.equal((await plan({})).os, 'linux')
+  assert.equal((await plan({ os: 'macos' })).os, 'macos')
+  const accent = await mcp.call('twin_style', { name: 'box', apply: false, profile: { accent: 'blue' } })
+  assert.equal(accent.isError, true)
+  assert.match(texts(accent), /unsupported/)
+  const ghost = await mcp.call('twin_style', { name: 'ghost', apply: false, profile: {} })
+  assert.match(texts(ghost), /not_found/)
+})
+
 test('mcp-tools: a failing tool answers isError with its code, and the connection lives on', T, async (t) => {
   const { mcp } = await server(t)
   const res = await mcp.call('twin_screenshot', { name: 'ghost' })
@@ -229,4 +261,20 @@ test('mcp-tools: a failing tool answers isError with its code, and the connectio
   const r = await mcp.request('ping')
   assert.deepEqual(r.result, {})
   assert.equal(mcp.child.exitCode, null, 'still running')
+})
+
+test('mcp-tools: twin_exec gives the output once, and the middle of a long one is left out', T, async (t) => {
+  const { mcp } = await server(t, async (s, home) => {
+    const g = await startGuest(s, s.tmp())
+    await attach(home, 'box', `vnc://127.0.0.1:${await closedPort()}`, { agent: g.url })
+  })
+  const res = await mcp.callOk('twin_exec', { name: 'box', argv: ['/bin/sh', '-c', 'echo start-of-it; head -c 200000 /dev/zero | tr "\\0" x; echo; echo end-of-it'] })
+  const out = texts(res)
+  assert.equal(out.match(/start-of-it/g).length, 1, 'the output once')
+  assert.match(out, /end-of-it/)
+  assert.ok(out.length < 40000, `${out.length} characters`)
+  assert.match(out, /\[\.\.\. \d+ bytes left out \.\.\.\]/)
+  assert.match(out, /into a file/, 'how to get the rest')
+  const short = texts(await mcp.callOk('twin_exec', { name: 'box', argv: ['/bin/sh', '-c', 'printf done; printf oops >&2'] }))
+  assert.match(short, /--- stdout\ndone\n--- stderr\noops$/, 'whole, each stream under its own heading')
 })

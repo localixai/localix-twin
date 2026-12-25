@@ -51,3 +51,25 @@ fn short_input_asks_for_the_rest() {
     assert_eq!(r.next(&b[4..10], 4).unwrap(), Parse::Need(12));
     assert_eq!(r.next(&b[4..18], 4).unwrap(), Parse::Need(20));
 }
+
+#[test]
+fn a_cut_text_is_let_go_as_it_comes_whatever_its_length() {
+    let mut r = Reader::default();
+    let endless = [3, 0, 0, 0, 0xff, 0xff, 0xff, 0xff];
+    let other = |n| Parse::Done(Event::Other, n);
+    assert_eq!(r.next(&endless[..5], 4).unwrap(), Parse::Need(8));
+    assert_eq!(r.next(&endless, 4).unwrap(), other(8));
+    assert_eq!(r.next(&[], 4).unwrap(), Parse::Need(1));
+    assert_eq!(r.next(&[0; 1000], 4).unwrap(), other(1000));
+}
+
+#[test]
+fn a_rectangle_larger_than_any_screen_is_refused_before_its_pixels() {
+    for encoding in [0i32, -223, -308] {
+        let mut b = vec![0, 0, 0, 0, 0xff, 0xff, 0xff, 0xff];
+        b.extend_from_slice(&encoding.to_be_bytes());
+        let mut r = Reader::default();
+        r.next(&[0, 0, 0, 1], 4).unwrap();
+        assert!(r.next(&b, 4).is_err(), "encoding {encoding}");
+    }
+}

@@ -6,7 +6,8 @@ description: See and drive a twin (a virtual or remote machine reached over VNC)
 # Drive a twin
 
 A twin is a machine you can see and steer without touching the person's own screen. The tools
-are `twin_*` from the `twin` server of this plugin, and the same as the `twin` command line.
+are `twin_*` from the `twin` server of this plugin, one for each `twin` command you need. There is
+none for making an image or for sharing a folder of the Mac: those are commands for a terminal.
 
 ## The loop
 
@@ -56,10 +57,17 @@ from elsewhere.
    preset, zoom, shape or part; the recording never changes. `twin_record_sheet` shows a video's
    frames in one picture. The `record-a-demo` skill has the whole recipe and step templates.
 
+## When the person wants to use it themselves
+
+`twin open <name>` in a shell of their Mac opens the twin's screen in a window, for their own mouse
+and keyboard; it starts a stopped twin first. Open it only when they ask: it comes up over their
+work. You can keep working beside it, but you share one pointer, so let them finish.
+
 ## When you are done
 
-`twin_down` stops a twin you started, `twin_rm`
-throws away one you made for the task. Leave the person's own twins as you found them. A Mac runs
+`twin_down` stops a twin you started, `twin_rm` throws away one you made. Name a twin you make
+after its task (`checkout-test`, not `test-1`) and remove only those names: `twin_list` does not say
+who made a twin. Leave the person's own twins as you found them. A Mac runs
 at most two macOS virtual machines at once (Linux, Android and iPhone twins do not count): when
 `twin_up` says the limit is reached, `twin_list` shows which of yours run. `twin_down` with
 `how: "suspend"` saves a running macOS or Android twin, and the next `twin_up` resumes it in

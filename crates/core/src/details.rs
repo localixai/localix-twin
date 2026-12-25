@@ -5,6 +5,7 @@
 //! `twin show`. Times are seconds since the Unix epoch, handed in, as the core reads no clock.
 
 use crate::record::Record;
+use crate::units::{bytes, date, mib, span};
 use serde_json::{Map, Value, json};
 
 /// A disk image: what it may grow to and the blocks the host gives it. A copy-on-write clone
@@ -58,6 +59,37 @@ pub struct Details {
     pub state: &'static str,
     /// The machine, when its engine runs one on this Mac.
     pub machine: Option<Machine>,
+}
+
+/// A twin whose record cannot be read, so nothing but its folder's name and the reason is known.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Broken {
+    /// Its folder's name.
+    pub name: String,
+    /// Why the record cannot be read.
+    pub why: String,
+}
+
+impl Broken {
+    /// The JSON `list` gives in its place: `name`, `state` `unknown` and `error`.
+    #[must_use]
+    pub fn to_json(&self) -> Value {
+        json!({ "name": self.name, "state": "unknown", "error": self.why })
+    }
+}
+
+/// One row of `twin list`.
+pub type Row = Result<Details, Broken>;
+
+/// The JSON array `list` gives.
+#[must_use]
+pub fn list_json(all: &[Row], now: u64) -> Value {
+    all.iter()
+        .map(|row| match row {
+            Ok(d) => d.to_json(now),
+            Err(broken) => broken.to_json(),
+        })
+        .collect()
 }
 
 impl Details {
@@ -187,29 +219,23 @@ fn machine_json(m: &Machine, now: u64) -> Value {
     Value::Object(o)
 }
 
-/// `twin list`'s table: a header, then a row a twin, columns aligned; `-` where a fact is unknown.
+/// `twin list`'s table: a header, then a row a twin, columns aligned; `-` where a fact is unknown,
+/// and after the row of a twin that cannot be read, the reason.
 #[must_use]
-pub fn table(all: &[Details], now: u64) -> String {
+pub fn table(all: &[Row], now: u64) -> String {
     let head = [
         "NAME", "STATE", "ENGINE", "OS", "IMAGE", "CPUS", "MEMORY", "DISK", "IP", "UP",
     ];
     let mut rows = vec![head.map(str::to_owned).to_vec()];
-    for d in all {
-        let m = d.machine.as_ref();
-        let or = |v: Option<String>| v.unwrap_or_else(|| "-".into());
-        rows.push(vec![
-            d.record.name.to_string(),
-            state_text(d),
-            d.record.engine.as_str().to_owned(),
-            d.record.os.as_str().to_owned(),
-            or(m.and_then(|m| m.image.clone())),
-            or(m.map(|m| m.cpus.to_string())),
-            or(m.map(|m| mib(m.memory_mib))),
-            or(m.and_then(|m| m.disk).map(|d| bytes(d.size))),
-            or(m.and_then(|m| m.ip.clone())),
-            or(m.and_then(|m| m.started)
-                .map(|s| span(now.saturating_sub(s)))),
-        ]);
+    for row in all {
+        rows.push(match row {
+            Ok(d) => cells(d, now),
+            Err(broken) => {
+                let mut row = vec![broken.name.clone(), "unknown".into()];
+                row.resize(head.len(), "-".into());
+                row
+            }
+        });
     }
     let widths: Vec<usize> = (0..head.len())
         .map(|c| {
@@ -219,18 +245,42 @@ pub fn table(all: &[Details], now: u64) -> String {
                 .unwrap_or(0)
         })
         .collect();
+    let why = std::iter::once(None).chain(all.iter().map(|row| row.as_ref().err()));
     rows.iter()
-        .map(|r| {
-            r.iter()
+        .zip(why)
+        .map(|(r, broken)| {
+            let line = r
+                .iter()
                 .zip(&widths)
                 .map(|(s, w)| format!("{s:<w$}"))
                 .collect::<Vec<_>>()
-                .join("  ")
-                .trim_end()
-                .to_owned()
+                .join("  ");
+            match broken {
+                Some(b) => format!("{line}  {}", b.why),
+                None => line.trim_end().to_owned(),
+            }
         })
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+/// The cells of a twin's row, in the table's order.
+fn cells(d: &Details, now: u64) -> Vec<String> {
+    let m = d.machine.as_ref();
+    let or = |v: Option<String>| v.unwrap_or_else(|| "-".into());
+    vec![
+        d.record.name.to_string(),
+        state_text(d),
+        d.record.engine.as_str().to_owned(),
+        d.record.os.as_str().to_owned(),
+        or(m.and_then(|m| m.image.clone())),
+        or(m.map(|m| m.cpus.to_string())),
+        or(m.map(|m| mib(m.memory_mib))),
+        or(m.and_then(|m| m.disk).map(|d| bytes(d.size))),
+        or(m.and_then(|m| m.ip.clone())),
+        or(m.and_then(|m| m.started)
+            .map(|s| span(now.saturating_sub(s)))),
+    ]
 }
 
 /// The address the host's DHCP server gave the card `mac`, from the text of its leases file
@@ -256,63 +306,6 @@ pub fn lease_ip(leases: &str, mac: &str) -> Option<String> {
         }
     }
     None
-}
-
-/// `8 GiB`, `4.5 GiB`, `512 MiB`.
-fn mib(m: u64) -> String {
-    if m >= 1024 {
-        gib(m * 1024 * 1024)
-    } else {
-        format!("{m} MiB")
-    }
-}
-
-/// `21.3 GiB`, `640 MiB`.
-fn bytes(b: u64) -> String {
-    if b >= 1 << 30 {
-        gib(b)
-    } else {
-        format!("{} MiB", b >> 20)
-    }
-}
-
-fn gib(b: u64) -> String {
-    let tenths = (b * 10 + (1 << 29)) >> 30;
-    if tenths.is_multiple_of(10) {
-        format!("{} GiB", tenths / 10)
-    } else {
-        format!("{}.{} GiB", tenths / 10, tenths % 10)
-    }
-}
-
-/// `45s`, `12m 03s`, `2h 05m`, `3d 4h`.
-fn span(s: u64) -> String {
-    match s {
-        0..60 => format!("{s}s"),
-        60..3600 => format!("{}m {:02}s", s / 60, s % 60),
-        3600..86_400 => format!("{}h {:02}m", s / 3600, s % 3600 / 60),
-        _ => format!("{}d {}h", s / 86_400, s % 86_400 / 3600),
-    }
-}
-
-/// `2026-12-02 14:05 UTC` from seconds since the epoch.
-fn date(t: u64) -> String {
-    let (days, rest) = (t / 86_400, t % 86_400);
-    // Days to a civil date, after Howard Hinnant's algorithm.
-    let z = days + 719_468;
-    let era = z / 146_097;
-    let doe = z % 146_097;
-    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let d = doy - (153 * mp + 2) / 5 + 1;
-    let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    let y = yoe + era * 400 + u64::from(m <= 2);
-    format!(
-        "{y}-{m:02}-{d:02} {:02}:{:02} UTC",
-        rest / 3600,
-        rest % 3600 / 60
-    )
 }
 
 #[cfg(test)]

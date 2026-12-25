@@ -5,13 +5,14 @@
 //! `twins_linux_prepare` makes it ready.
 
 use crate::disk_qcow2;
+use crate::image_making::Hold;
 use crate::twins::Twins;
 use crate::twins_install::download;
 use crate::vm_store::{self, DISK, SEED, VM_JSON};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use twin_core::bundle::{Bundle, DisplaySize};
+use twin_core::bundle::{Bundle, INSTALL_CPUS, INSTALL_MEMORY_MIB, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::linux_image::{self, CloudImage, SEED_LABEL, UBUNTU};
 
@@ -21,14 +22,12 @@ const SEED_SH: &str = include_str!("../../../images/linux/seed.sh");
 /// What a new Linux image is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LinuxInstall {
-    /// The disk's size in GiB (a sparse file: it takes only what the guest writes).
-    pub disk_gib: u64,
-    /// Virtual CPUs.
-    pub cpus: u32,
-    /// Memory in MiB.
-    pub memory_mib: u64,
-    /// The display; [`DisplaySize::LINUX`] when none.
-    pub display: Option<DisplaySize>,
+    /// The disk's size in GiB (a sparse file: it takes only what the guest writes);
+    /// [`linux_image::DEFAULT_DISK_GIB`] when none.
+    pub disk_gib: Option<u64>,
+    /// Virtual CPUs, memory and display; [`INSTALL_CPUS`], [`INSTALL_MEMORY_MIB`] and
+    /// [`DisplaySize::LINUX`](twin_core::bundle::DisplaySize::LINUX) when none.
+    pub size: Size,
     /// The agent to put in (`linux-arm64`); found beside this `twin` when none (T54).
     pub agent: Option<String>,
 }
@@ -57,10 +56,16 @@ fn run(program: &str, args: &[&std::ffi::OsStr]) -> Result<String, Failure> {
 fn cloud_image(cache: &Path, image: &CloudImage, say: &dyn Fn(&str)) -> Result<PathBuf, Failure> {
     let dir = cache.join("linux");
     fs::create_dir_all(&dir).map_err(|e| engine("cannot make the cache", e))?;
+    let hold = Hold::take(
+        &dir,
+        ".lock",
+        "another command downloads the Linux image: waiting for it",
+        &mut |l| say(l),
+    )?;
     let file = dir.join(image.file);
     if !file.is_file() {
         say(&format!("downloading {}", image.name));
-        download(image.url, &file, say)?;
+        download(image.url, &file, &hold, say)?;
     }
     let sum = run(
         "/usr/bin/shasum",
@@ -86,10 +91,8 @@ impl LinuxInstall {
     #[must_use]
     pub fn standard(agent: Option<String>) -> Self {
         Self {
-            disk_gib: linux_image::DEFAULT_DISK_GIB,
-            cpus: 4,
-            memory_mib: 4096,
-            display: None,
+            disk_gib: None,
+            size: Size::default(),
             agent,
         }
     }
@@ -128,41 +131,33 @@ fn seed_disk(dir: &Path, image: &str, agent: &Path) -> Result<(), Failure> {
 
 impl Twins {
     /// Makes the bare Linux image `name`: the cloud image's disk, `vm.json` and the seed disk.
-    /// It appears only once whole.
+    /// It appears only once whole, marked when it is only `on_the_way` to a ready one.
     ///
     /// # Errors
     /// `exists`, `engine` for a download, a digest, the disk or the seed.
-    pub fn image_install_linux_bare(
-        &self,
+    pub(crate) fn image_install_linux_bare(
+        &mut self,
         name: &str,
         how: &LinuxInstall,
+        on_the_way: bool,
         say: &dyn Fn(&str),
     ) -> Result<Bundle, Failure> {
-        let to = self.store.images().join(name);
-        if to.exists() {
-            return Err(Failure::new(Code::Exists, format!("image {name} exists")));
-        }
+        let (_making, to) = self.making_new(name, &mut |l| say(l))?;
         // Found before the download, so a missing agent costs no 230 MB.
         let agent = crate::guest_bin::linux_agent(how.agent.as_deref())?;
         let source = cloud_image(&self.store.cache(), &UBUNTU, say)?;
         let bundle = Bundle::for_linux(
             vm_store::random_mac()?,
-            how.cpus,
-            how.memory_mib,
-            how.display,
+            how.size.cpus.unwrap_or(INSTALL_CPUS),
+            how.size.memory_mib.unwrap_or(INSTALL_MEMORY_MIB),
+            how.size.display,
         );
-        let tmp = self.store.images().join(format!(".installing-{name}"));
-        let _ = fs::remove_dir_all(&tmp);
-        let made = (|| {
-            fs::create_dir_all(&tmp).map_err(|e| engine("cannot make the image's folder", e))?;
-            disk_qcow2::to_raw(&source, &tmp.join(DISK), how.disk_gib << 30, say)?;
-            seed_disk(&tmp, name, &agent)?;
-            crate::store::write_atomic(&tmp.join(VM_JSON), bundle.to_json().as_bytes())?;
-            fs::rename(&tmp, &to).map_err(|e| engine("cannot put the image in place", e))
-        })();
-        if made.is_err() {
-            let _ = fs::remove_dir_all(&tmp);
-        }
-        made.map(|()| bundle)
+        let disk_gib = how.disk_gib.unwrap_or(linux_image::DEFAULT_DISK_GIB);
+        self.grow(&to, on_the_way.then_some(""), |tmp| {
+            disk_qcow2::to_raw(&source, &tmp.join(DISK), disk_gib << 30, say)?;
+            seed_disk(tmp, name, &agent)?;
+            crate::store::write_atomic(&tmp.join(VM_JSON), bundle.to_json().as_bytes())
+        })?;
+        Ok(bundle)
     }
 }

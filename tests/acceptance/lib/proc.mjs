@@ -3,7 +3,7 @@
 import { spawn } from 'node:child_process'
 import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { createServer } from 'node:net'
-import { tmpdir } from 'node:os'
+import { constants, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -15,10 +15,44 @@ export const ROOT = process.env.TWIN_REPO ? resolve(process.env.TWIN_REPO) : res
 // TWIN_TEST_BIN is set by the score scripts only when the build failed, so no stale binary scores.
 export const BIN = process.env.TWIN_TEST_BIN ?? join(ROOT, 'target', 'release', 'twin')
 
+// What is running now: the cases' cleanups, and the processes started here.
+const cleanups = new Set()
+const running = new Set()
+
+// Nothing started here outlives this process, however it ends short of SIGKILL.
+process.on('exit', () => {
+  for (const child of running) child.kill('SIGKILL')
+})
+
+// An interrupted run (lib/run.mjs) skips the cases' own `after` hooks, so the open cases are cleaned
+// up here: they alone know of processes in other groups, such as a twin's runner.
+let interrupted = false
+async function interrupt(signal) {
+  if (interrupted) return
+  interrupted = true
+  await Promise.all([...cleanups].map((clean) => clean()))
+  process.exit(128 + constants.signals[signal])
+}
+for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(signal, interrupt)
+// A file whose runner is gone learns it from a write. Unhandled, that error ends the process without
+// its `exit` event, and what it started lives on.
+process.stdout.on('error', () => interrupt('SIGPIPE'))
+
+function start(command, args, options) {
+  const child = spawn(command, args, { ...options, stdio: ['pipe', 'pipe', 'pipe'] })
+  running.add(child)
+  child.on('error', () => running.delete(child))
+  child.on('exit', () => running.delete(child))
+  child.stdin.on('error', () => {})
+  return child
+}
+
 // Collects what a case started and stops it after the case, pass or fail.
 export function scope(t) {
+  if (interrupted) throw new Error('the run was interrupted')
   const undo = []
-  t.after(async () => {
+  let cleaned
+  const clean = () => (cleaned ??= (async () => {
     for (const fn of undo.reverse()) {
       try {
         await fn()
@@ -26,7 +60,10 @@ export function scope(t) {
         // cleanup is best effort
       }
     }
-  })
+    cleanups.delete(clean)
+  })())
+  cleanups.add(clean)
+  t.after(clean)
   return {
     defer(fn) {
       undo.push(fn)
@@ -60,7 +97,7 @@ export function runProcess(command, args, { env, input, timeout = 20000, cwd } =
     const started = performance.now()
     let child
     try {
-      child = spawn(command, args, { env: env ?? process.env, cwd, stdio: ['pipe', 'pipe', 'pipe'] })
+      child = start(command, args, { env: env ?? process.env, cwd })
     } catch (error) {
       done({ code: null, signal: null, stdout: '', stderr: String(error), ms: 0, error, pid: undefined })
       return
@@ -74,7 +111,6 @@ export function runProcess(command, args, { env, input, timeout = 20000, cwd } =
     }, timeout)
     child.stdout.on('data', (b) => out.push(b))
     child.stderr.on('data', (b) => err.push(b))
-    child.stdin.on('error', () => {})
     let failed
     child.on('error', (error) => {
       failed = error
@@ -162,9 +198,7 @@ export async function until(check, timeout = 5000, what = 'condition') {
 
 // Starts a long-running process; it is killed when the case ends.
 export function startProcess(s, command, args, { env, cwd } = {}) {
-  const child = spawn(command, args, { env: env ?? process.env, cwd, stdio: ['pipe', 'pipe', 'pipe'] })
-  child.on('error', () => {})
-  child.stdin.on('error', () => {})
+  const child = start(command, args, { env: env ?? process.env, cwd })
   const stdout = []
   const stderr = []
   child.stdout.on('data', (b) => stdout.push(b))

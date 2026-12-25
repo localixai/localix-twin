@@ -1,17 +1,17 @@
 //! VM bundles on disk (docs/CONTRACT.md T12): a folder of `vm.json`, `disk.img` and `aux.img`, and
-//! `run.json` while a runner holds it. A twin of the `vz` engine keeps its bundle in `vm/` of its
+//! `run.json` while a runner holds it (`run_lock`). A twin of the `vz` engine keeps its bundle in `vm/` of its
 //! folder; images are bundles under `images/`. Bundles are made in a hidden folder and renamed into
 //! place, and their files are APFS clones: a clone is instant and shares every block until written.
 //! A clone keeps its source's machine identifier (macOS in the guest is bound to it) and gets a new
 //! MAC address; clones of one image run side by side.
 
-use crate::store::write_atomic;
+use crate::run_lock;
+use crate::store::{read_private, write_atomic, write_private};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use nix::sys::signal::kill;
-use nix::unistd::Pid;
 use std::fs;
 use std::io::Read;
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use twin_core::bundle::{Bundle, Platform, RunRecord, Size};
 use twin_core::code::{Code, Failure};
@@ -130,14 +130,25 @@ pub fn make(dir: &Path, bundle: &Bundle, files: &[(PathBuf, &str)]) -> Result<()
 /// Clones the bundle at `from` to `to` with a new identity, at `size` where it names one.
 ///
 /// # Errors
-/// `not_found`, `engine` while `from` runs or when cloning fails, `exists`, `usage` for a size
-/// below the least.
+/// `not_found`, `engine` while `from` runs or is suspended or when cloning fails, `exists`, `usage`
+/// for a size below the least.
 pub fn clone(from: &Path, to: &Path, size: Size) -> Result<Bundle, Failure> {
     let b = read(from)?;
-    if running(from).is_some() {
+    if held(from) {
         return Err(Failure::new(
             Code::Engine,
             format!("{} is running: stop it to clone it", from.display()),
+        ));
+    }
+    // Its disk is as the save left it: what the guest had not written yet is in the saved memory
+    // alone, which a clone does not take.
+    if from.join(STATE).exists() {
+        return Err(Failure::new(
+            Code::Engine,
+            format!(
+                "{} is suspended: `twin up` it and stop it to clone it",
+                from.display()
+            ),
         ));
     }
     // The machine identifier stays: the guest's macOS is bound to it. Only the MAC is new.
@@ -184,12 +195,23 @@ pub fn import_tart(from: &Path, to: &Path, size: Size) -> Result<Bundle, Failure
     Ok(b)
 }
 
-/// The live runner's record, if a runner holds the bundle.
+/// The live runner's record, if a runner holds the bundle and its machine runs.
 #[must_use]
 pub fn running(dir: &Path) -> Option<RunRecord> {
-    let text = fs::read_to_string(dir.join(RUN_JSON)).ok()?;
+    // Before the record is read: what the holder of the lock wrote, never what one before it left.
+    let held = run_lock::is_held(dir);
+    let text = read_private(&dir.join(RUN_JSON)).ok()?;
     let rec = RunRecord::from_json(&text).ok()?;
-    kill(Pid::from_raw(rec.pid), None).is_ok().then_some(rec)
+    (held || run_lock::is_older_runner(dir, rec.pid)).then_some(rec)
+}
+
+/// Whether a runner holds the bundle in `dir`: one that still starts its machine included, and one
+/// of an older `twin` whose record this version cannot read, as its control socket answers then.
+#[must_use]
+pub fn held(dir: &Path) -> bool {
+    run_lock::is_held(dir)
+        || running(dir).is_some()
+        || UnixStream::connect(dir.join(CONTROL)).is_ok()
 }
 
 /// Writes the runner's record.
@@ -197,7 +219,7 @@ pub fn running(dir: &Path) -> Option<RunRecord> {
 /// # Errors
 /// `engine` when it cannot be written.
 pub fn write_run(dir: &Path, rec: &RunRecord) -> Result<(), Failure> {
-    write_atomic(&dir.join(RUN_JSON), rec.to_json().as_bytes())
+    write_private(&dir.join(RUN_JSON), rec.to_json().as_bytes())
 }
 
 /// Forgets the runner's record and its sockets.
@@ -251,3 +273,7 @@ pub fn machine_spec(
         suspendable,
     })
 }
+
+#[cfg(test)]
+#[path = "vm_store_tests.rs"]
+mod tests;

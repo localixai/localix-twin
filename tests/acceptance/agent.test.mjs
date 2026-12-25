@@ -32,7 +32,7 @@ test('agent: ping answers os, arch, version and protocol under the request\'s id
   assert.equal(typeof r.arch, 'string')
   assert.ok(r.arch.length > 0)
   assert.equal(typeof r.version, 'string')
-  assert.equal(r.protocol, 2, 'T53: the agent says what it can do')
+  assert.equal(r.protocol, 3, 'T53: the agent says what it can do')
   const named = await c.request({ id: 'abc-7', op: 'ping' })
   assert.equal(named.id, 'abc-7', 'a string id is echoed')
 })
@@ -107,6 +107,59 @@ test('agent: a timeout kills the program and answers timeout', T, async (t) => {
   assert.ok(took < 1600, `answered after ${took} ms`)
   await sleep(2600)
   assert.ok(!existsSync(marker), 'the program was killed before it finished')
+})
+
+test('agent: a program left in the background does not hold exec, and lives on', T, async (t) => {
+  const { s, c } = await agent(t)
+  const marker = join(s.tmp(), 'marker')
+  for (const [id, timeoutMs] of [[14, 5000], [15, undefined]]) {
+    const started = performance.now()
+    // It writes after the answer: a closed pipe would end it before the marker.
+    const r = await c.request({ id, op: 'exec', argv: ['/bin/sh', '-c', `echo hi; (sleep 2; echo late; echo late; touch ${marker}${id}; sleep 4) & exit 3`], timeoutMs }, 10000)
+    const took = performance.now() - started
+    assert.equal(r.exit, 3, JSON.stringify(r))
+    assert.equal(r.stdout, 'hi\n')
+    assert.ok(took < 1800, `answered after ${took} ms`)
+    await until(() => existsSync(`${marker}${id}`), 5000, 'the background program going on')
+  }
+  // One that never stops writing: up to a mebibyte of its output is read past the grace, seconds of
+  // it on a busy machine, so its own end comes well after.
+  const started = performance.now()
+  const { stdout } = await c.request({ id: 16, op: 'exec', argv: ['/bin/sh', '-c', '(while :; do echo y; done) & sleep 0.2; pid=$!; (sleep 9; kill $pid) >/dev/null 2>&1 &'] }, 12000)
+  const took = performance.now() - started
+  assert.ok(stdout.startsWith('y\n'))
+  assert.ok(took < 6000, `one that never stops writing holds nothing either: answered after ${took} ms`)
+})
+
+test('agent: a deadline inside the grace answers the exit, not a timeout', T, async (t) => {
+  const { c } = await agent(t)
+  const started = performance.now()
+  const r = await c.request({ id: 17, op: 'exec', argv: ['/bin/sh', '-c', 'echo hi; sleep 5 &'], timeoutMs: 300 }, 10000)
+  assert.equal(r.exit, 0, JSON.stringify(r))
+  assert.ok(performance.now() - started < 1500)
+})
+
+test('agent: a web page that posts to its TCP port gets nothing run', T, async (t) => {
+  const { s, g, home } = await agent(t)
+  const marker = join(home, 'marker')
+  const page = await connectAgent(s, g.url)
+  const closed = new Promise((done) => page.socket.on('close', () => done(true)))
+  const body = `${JSON.stringify({ id: 1, op: 'exec', argv: ['/usr/bin/touch', marker] })}\n`
+  page.write(`POST / HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: text/plain\r\nContent-Length: ${body.length}\r\n\r\n${body}`)
+  assert.ok(await Promise.race([closed, sleep(3000).then(() => false)]), 'the connection is closed')
+  await sleep(300)
+  assert.ok(!existsSync(marker), 'the body was not run')
+  for (const first of ['[1]\n', '\n', '"x"\n']) {
+    const odd = await connectAgent(s, g.url)
+    const gone = new Promise((done) => odd.socket.on('close', () => done(true)))
+    odd.write(first)
+    assert.ok(await Promise.race([gone, sleep(3000).then(() => false)]), `closed after ${JSON.stringify(first)}`)
+    assert.deepEqual(odd.extra, [])
+  }
+  const c = await connectAgent(s, g.url)
+  assert.equal((await c.request({ id: 2, op: 'ping' })).id, 2, 'a client is served as before')
+  c.write('not json\n')
+  assert.equal((await c.request({ id: 3, op: 'ping' })).id, 3, 'a bad line later costs its answer alone')
 })
 
 test('agent: output over 16 MiB is cut and says truncated', { timeout: 60000 }, async (t) => {

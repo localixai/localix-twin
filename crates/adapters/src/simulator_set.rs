@@ -3,6 +3,7 @@
 //! selected one (`xcode-select -p`) when it has `simctl`, else the newest in `/Applications`.
 
 use std::fs;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
@@ -160,7 +161,7 @@ pub fn boot(developer: &Path, vm: &Path) -> Result<String, Failure> {
 /// Turns the booted device in `vm` dark once, on its first start (the lab's look; a twin made
 /// later from it keeps it). Best effort: a failure is only written to `log`, and the mark is
 /// written either way, so a failed attempt is not paid at every start.
-pub fn golden_once(developer: &Path, vm: &Path, udid: &str, log: &mut impl std::io::Write) {
+pub fn golden_once(developer: &Path, vm: &Path, udid: &str, log: &mut impl Write) {
     let mark = vm.join(GOLDEN_MARK);
     if mark.exists() {
         return;
@@ -225,6 +226,31 @@ fn home(developer: &Path, set: &str, udid: &str) -> Result<(), Failure> {
         Code::Timeout,
         "the iOS home screen did not come up",
     ))
+}
+
+/// Puts `text` on the clipboard of the device in `vm`.
+///
+/// # Errors
+/// `engine` when `simctl` fails.
+pub fn copy(developer: &Path, vm: &Path, text: &str) -> Result<(), Failure> {
+    let mut child = Command::new(developer.join(SIMCTL))
+        .args(["--set", &set(vm), "pbcopy", &udid(vm)?])
+        .env("LC_ALL", "en_US.UTF-8")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map_err(|e| engine("cannot run simctl", e))?;
+    let written = child
+        .stdin
+        .take()
+        .map_or(Ok(()), |mut i| i.write_all(text.as_bytes()));
+    let status = child.wait().map_err(|e| engine("simctl pbcopy", e))?;
+    written.map_err(|e| engine("simctl pbcopy", e))?;
+    if !status.success() {
+        return Err(engine("simctl pbcopy", status));
+    }
+    Ok(())
 }
 
 /// Shuts down whatever runs in `vm`'s set, without asking whether anything does: a runner killed

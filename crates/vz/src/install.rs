@@ -4,7 +4,7 @@
 
 use crate::machine::{Done, Machine, OnQueue, error_of, finish, once};
 use crate::objc::file_url;
-use crate::{RestoreImage, VzError};
+use crate::{RestoreImage, Unloaded, VzError};
 use block2::RcBlock;
 use objc2::AllocAnyThread;
 use objc2::rc::Retained;
@@ -85,19 +85,23 @@ pub fn latest() -> Result<RestoreImage, VzError> {
 ///
 /// # Errors
 /// When the file is not a restore image, or not one for this Mac.
-pub fn load(path: &Path) -> Result<RestoreImage, VzError> {
+pub fn load(path: &Path) -> Result<RestoreImage, Unloaded> {
     let (tx, rx) = channel();
     let block = image_block(once(tx), "reading the restore image");
     // SAFETY: a class method; the URL and block live across the call.
     unsafe { VZMacOSRestoreImage::loadFileURL_completionHandler(&file_url(path), &block) };
-    let image = rx
-        .recv_timeout(LOOKUP)
-        .unwrap_or_else(|_| Err(VzError::new("reading the restore image took too long")))?;
+    let image = rx.recv_timeout(LOOKUP).map_or_else(
+        |_| {
+            let late = VzError::new("reading the restore image took too long");
+            Err(Unloaded::Other(late))
+        },
+        |read| read.map_err(Unloaded::Unreadable),
+    )?;
     if !image.supported || image.hardware_model.is_none() {
-        return Err(VzError::new(format!(
+        return Err(Unloaded::Other(VzError::new(format!(
             "macOS {} ({}) cannot run on this Mac: use a newer restore image",
             image.version, image.build
-        )));
+        ))));
     }
     Ok(image)
 }

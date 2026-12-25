@@ -79,7 +79,7 @@ You should see the guest desktop in `box.png`. Leave `box` running for the agent
 or stop it with `twin down box`. To delete the stopped VM and its disk, run `twin rm box`.
 
 <details>
-<summary><strong>Run macOS instead</strong> · about 25 GB free for the first image</summary>
+<summary><strong>Run macOS instead</strong> · about 40 GB free for the first image</summary>
 
 Install once from Apple (about 30 minutes), then clone the prepared image for each test.
 
@@ -117,8 +117,8 @@ claude plugin marketplace add localixai/localix-twin
 claude plugin install localix-twin@localix-twin
 ```
 
-The plugin starts `twin mcp` from `$TWIN_BIN`, `twin` on `PATH`, or the checkout's
-`target/release/twin`. Any other MCP client runs `twin mcp` itself:
+The plugin starts `twin mcp` from `$TWIN_BIN`, `twin` on `PATH`, `~/.local/bin/twin`, or the
+checkout's `target/release/twin`. Any other MCP client runs `twin mcp` itself:
 
 ```json
 { "mcpServers": { "twin": { "command": "twin", "args": ["mcp"] } } }
@@ -161,6 +161,8 @@ The picture at the top is one demo app open in a Mac twin and an Android twin, e
 | --- | --- |
 | **Sees** | `twin screenshot` takes one frame as a PNG, or a region of it. Clicks use that picture's pixels, so an agent never converts coordinates. |
 | **Steers** | Clicks, drags, the wheel, typing and key chords like `cmd+shift+4`. `twin do` runs a list of steps in one call. |
+| **Lets you in** | `twin open` shows a twin in a window on your Mac, and you use it with your own mouse and keyboard. It starts a stopped one first. |
+| **Shows itself live** | `twin view` streams a twin's screen as H.264 from the Mac's own encoder and takes your input, for a program that shows it. A still screen costs nothing. |
 | **Runs commands** | `twin sh` runs a command line in the guest and streams its output back in milliseconds; `put` and `get` move files and whole folders. |
 | **Waits** | `twin wait` returns once the screen has stopped changing, judged from the updates it sends, with no fixed delay. |
 | **Records video** | `twin record` writes any twin's screen into an MP4, up to 60 frames a second: a Mac at full Retina size from inside, Linux, Android, iPhone and Windows from their screen. `--camera` adds a second cut that zooms in where something is clicked or typed. |
@@ -182,6 +184,7 @@ twin click work 412 230                  # in that screenshot's pixels
 twin type work "hello" && twin key work cmd+s
 twin sh work -- 'cd ~/app && npm test'   # output as it comes, the command's exit code
 twin record start work --to ~/Movies     # the screen as video
+twin record stop work                    # ends the video and prints its path
 twin down work                           # shuts macOS down inside, about 6 s
 twin rm work                             # the twin and its disk
 ```
@@ -192,7 +195,8 @@ Every command takes `--json` and then prints exactly one JSON value. A failure c
 
 ## Example: a macOS runner for GitHub Actions
 
-A twin is a clean Mac for one CI job: it is up in about 4 seconds, with Xcode's command line
+A twin is a clean Mac for one CI job: it is up in about 4 seconds (a second one beside it
+boots, in 14 to 28 s: [Limits](https://twin.localix.ai/docs/limits)), with Xcode's command line
 tools, Homebrew, Node, Bun and Python already in it, and it is thrown away after the job with
 whatever the job left behind. With `gh` signed in on the host:
 
@@ -225,9 +229,10 @@ A workflow sends a job there with `runs-on: [self-hosted, macOS, twin]`.
 
 ## For agents
 
-`twin mcp` speaks MCP on stdio, one tool per command. `twin_screenshot` returns the image itself,
-so the agent sees it in the same turn. The plugin adds three skills: driving a twin, styling one
-for pictures, and recording a demo with the live camera. See [Agents](https://twin.localix.ai/docs/agents).
+`twin mcp` speaks MCP on stdio, with a tool for each command an agent needs; images are made in a
+terminal. `twin_screenshot` returns the image itself, so the agent sees it in the same turn. The
+plugin adds three skills: driving a twin, styling one for pictures, and recording a demo with the
+live camera. See [Agents](https://twin.localix.ai/docs/agents).
 
 ## How it works
 
@@ -258,7 +263,7 @@ twin, recording included. [Windows by its screen](https://twin.localix.ai/docs/w
 
 | Doc | What it covers |
 | --- | --- |
-| [Getting started](https://twin.localix.ai/docs/getting-started) | From a clone of the repository to a twin that answers commands |
+| [Getting started](https://twin.localix.ai/docs/getting-started) | From the one-line install to a first screenshot |
 | [Images](https://twin.localix.ai/docs/images) | What the one image holds, turning a service back on, sizes, bare macOS |
 | [Commands](https://twin.localix.ai/docs/commands) | Every command, its flags and its exit codes |
 | [Agents](https://twin.localix.ai/docs/agents) | The MCP server and the Claude Code plugin |

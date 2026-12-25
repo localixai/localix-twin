@@ -6,12 +6,18 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-/// What the guest's agent can do, counted up whenever an op is added or changes: 1 the first
-/// agent (no number), 2 with recording. A host whose number is higher replaces an older agent.
-pub const PROTOCOL: u64 = 2;
+/// What the guest's agent can do, counted up whenever an op is added or changes how it answers:
+/// 1 the first agent (no number), 2 with recording, 3 no longer held by a program left in the
+/// background (`exec` and `sh`; the messages are those of 2). A host whose number is higher
+/// replaces an older agent.
+pub const PROTOCOL: u64 = 3;
 
 /// Output kept per stream; more is cut and the answer says `truncated`.
 pub const MAX_OUTPUT: usize = 16 * 1024 * 1024;
+
+/// The longest line an agent can honestly answer with, a file's bytes (`get`) aside: both outputs
+/// whole, each byte as JSON's six-character escape, and room for the rest. A host reads no further.
+pub const MAX_ANSWER: usize = 2 * 6 * MAX_OUTPUT + 1024 * 1024;
 
 /// What a request asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -169,10 +169,7 @@ impl Machine {
             self.complete("restoring the saved state", wait, |vm, b| unsafe {
                 vm.restoreMachineStateFromURL_completionHandler(&url.0, b);
             })?;
-            // SAFETY: on the machine's queue.
-            return self.complete("resuming", wait, |vm, b| unsafe {
-                vm.resumeWithCompletionHandler(b)
-            });
+            return self.resume();
         }
         // SAFETY: on the machine's queue.
         self.complete("starting", wait, |vm, b| unsafe {
@@ -249,6 +246,20 @@ impl Machine {
         // SAFETY: on the machine's queue; the URL and block outlive the call.
         self.complete("saving the state", wait, |vm, b| unsafe {
             vm.saveMachineStateToURL_completionHandler(&url.0, b);
+        })
+    }
+
+    /// Runs a paused machine on; one that runs already is left so.
+    ///
+    /// # Errors
+    /// The framework's.
+    pub fn resume(&self) -> Result<(), VzError> {
+        if self.state() == State::Running {
+            return Ok(());
+        }
+        // SAFETY: on the machine's queue.
+        self.complete("resuming", Duration::from_secs(120), |vm, b| unsafe {
+            vm.resumeWithCompletionHandler(b);
         })
     }
 

@@ -7,9 +7,11 @@
 pub use crate::emulator_engine::Emulator;
 pub use crate::simulator_engine::Simulator;
 use crate::twins::Twins;
+use crate::view_server;
 pub use crate::vz_engine::Vz;
 use crate::vz_runner::Options;
 use std::net::{TcpStream, ToSocketAddrs};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use twin_core::bundle::{Bundle, RunRecord, Size};
@@ -89,6 +91,14 @@ pub trait Engine {
     /// # Errors
     /// `unsupported` when the engine does not stop twins, `engine` when stopping fails.
     fn down(&self, rec: &Record, dir: &Path, how: Down) -> Result<(), Failure>;
+
+    /// Why `down` would refuse `how`, told before anything is done for it.
+    ///
+    /// # Errors
+    /// `unsupported` for a way of stopping this twin does not have.
+    fn may_down(&self, _: &Record, _: &Path, _: Down) -> Result<(), Failure> {
+        Ok(())
+    }
     /// Where the machine's bundle of the twin in `dir` is.
     fn bundle(&self, dir: &Path) -> PathBuf {
         dir.join("vm")
@@ -123,6 +133,13 @@ pub trait Engine {
             Code::Unsupported,
             format!("{} is not run by this twin", rec.name),
         ))
+    }
+    /// The live screen of the twin in `dir`, which runs (T68).
+    ///
+    /// # Errors
+    /// `engine` when its runner serves none.
+    fn view(&self, rec: &Record, dir: &Path) -> Result<UnixStream, Failure> {
+        view_server::connect(&self.bundle(dir), rec.name.as_str())
     }
     /// Waits until the twin's agent can run a command (T57).
     ///
@@ -174,7 +191,22 @@ impl Engine for Attach {
         ))
     }
 
-    fn down(&self, rec: &Record, _: &Path, _: Down) -> Result<(), Failure> {
+    fn view(&self, rec: &Record, _: &Path) -> Result<UnixStream, Failure> {
+        Err(Failure::new(
+            Code::Unsupported,
+            format!(
+                "{} is attached: twin shows live the machines it runs itself; `twin show` gives \
+                 the screen's address for a VNC viewer",
+                rec.name
+            ),
+        ))
+    }
+
+    fn down(&self, rec: &Record, dir: &Path, how: Down) -> Result<(), Failure> {
+        self.may_down(rec, dir, how)
+    }
+
+    fn may_down(&self, rec: &Record, _: &Path, _: Down) -> Result<(), Failure> {
         Err(Failure::new(
             Code::Unsupported,
             format!("{} is attached: whoever runs it stops it", rec.name),
@@ -191,6 +223,28 @@ pub fn for_kind(kind: EngineKind) -> &'static dyn Engine {
         EngineKind::Emulator => &Emulator,
         EngineKind::Simulator => &Simulator,
     }
+}
+
+/// Frees the folder of a twin whose record cannot be read, so its engine is not known: what a dead
+/// runner left of a phone is ended, as each engine's `down` does.
+///
+/// # Errors
+/// `engine` while a runner holds the machine, or when what is left does not end.
+pub fn free_unrecorded(dir: &Path) -> Result<(), Failure> {
+    let vm = dir.join("vm");
+    if crate::vm_store::held(&vm) {
+        let runner = crate::vm_store::running(&vm)
+            .map(|r| r.pid)
+            .or_else(|| crate::run_lock::pid(&vm))
+            .map_or_else(String::new, |pid| format!(" (process {pid})"));
+        return Err(Failure::new(
+            Code::Engine,
+            format!("its machine still runs: end its runner{runner} first"),
+        ));
+    }
+    crate::emulator_left::end(&vm, nix::sys::signal::Signal::SIGKILL)?;
+    crate::simulator_set::shutdown_all(&vm);
+    Ok(())
 }
 
 /// Where a twin may come from: an image of this store, another twin of this Mac, or a Tart VM

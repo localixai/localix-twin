@@ -74,7 +74,7 @@ fn taken(twins: &Path, vm: &Path, mac: &str) -> Option<String> {
     fs::read_dir(twins).ok()?.flatten().find_map(|e| {
         let other = e.path().join("vm");
         (other != vm
-            && vm_store::running(&other).is_some()
+            && vm_store::held(&other)
             && vm_store::read(&other).is_ok_and(|b| b.mac == mac))
         .then(|| e.file_name().to_string_lossy().into_owned())
     })
@@ -99,7 +99,8 @@ pub fn before_start(twins: &Path, vm: &Path, warm: bool) -> Result<Option<fs::Fi
     if let Some(image) = image {
         // Whatever this start is, the disk moves on: only a first start can be warm.
         fs::remove_file(&note).map_err(|e| io("cannot remove", &note, &e))?;
-        if warm {
+        // A locked Mac restores nothing: the twin boots instead of trying.
+        if warm && !twin_vz::screen_locked() {
             take(twins, vm, &Path::new(image.trim()).join(WARM))?;
         }
     } else if let Some(other) = taken(twins, vm, &vm_store::read(vm)?.mac) {

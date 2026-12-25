@@ -1,20 +1,21 @@
 //! The agent's `sh` (docs/CONTRACT.md T38): a command in the guest's shell, its own process
 //! group, its output sent as it comes, standard input taken from the host's frames, the whole
-//! group killed when it runs past its timeout or the host hangs up.
+//! group killed when it runs past its timeout or the host hangs up. A program it left in the
+//! background when it ended goes on, unheard.
 
 use crate::clock::{ms_since, now};
+use crate::program_output::Outputs;
 use nix::sys::signal::{Signal, killpg};
 use nix::unistd::Pid;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::os::unix::process::{CommandExt, ExitStatusExt};
 use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::thread::JoinHandle;
 use std::time::Duration;
 use twin_core::code::{Code, Failure};
 use twin_core::record::Os;
@@ -48,25 +49,21 @@ fn kill(pid: u32) {
     }
 }
 
-/// Sends a stream's chunks as they come, until it ends.
-fn forward(
-    mut r: impl Read + Send + 'static,
-    stream: Stream,
+/// Where one stream's chunks go as they come.
+struct Out {
     w: Writer,
     id: Value,
-) -> std::io::Result<JoinHandle<()>> {
-    std::thread::Builder::new()
-        .name("twin-sh-output".into())
-        .spawn(move || {
-            let mut chunk = vec![0u8; 64 * 1024];
-            while let Ok(n) = r.read(&mut chunk) {
-                if n == 0 {
-                    break;
-                }
-                let bytes = chunk.get(..n).unwrap_or_default().to_vec();
-                send(&w, &id, &Frame::Output(stream, bytes));
-            }
-        })
+    stream: Stream,
+}
+
+impl Out {
+    fn take(&mut self, chunk: &[u8]) {
+        send(
+            &self.w,
+            &self.id,
+            &Frame::Output(self.stream, chunk.to_vec()),
+        );
+    }
 }
 
 fn spawn(sh: &Sh<'_>, home: Option<&Path>) -> Result<Child, Failure> {
@@ -124,10 +121,27 @@ pub fn serve(
         kill(pid);
         return send(w, id, &Frame::Failed(Failure::new(Code::Guest, "no pipes")));
     };
-    let readers = [
-        forward(out, Stream::Out, Arc::clone(w), id.clone()),
-        forward(err, Stream::Err, Arc::clone(w), id.clone()),
-    ];
+    let deadline = sh
+        .timeout_ms
+        .and_then(|ms| start.checked_add(Duration::from_millis(ms)));
+    let to = |stream| Out {
+        w: Arc::clone(w),
+        id: id.clone(),
+        stream,
+    };
+    let read = Outputs::new(deadline).and_then(|o| {
+        let out = o.read(out, to(Stream::Out), Out::take)?;
+        let err = o.read(err, to(Stream::Err), Out::take)?;
+        Ok((o, [out, err]))
+    });
+    let (outputs, readers) = match read {
+        Ok(r) => r,
+        Err(e) => {
+            kill(pid);
+            let f = Failure::new(Code::Guest, format!("cannot read the command: {e}"));
+            return send(w, id, &Frame::Failed(f));
+        }
+    };
     let mut input = child.stdin.take();
     let done = Arc::new(AtomicBool::new(false));
     let (tx, rx) = mpsc::channel();
@@ -157,8 +171,10 @@ pub fn serve(
                         ))
                     }
                     Some(status) => {
-                        for r in readers.into_iter().flatten() {
-                            let _ = r.join();
+                        // Each reader gives its way to the host back: no output follows the exit.
+                        outputs.end();
+                        for r in readers {
+                            let _ = r.recv();
                         }
                         let code = status.map_or(-1, |s| {
                             s.code()

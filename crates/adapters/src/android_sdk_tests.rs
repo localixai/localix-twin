@@ -49,3 +49,27 @@ fn a_device_clones_into_the_twin_without_its_locks() {
     );
     fs::remove_dir_all(&root).unwrap();
 }
+
+#[test]
+fn a_devices_panel_is_read_from_its_settings() {
+    use super::panel;
+    let p = panel("hw.lcd.density=420\nhw.lcd.height = 2400\nhw.lcd.width=1080\n");
+    assert!(!p.wide);
+    assert!((p.scale - 2.625).abs() < 1e-9);
+    assert!(panel("hw.lcd.height=1600\nhw.lcd.width=2560").wide);
+    assert!((panel("").scale - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn a_device_draws_with_the_macs_graphics_unless_it_or_its_saved_state_says_otherwise() {
+    use super::graphics;
+    let auto = "hw.gpu.enabled=no\nhw.gpu.mode=auto";
+    let own = |ini, saved| graphics(ini, saved).starts_with(&["-gpu", "host"]);
+    assert!(own(auto, None));
+    assert!(own("", None));
+    assert!(own(auto, Some("hw.gpu.mode = host")));
+    assert!(!own(auto, Some("hw.gpu.mode = lavapipe")));
+    // Whoever set the device chose, its Vulkan with it.
+    assert!(!own("hw.gpu.mode=swiftshader", None));
+    assert!(!own("hw.gpu.mode=host", None));
+}

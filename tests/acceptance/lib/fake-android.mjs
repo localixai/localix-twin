@@ -3,9 +3,14 @@
 // screen whose colour changes with each input event; input events written to a log) behind the
 // token it writes where the real one does, and says its boot is complete; `adb` starts the host's
 // own `twin guest serve` where the real one would start the agent in the guest, forwards to it,
-// and kills the emulator or marks its state saved. What each was asked goes to `events.jsonl`.
-import { chmodSync, mkdirSync, writeFileSync } from 'node:fs'
+// and kills the emulator or marks its state saved. With FAKE_FRAMES_END the first frame call ends
+// after one picture; with FAKE_NO_TOKEN no token is written; with FAKE_HOLD_BOOT the boot is complete
+// only once the case has written `boot` into the state folder; with FAKE_SAVE_FAILS a state is saved by half
+// and the console says so, as the real one does, without an exit code. What each was asked goes to
+// `events.jsonl`. The screen is FAKE_SCREEN (`<w>x<h>`) when that is set. With FAKE_PUSH_FAILS the device takes no file, as a full one.
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { twin, twinEnv } from './proc.mjs'
 
 const EMULATOR = String.raw`#!/usr/bin/env node
 const http2 = require('node:http2'), fs = require('node:fs'), path = require('node:path')
@@ -18,10 +23,11 @@ const token = 'tok-' + process.pid
 const running = path.join(process.env.HOME, 'Library/Caches/TemporaryItems/avd/running')
 fs.mkdirSync(running, { recursive: true })
 const ini = path.join(running, 'pid_' + process.pid + '.ini')
-fs.writeFileSync(ini, 'grpc.port=' + arg('-grpc') + '\ngrpc.token=' + token + '\n')
-const W = 40, H = 30
+if (!process.env.FAKE_NO_TOKEN) fs.writeFileSync(ini, 'grpc.port=' + arg('-grpc') + '\ngrpc.token=' + token + '\n')
+const [W, H] = (process.env.FAKE_SCREEN || '40x30').split('x').map(Number)
 let red = 10
 const viewers = new Set()
+let calls = 0
 const varint = (n) => { const o = []; let v = BigInt(n); while (v >= 128n) { o.push(Number(v & 127n) | 128); v >>= 7n } o.push(Number(v)); return Buffer.from(o) }
 const uint = (f, n) => n ? Buffer.concat([varint(f << 3), varint(n)]) : Buffer.alloc(0)
 const bytes = (f, b) => Buffer.concat([varint((f << 3) | 2), varint(b.length), b])
@@ -31,6 +37,14 @@ function image() {
   for (let i = 0; i < W * H; i++) rgb.set([red, 90, 120], i * 3)
   return frame(Buffer.concat([bytes(1, Buffer.concat([uint(1, 2), uint(3, W), uint(4, H)])), bytes(4, rgb)]))
 }
+// What a call asked for as shared memory (T68): its file is written, and the message has no pixels.
+function shared(file) {
+  const px = Buffer.alloc(W * H * 4)
+  for (let i = 0; i < W * H; i++) px.set([red, 90, 120, 255], i * 4)
+  fs.writeFileSync(file, px, { flag: 'r+' })
+  return frame(Buffer.concat([bytes(1, Buffer.concat([uint(1, 1), uint(3, W), uint(4, H)])), uint(6, Date.now() * 1000)]))
+}
+const show = (v) => v.write(v.sharedFile ? shared(v.sharedFile) : image())
 function fields(b) {
   const out = []
   let at = 0
@@ -58,7 +72,7 @@ function onEvent(m) {
     }
   }
   red = (red + 40) % 256
-  for (const v of viewers) v.write(image())
+  for (const v of viewers) show(v)
 }
 const server = http2.createServer()
 server.on('stream', (st, headers) => {
@@ -67,13 +81,22 @@ server.on('stream', (st, headers) => {
     log({ refused: headers[':path'] })
     return
   }
-  st.respond({ ':status': 200, 'content-type': 'application/grpc' })
+  st.respond({ ':status': 200, 'content-type': 'application/grpc' }, { waitForTrailers: !/stream/.test(headers[':path']) })
   if (headers[':path'].endsWith('/streamScreenshot')) {
-    viewers.add(st)
-    st.on('close', () => viewers.delete(st))
+    st.on('close', () => { viewers.delete(st); if (st.sharedFile) log({ shared: 'over' }) })
     st.on('error', () => {})
-    st.resume()
-    st.write(image())
+    let asked = Buffer.alloc(0)
+    st.on('data', (d) => { asked = Buffer.concat([asked, d]) })
+    st.on('end', () => {
+      const transport = get(fields(asked.subarray(5)), 6)
+      if (transport) {
+        st.sharedFile = get(fields(transport), 2).toString().replace('file://', '')
+        log({ shared: st.sharedFile, mode: fs.statSync(st.sharedFile).mode & 0o777 })
+      }
+      viewers.add(st)
+      show(st)
+      if (++calls === 1 && process.env.FAKE_FRAMES_END) st.end()
+    })
   } else if (headers[':path'].endsWith('/streamInputEvent')) {
     let buf = Buffer.alloc(0)
     st.on('data', (d) => {
@@ -86,13 +109,27 @@ server.on('stream', (st, headers) => {
     })
     st.on('error', () => {})
     st.on('end', () => st.end())
+  } else {
+    let asked = Buffer.alloc(0)
+    st.on('data', (d) => { asked = Buffer.concat([asked, d]) })
+    st.on('error', () => {})
+    st.on('end', () => {
+      const m = fields(asked.subarray(5))
+      log({ asked: headers[':path'].split('/').pop(), text: headers[':path'].endsWith('/setClipboard') ? get(m, 1).toString() : undefined })
+      st.on('wantTrailers', () => st.sendTrailers({ 'grpc-status': '0' }))
+      st.end(frame(Buffer.alloc(0)))
+    })
   }
 })
 // A device's programs end with it, so the agent the fake adb started does too.
 const endAgent = () => { try { process.kill(JSON.parse(fs.readFileSync(path.join(state, 'agent.json'), 'utf8')).pid) } catch {} }
 const stop = () => { endAgent(); try { fs.rmSync(ini) } catch {} process.exit(0) }
 process.on('SIGTERM', stop)
-server.listen(Number(arg('-grpc')), '127.0.0.1', () => console.log('INFO         | Boot completed in 5 ms'))
+const booted = () => {
+  if (process.env.FAKE_HOLD_BOOT && !fs.existsSync(path.join(state, 'boot'))) return setTimeout(booted, 20)
+  console.log('INFO         | Boot completed in 5 ms')
+}
+server.listen(Number(arg('-grpc')), '127.0.0.1', booted)
 `
 
 const ADB = String.raw`#!/usr/bin/env node
@@ -105,7 +142,8 @@ log({ adb: args })
 const read = (f) => JSON.parse(fs.readFileSync(path.join(state, f), 'utf8'))
 async function main() {
   switch (args[0]) {
-    case 'wait-for-device': case 'push': return
+    case 'wait-for-device': return
+    case 'push': if (process.env.FAKE_PUSH_FAILS) throw new Error('No space left on device'); return
     case 'shell': {
       if (!args[1].includes('guest serve')) return
       const port = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)) }) })
@@ -122,7 +160,12 @@ async function main() {
     case 'forward': console.log(String(read('agent.json').port)); return
     case 'emu': {
       const emu = read('emulator.json')
-      if (args[1] === 'avd' && args[2] === 'snapshot') fs.mkdirSync(path.join(emu.avdHome, 'device.avd', 'snapshots', args[4]), { recursive: true })
+      const saved = path.join(emu.avdHome, 'device.avd', 'snapshots', args[4] || '')
+      if (args[2] === 'snapshot' && args[3] === 'save') {
+        fs.mkdirSync(saved, { recursive: true })
+        if (process.env.FAKE_SAVE_FAILS) console.log('KO: no space left')
+      }
+      if (args[2] === 'snapshot' && args[3] === 'delete') fs.rmSync(saved, { recursive: true, force: true })
       if (args[1] === 'kill') process.kill(emu.pid, 'SIGTERM')
       return
     }
@@ -160,4 +203,23 @@ export function fakeAndroid(root, twinBin) {
       TWIN_GUEST_LINUX: twinBin,
     },
   }
+}
+
+// The SDK for one case, whose twin is named `droid`: the twin, its emulator and its agent, each in
+// a process group of its own, end with the case.
+export function startAndroid(s, twinBin, extra = {}) {
+  const home = s.shortTmp()
+  const fake = fakeAndroid(s.tmp('android-'), twinBin)
+  const env = twinEnv(home, { ...fake.env, ...extra })
+  s.defer(async () => {
+    await twin(['rm', 'droid', '--json'], { env })
+    for (const left of ['emulator.json', 'agent.json']) {
+      try {
+        process.kill(JSON.parse(readFileSync(join(fake.state, left), 'utf8')).pid, 'SIGKILL')
+      } catch {
+        // it was not started, or has ended
+      }
+    }
+  })
+  return { home, fake, env }
 }

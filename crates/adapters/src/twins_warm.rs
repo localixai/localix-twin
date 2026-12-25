@@ -4,6 +4,7 @@
 
 use crate::clock::now;
 use crate::engine::Down;
+use crate::image_making::Step;
 use crate::twins::Twins;
 use crate::twins_agent::ShRequest;
 use crate::vm_store;
@@ -29,7 +30,6 @@ impl Twins {
         within: Duration,
         say: &mut dyn FnMut(&str),
     ) -> Result<(), Failure> {
-        let deadline = now() + within;
         let image = self.store.images().join(TwinName::parse(name)?.as_str());
         if !vm_store::read(&image)?.can_suspend() {
             return Err(Failure::new(
@@ -38,8 +38,20 @@ impl Twins {
                  which boots in seconds",
             ));
         }
-        let work = format!("{name}-warm");
-        self.create(&work, name, Size::default())?;
+        let _making = self.making(name, say)?;
+        self.warm_steps(name, within, say)
+    }
+
+    /// Warms image `name`, whose making the caller holds.
+    pub(crate) fn warm_steps(
+        &mut self,
+        name: &str,
+        within: Duration,
+        say: &mut dyn FnMut(&str),
+    ) -> Result<(), Failure> {
+        let deadline = now() + within;
+        let image = self.store.images().join(name);
+        let work = self.create_work((name, Step::Warm), name, Size::default())?;
         let made = (|| {
             say("starting the image's machine");
             self.boot(&work, deadline)?;

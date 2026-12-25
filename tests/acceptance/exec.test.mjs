@@ -2,8 +2,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { chmodSync, cpSync, lstatSync, mkdirSync, readFileSync, readlinkSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { join } from 'node:path'
-import { attach, closedPort, failsWith, json, ok, runProcess, scope, twin } from './lib/proc.mjs'
+import { attach, BIN, closedPort, failsWith, json, ok, runProcess, scope, twin, twinEnv } from './lib/proc.mjs'
 import { startGuest } from './lib/guest.mjs'
 
 const T = { timeout: 30000 }
@@ -66,6 +67,91 @@ test('exec: an agent that does not answer is unreachable, exit 1', T, async (t) 
   const agent = await closedPort()
   await attach(home, 'demo', `vnc://127.0.0.1:${screen}`, { agent: `tcp://127.0.0.1:${agent}` })
   failsWith(await twin(['exec', 'demo', '--json', '--', '/bin/echo', 'x'], { home }), 'unreachable', 1)
+})
+
+// An agent as a guest's root could put in its place: it takes the connection and answers as told.
+async function falseAgent(t, answer, options = {}) {
+  const s = scope(t)
+  const home = s.tmp()
+  const server = createServer(options, (c) => {
+    c.on('error', () => {})
+    s.defer(() => c.destroy())
+    answer(c)
+  })
+  const socket = join(home, 'agent.sock')
+  await new Promise((done) => server.listen(socket, done))
+  s.defer(() => server.close())
+  await attach(home, 'demo', `vnc://127.0.0.1:${await closedPort()}`, { agent: `unix:${socket}` })
+  return home
+}
+
+// `sh` and `exec` with a timeout of 200 ms, which the host waits out for 5 s more.
+const HELD = [
+  ['exec', ['exec', 'demo', '--timeout', '200', '--json', '--', '/bin/echo', 'x']],
+  ['sh', ['sh', 'demo', '--timeout', '200', '--json', '--', 'echo x']],
+]
+
+async function timesOut(args, home) {
+  const r = await twin(args, { home, input: '', timeout: 12000 })
+  failsWith(r, 'timeout', 4)
+  assert.ok(r.ms < 8000, `${r.ms} ms`)
+}
+
+test('exec and sh: an agent that never answers is a timeout soon after --timeout', T, async (t) => {
+  const home = await falseAgent(t, () => {})
+  for (const [, args] of HELD) await timesOut(args, home)
+})
+
+test('exec and sh: an agent that goes on sending is a timeout just as soon', T, async (t) => {
+  // Never silent for long, never done: a byte of a line without an end, or one frame after another.
+  for (const [op, args] of HELD) {
+    const home = await falseAgent(t, (c) => {
+      const every = setInterval(() => c.write(op === 'sh' ? '{"id":1,"out":"YQ=="}\n' : ' '), 100)
+      c.on('close', () => clearInterval(every))
+    })
+    await timesOut(args, home)
+  }
+})
+
+test('exec and sh: an agent that does not read the request is a timeout as well', T, async (t) => {
+  // More than the sockets between them hold, so writing it waits for the agent.
+  const home = await falseAgent(t, () => {}, { pauseOnConnect: true })
+  const long = Array.from({ length: 8 }, () => 'x'.repeat(100000))
+  for (const [, args] of HELD) await timesOut([...args, ...long], home)
+})
+
+test('sh: the time its output waits for a slow reader is not the agent\'s', T, async (t) => {
+  // More than a pipe holds, from a command that is over at once; the reader comes after 7 s.
+  const n = 100000
+  const home = await falseAgent(t, (c) => {
+    c.write(`${JSON.stringify({ id: 1, out: Buffer.alloc(n).toString('base64') })}\n`)
+    setTimeout(() => c.write('{"id":1,"exit":0,"ms":1}\n'), 200)
+  })
+  const line = `'${BIN}' sh demo --timeout 500 -- x | { sleep 7; wc -c; }`
+  const r = await runProcess('/bin/bash', ['-o', 'pipefail', '-c', line], { env: twinEnv(home), input: '' })
+  ok(r)
+  assert.equal(Number(r.stdout), n)
+})
+
+test('exec and sh: an answer that never ends is guest, not all the memory', { timeout: 60000 }, async (t) => {
+  // It stops at 300 MiB, above the most twin reads, so a twin without a limit fails here and ends.
+  const home = await falseAgent(t, (c) => {
+    const chunk = Buffer.alloc(1 << 20, 97)
+    let left = 300
+    const more = () => {
+      while (left > 0 && !c.destroyed) {
+        left--
+        if (!c.write(chunk)) return c.once('drain', more)
+      }
+      c.end()
+    }
+    more()
+  })
+  for (const args of [['exec', 'demo', '--json', '--', '/bin/echo', 'x'], ['sh', 'demo', '--json', '--', 'echo x']]) {
+    const r = await twin(args, { home, input: '', timeout: 30000 })
+    failsWith(r, 'guest', 1)
+    assert.match(json(r).error.message, /longer than/)
+  }
 })
 
 test('files: put copies a binary file in, bytes exact', T, async (t) => {

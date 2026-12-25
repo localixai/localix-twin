@@ -73,7 +73,7 @@ impl Twins {
         let rec = self.record(name)?;
         let to = self.space_map(&rec, space)?.0.to_screen(at.0, at.1);
         match glide {
-            Some(ms) => self.glide_to(&rec, to, ms, 0)?,
+            Some(ms) => self.in_one_session(name, |t| t.glide_to(&rec, to, ms, 0))?,
             None => self.pointer(
                 &rec,
                 &[PointerEvent {
@@ -99,9 +99,11 @@ impl Twins {
         space: Space,
         glide: u32,
     ) -> Result<((u16, u16), u64), Failure> {
-        let (to, ms) = self.move_to(name, at, Some(glide), space)?;
-        self.click(name, at, button, double, space)?;
-        Ok((to, ms))
+        self.in_one_session(name, |t| {
+            let (to, ms) = t.move_to(name, at, Some(glide), space)?;
+            t.click(name, at, button, double, space)?;
+            Ok((to, ms))
+        })
     }
 
     /// A drag that glides to its start with no button, then carries the left button to its end
@@ -121,47 +123,44 @@ impl Twins {
         let rec = self.record(name)?;
         let map = self.space_map(&rec, space)?.0;
         let (a, b) = (map.to_screen(from.0, from.1), map.to_screen(to.0, to.1));
-        self.glide_to(&rec, a, glide, 0)?;
-        self.pointer(
-            &rec,
-            &[PointerEvent {
-                mask: LEFT,
-                x: a.0,
-                y: a.1,
-            }],
-        )?;
-        self.glide_events(&rec, &motion::glide(a, b, glide, LEFT))?;
-        self.pointer(
-            &rec,
-            &[PointerEvent {
-                mask: 0,
-                x: b.0,
-                y: b.1,
-            }],
-        )?;
+        let event = |mask, (x, y)| [PointerEvent { mask, x, y }];
+        self.in_one_session(name, |t| {
+            t.glide_to(&rec, a, glide, 0)?;
+            t.pointer(&rec, &event(LEFT, a))?;
+            t.glide_events(&rec, &motion::glide(a, b, glide, LEFT))?;
+            t.pointer(&rec, &event(0, b))
+        })?;
         Ok(ms_since(start))
     }
 
     /// Types text at about `cps` characters a second; answers the time it took.
     ///
     /// # Errors
-    /// `usage` for a rate out of range, then `not_found`, `unreachable`, `auth`.
+    /// `usage` for a rate out of range, then as `type_text`.
     pub fn type_paced(&mut self, name: &str, text: &str, cps: u32) -> Result<u64, Failure> {
         let events = cadence::paced(text, cps)?;
         let rec = self.record(name)?;
-        self.session(&rec)?.input_taken()?;
-        let start = now();
-        let (mut tape, began) = (self.tape(&rec), unix_ms());
-        for t in &events {
-            sleep_until(start + Duration::from_millis(u64::from(t.at_ms)));
-            self.session(&rec)?
-                .send(&rfb_wire::key_event(t.event.down, t.event.sym))?;
-        }
-        if let Some(tape) = &mut tape {
-            tape.put(&camera_tape::typed(began, unix_ms()));
-        }
-        let ms = ms_since(start);
-        self.session(&rec)?.input_taken()?;
-        Ok(ms)
+        self.in_one_session(name, |twins| {
+            twins.session(&rec)?.keymap().can_type(text)?;
+            twins.session(&rec)?.input_taken()?;
+            let start = now();
+            let (mut tape, began) = (twins.tape(&rec), unix_ms());
+            for t in &events {
+                sleep_until(start + Duration::from_millis(u64::from(t.at_ms)));
+                twins
+                    .session(&rec)?
+                    .send(&rfb_wire::key_event(t.event.down, t.event.sym))?;
+            }
+            if let Some(tape) = &mut tape {
+                tape.put(&camera_tape::typed(began, unix_ms()));
+            }
+            let ms = ms_since(start);
+            twins.session(&rec)?.input_taken()?;
+            Ok(ms)
+        })
     }
 }
+
+#[cfg(test)]
+#[path = "twins_motion_tests.rs"]
+mod tests;

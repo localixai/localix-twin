@@ -34,6 +34,8 @@ const SPECS: &[Spec] = &[
     spec(&["attach"], 1, &["--screen", "--agent", "--os"], &[]),
     spec(&["list"], 0, &[], &[]),
     spec(&["show"], 1, &[], &[]),
+    spec(&["open"], 1, &[], &[]),
+    spec(&["view"], 1, &[], &[]),
     spec(&["rm"], 1, &[], &[]),
     spec(
         &["screenshot"],
@@ -100,6 +102,7 @@ const SPECS: &[Spec] = &[
     spec(&["guest", "display"], 0, &["--set"], &["--dry-run"]),
     spec(&["mcp"], 0, &[], &[]),
     spec(&["bench"], 0, &[], &[]),
+    spec(&["prune"], 0, &[], &["--yes"]),
     spec(
         &["create"],
         1,
@@ -144,6 +147,14 @@ const SPECS: &[Spec] = &[
     spec(&["image", "list"], 0, &[], &[]),
     spec(&["image", "rm"], 1, &[], &[]),
 ];
+
+/// What twin starts itself: no person or agent asks for these, so no list names them.
+const INTERNAL: &[&[&str]] = &[&["run"], &["record", "pump"]];
+
+/// The commands a person may give.
+fn public() -> impl Iterator<Item = &'static Spec> {
+    SPECS.iter().filter(|s| !INTERNAL.contains(&s.words))
+}
 
 /// A command line, read.
 #[derive(Debug, Default)]
@@ -215,9 +226,11 @@ pub(crate) fn parse(argv: &[String]) -> Result<Args, (Failure, bool)> {
         .max_by_key(|s| s.words.len())
     else {
         let what = words.first().copied().unwrap_or("");
+        let known: Vec<String> = public().map(|s| s.words.join(" ")).collect();
         return Err((
             Failure::usage(format!(
-                "unknown command {what:?}: twin version, attach, list, show, rm, screenshot, click, type, key, scroll, drag, wait, exec, put, get, permissions, style plan|apply, guest serve|display, mcp, bench, create, up, down"
+                "unknown command {what:?}: twin {}; see `twin help`",
+                known.join(", ")
             )),
             json,
         ));
@@ -244,7 +257,7 @@ pub(crate) fn parse(argv: &[String]) -> Result<Args, (Failure, bool)> {
             out.switches.push(sw);
         } else if is_flag(t) {
             return Err(usage(format!(
-                "unknown flag {t} for twin {}",
+                "unknown flag {t} for twin {}; see `twin help`",
                 spec.words.join(" ")
             )));
         } else if skip > 0 {
@@ -262,7 +275,14 @@ pub(crate) fn parse(argv: &[String]) -> Result<Args, (Failure, bool)> {
         )));
     }
     if spec.rest && out.rest.is_empty() {
-        return Err(usage("exec needs a program after --".into()));
+        return Err(usage(format!(
+            "twin {} needs a command after --",
+            spec.words.join(" ")
+        )));
     }
     Ok(out)
 }
+
+#[cfg(test)]
+#[path = "cli_tests.rs"]
+mod tests;

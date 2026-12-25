@@ -3,6 +3,7 @@
 //! the twin's folder; its runner records the run's endpoints into the twin's record.
 
 use crate::android_sdk::{self, DEVICE};
+use crate::emulator_left;
 use crate::twins::Twins;
 use crate::vm_store;
 use std::fs;
@@ -55,7 +56,8 @@ impl Twins {
     /// none); answers it and what it was made from.
     ///
     /// # Errors
-    /// `not_found` for no SDK or no such device, `exists`, `engine` when cloning fails.
+    /// `not_found` for no SDK or no such device, `exists`, `engine` while the twin `from` runs or
+    /// when cloning fails.
     pub fn create_android(
         &self,
         name: &str,
@@ -69,7 +71,16 @@ impl Twins {
         };
         let (home, device): (PathBuf, &str) = if self.is_android_twin(&from) {
             let twin = TwinName::parse(&from)?;
-            (self.store.dir(&twin).join("vm"), DEVICE)
+            let vm = self.store.dir(&twin).join("vm");
+            // Its emulator writes the disks while they would be copied, one after another; it does
+            // so from its start on, before the run's record is there.
+            if vm_store::held(&vm) || emulator_left::runs(&vm)? {
+                return Err(Failure::new(
+                    Code::Engine,
+                    format!("{from} is running: stop it to clone it"),
+                ));
+            }
+            (vm, DEVICE)
         } else {
             (android_sdk::avd_home(), from.as_str())
         };

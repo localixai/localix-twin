@@ -1,6 +1,7 @@
 //! The steps `twin do` runs in one screen session (docs/CONTRACT.md T48), read strictly from JSON
 //! before anything runs: each step is one action with the options that action takes, and a step
-//! with no known action, two, or an option it does not take is `usage`, naming the step.
+//! with no known action, two, or an option it does not take, beside it or inside it (`wait`,
+//! `screenshot`), is `usage`, naming the step.
 
 use crate::code::Failure;
 use crate::pointer::Button;
@@ -183,9 +184,7 @@ fn action(i: usize, key: &str, o: &Map<String, Value>) -> Result<Action, Failure
             combo: text(i, v, "key")?,
         },
         "wait" => {
-            let w = v
-                .as_object()
-                .ok_or_else(|| bad(i, "wait: an object, {} for the defaults"))?;
+            let w = inside(i, v, key, &["idle", "timeout"])?;
             Action::Wait {
                 idle_ms: opt_u32(i, w, "idle")?.map_or(500, u64::from),
                 timeout_ms: opt_u32(i, w, "timeout")?.map_or(10_000, u64::from),
@@ -198,9 +197,7 @@ fn action(i: usize, key: &str, o: &Map<String, Value>) -> Result<Action, Failure
                 .ok_or_else(|| bad(i, "pause: milliseconds"))?,
         },
         _ => {
-            let s = v
-                .as_object()
-                .ok_or_else(|| bad(i, "screenshot: an object, {} for the defaults"))?;
+            let s = inside(i, v, key, &["max", "o"])?;
             let out = s.get("o").map(|p| text(i, p, "o")).transpose()?;
             Action::Screenshot {
                 max: opt_u32(i, s, "max")?,
@@ -208,6 +205,22 @@ fn action(i: usize, key: &str, o: &Map<String, Value>) -> Result<Action, Failure
             }
         }
     })
+}
+
+/// The options given inside action `key`, which takes only `options` there.
+fn inside<'a>(
+    i: usize,
+    v: &'a Value,
+    key: &str,
+    options: &[&str],
+) -> Result<&'a Map<String, Value>, Failure> {
+    let o = v
+        .as_object()
+        .ok_or_else(|| bad(i, format!("{key}: an object, {{}} for the defaults")))?;
+    match o.keys().find(|k| !options.contains(&k.as_str())) {
+        Some(extra) => Err(bad(i, format!("`{key}` takes no `{extra}`"))),
+        None => Ok(o),
+    }
 }
 
 fn button(i: usize, o: &Map<String, Value>) -> Result<Button, Failure> {

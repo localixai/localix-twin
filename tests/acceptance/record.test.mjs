@@ -5,9 +5,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:net'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { attach, failsWith, json, ok, scope, twin } from './lib/proc.mjs'
+import { attach, closedPort, failsWith, json, ok, scope, twin, until } from './lib/proc.mjs'
 import { connectAgent, startGuest } from './lib/guest.mjs'
 import { startRfb } from './lib/rfb.mjs'
 import { startMcp, texts } from './lib/mcp.mjs'
@@ -16,7 +16,7 @@ const T = { timeout: 30000 }
 
 // An agent that answers `record` with chunks every 30 ms until `record.stop` or the connection
 // closing, and `record.stop` once the last message went out. `fail` makes `record` fail at once.
-async function fakeAgent(s, { fail } = {}) {
+async function fakeAgent(s, { fail, hangs } = {}) {
   const state = { sent: [], requests: [], hungUp: 0, running: null }
   const server = createServer((sock) => {
     let rest = ''
@@ -55,10 +55,12 @@ async function fakeAgent(s, { fail } = {}) {
             }
           })
         } else if (req.op === 'record.stop') {
+          if (hangs) return
           if (!state.running) return write({ id: req.id, error: { code: 'not_found', message: 'none' } })
           state.running.finish()
           write({ id: req.id, ok: true })
-        } else write({ id: req.id, error: { code: 'usage', message: `fake: ${req.op}` } })
+        } else if (req.op === 'ping') write({ id: req.id, ok: true, protocol: 99 })
+        else write({ id: req.id, error: { code: 'usage', message: `fake: ${req.op}` } })
       }
     })
     sock.on('error', () => {})
@@ -121,6 +123,18 @@ test('record: the agent failing before any byte fails start and leaves no file',
   failsWith(await run(['record', 'start', 'demo', '--to', out]), 'guest')
   assert.deepEqual(readdirSync(out), [])
   assert.deepEqual(json(await run(['record', 'status', 'demo'])), { recording: false })
+})
+
+test('record: a screen that does not answer fails start and leaves no file and no tape', T, async (t) => {
+  const s = scope(t)
+  const home = s.tmp()
+  const out = join(s.tmp(), 'videos')
+  await attach(home, 'demo', `vnc://127.0.0.1:${await closedPort()}`, { os: 'linux' })
+  const run = (args) => twin([...args, '--json'], { home })
+  assert.match(failsWith(await run(['record', 'start', 'demo', '--to', out])).message, /does not answer/)
+  assert.deepEqual(readdirSync(out), [], 'no empty video in the person\'s folder')
+  assert.deepEqual(readdirSync(join(home, 'twins', 'demo')).sort(), ['record.lock', 'twin.json'])
+  failsWith(await run(['record', 'stop', 'demo']), 'not_found', 3)
 })
 
 // A twin with no macOS agent is recorded on this Mac from its screen's frames (T49).
@@ -190,6 +204,28 @@ test('record: the pump ending closes the stream, and the agent stops', T, async 
   assert.equal(agent.state.hungUp, 1)
   assert.deepEqual(json(await run(['record', 'status', 'demo'])), { recording: false })
   assert.ok(existsSync(out))
+})
+
+test('record: one that ended with no outcome written fails the next stop, once, naming its file', T, async (t) => {
+  const { home, run, out } = await recordingTwin(t)
+  const start = async (to) => json(ok(await run(['record', 'start', 'demo', '--to', join(out, to)])))
+  const lost = async (path) => assert.ok(failsWith(await run(['record', 'stop', 'demo']), undefined, 1).message.includes(path))
+
+  const killed = await start('killed')
+  process.kill(killed.pid, 'SIGKILL')
+  await until(async () => !json(await run(['record', 'status', 'demo'])).recording, 5000, 'the recorder to die')
+  await lost(killed.path)
+  failsWith(await run(['record', 'stop', 'demo']), 'not_found', 3)
+
+  // As on a full disk: the recording goes to its end, and the twin's folder takes nothing more.
+  const dir = join(home, 'twins', 'demo')
+  const unwritten = await start('full')
+  chmodSync(dir, 0o555)
+  try {
+    await lost(unwritten.path)
+  } finally {
+    chmodSync(dir, 0o755)
+  }
 })
 
 test('T50: the real agent checks record options and answers record.stop with none running', T, async (t) => {
@@ -283,4 +319,61 @@ test('T52: record sheet checks its options and needs the video', T, async (t) =>
   for (const bad of [['--count', '0'], ['--count', '49'], ['--width', '100'], ['--width', '2000']]) {
     failsWith(await run(['record', 'sheet', lone, ...bad]), 'usage', 2)
   }
+})
+
+test('record: a recording that ended by itself says why at the next stop, once', { ...T, skip: process.platform !== 'darwin' }, async (t) => {
+  const s = scope(t)
+  const home = s.tmp()
+  const rfb = await startRfb({ width: 320, height: 200 })
+  s.defer(() => rfb.close())
+  await attach(home, 'demo', rfb.url(), { os: 'linux' })
+  const run = (args) => twin([...args, '--json'], { home })
+  ok(await run(['record', 'start', 'demo', '--to', join(s.tmp(), 'v')]))
+  await rfb.close()
+  await until(async () => json(await run(['record', 'status', 'demo'])).recording === false, 5000, 'the recording to end')
+  assert.match(failsWith(await run(['record', 'stop', 'demo'])).message, /screen/)
+  failsWith(await run(['record', 'stop', 'demo']), 'not_found', 3)
+})
+
+// T49: `down` and `rm` end a running recording as `record stop` does, so its acts are kept.
+test('record: down while recording ends the recording first and says where the video is', T, async (t) => {
+  const s = scope(t)
+  const home = s.tmp()
+  const out = join(s.tmp(), 'videos')
+  const rfb = await startRfb({ width: 400, height: 300, changes: { every: 50 } })
+  s.defer(() => rfb.close())
+  mkdirSync(join(home, 'twins', 'box', 'vm'), { recursive: true })
+  writeFileSync(join(home, 'twins', 'box', 'twin.json'), JSON.stringify({ version: 1, name: 'box', engine: 'vz', os: 'linux', screen: rfb.url() }))
+  const run = (args) => twin([...args, '--json'], { home })
+  const { path } = json(ok(await run(['record', 'start', 'box', '--to', out])))
+  ok(await run(['click', 'box', '10', '10', '--space', 'screen']))
+  const down = json(ok(await run(['down', 'box'])))
+  assert.equal(down.recording?.path, path)
+  assert.ok(existsSync(path.replace(/\.mp4$/, '.acts.json')), 'the acts file is written')
+  assert.deepEqual(json(await run(['record', 'status', 'box'])), { recording: false })
+})
+
+test('record: rm while recording ends the recording first; a refused down leaves it running', T, async (t) => {
+  const { run, out } = await recordingTwin(t)
+  const { path } = json(ok(await run(['record', 'start', 'demo', '--to', out])))
+  failsWith(await run(['down', 'demo']), 'unsupported')
+  assert.equal(json(await run(['record', 'status', 'demo'])).recording, true)
+  const gone = json(ok(await run(['rm', 'demo'])))
+  assert.equal(gone.recording?.path, path)
+  assert.ok(existsSync(path.replace(/\.mp4$/, '.acts.json')), 'the acts file is written')
+})
+
+// A guest that hangs is why a person forces a stop: its recording does not hold the stop up.
+test('record: down --force of a guest that hangs is not held up by the recording', T, async (t) => {
+  const { home, run, out } = await recordingTwin(t, { hangs: true })
+  const record = join(home, 'twins', 'demo', 'twin.json')
+  const twinJson = JSON.parse(readFileSync(record, 'utf8'))
+  mkdirSync(join(home, 'twins', 'demo', 'vm'))
+  writeFileSync(record, JSON.stringify({ ...twinJson, engine: 'vz' }))
+  const { path, pid } = json(ok(await run(['record', 'start', 'demo', '--to', out])))
+  t.after(() => { try { process.kill(pid) } catch { /* it ended */ } })
+  const began = performance.now()
+  const down = json(ok(await run(['down', 'demo', '--force'])))
+  assert.ok(performance.now() - began < 15000, 'not held up')
+  assert.ok(down.recordingError.includes(path), down.recordingError)
 })

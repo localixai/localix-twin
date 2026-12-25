@@ -61,12 +61,17 @@ sudo -n defaults write /Library/Preferences/com.apple.commerce AutoUpdate -bool 
 # cannot badge System Settings (docs/CONTRACT.md T43).
 say "updates: off"
 
-# Remote Login, for tools that want ssh (twin itself never needs it).
-if sudo -n launchctl enable system/com.openssh.sshd 2>/dev/null &&
+# Remote Login, for a person's own ssh (twin itself never needs it), by key alone: every image
+# has the same password, and the guest is reachable from this Mac. sshd takes the first value it
+# reads, so the file's name sorts before macOS's own.
+if ! printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' |
+  sudo -n tee /etc/ssh/sshd_config.d/000-twin.conf >/dev/null; then
+  say "ssh: left off, password login could not be refused"
+elif sudo -n launchctl enable system/com.openssh.sshd 2>/dev/null &&
   sudo -n launchctl bootstrap system /System/Library/LaunchDaemons/ssh.plist 2>/dev/null; then
-  say "ssh: on"
+  say "ssh: on, by key"
 else
-  sudo -n launchctl print system/com.openssh.sshd >/dev/null 2>&1 && say "ssh: on" || say "ssh: could not be turned on"
+  sudo -n launchctl print system/com.openssh.sshd >/dev/null 2>&1 && say "ssh: on, by key" || say "ssh: could not be turned on"
 fi
 
 # No "App Background Activity" banner in pictures: macOS posts one whenever it notices a new

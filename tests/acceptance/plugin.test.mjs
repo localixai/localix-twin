@@ -109,9 +109,9 @@ function fakeTwin(dir, tag) {
   return file
 }
 
-async function runLauncher(s, form, root, { twinBin, pathDirs = [] } = {}) {
+async function runLauncher(s, form, root, { twinBin, pathDirs = [], home = s.tmp() } = {}) {
   const { command, args, vars } = launch(form, root, s.tmp('data-'))
-  const env = { PATH: [...pathDirs, NODE_DIR, '/usr/bin', '/bin'].join(':'), HOME: s.tmp(), TZ: 'UTC', ...vars }
+  const env = { PATH: [...pathDirs, NODE_DIR, '/usr/bin', '/bin'].join(':'), HOME: home, TZ: 'UTC', ...vars }
   if (twinBin) env.TWIN_BIN = twinBin
   const cwd = form === 'core' ? root : s.tmp('cwd-')
   return runProcess(command, args, { env, cwd, timeout: 15000, input: '' })
@@ -149,6 +149,18 @@ test('launcher: $TWIN_BIN wins over PATH', T, async (t) => {
   assert.ok(!existsSync(join(pathDir, 'args')), 'the PATH one did not run')
 })
 
+test('launcher: a twin where install.sh puts it is found without PATH', T, async (t) => {
+  const s = scope(t)
+  const home = s.tmp()
+  fakeTwin(join(home, '.local', 'bin'), 'installed')
+  const r = await runLauncher(s, 'claude', bareRoot(s), { home })
+  assert.equal(r.code, 0, r.stderr)
+  assert.equal(r.stdout.trim(), 'fake:installed')
+  const dir = join(s.tmp(), 'on-path')
+  fakeTwin(dir, 'path')
+  assert.equal((await runLauncher(s, 'claude', bareRoot(s), { home, pathDirs: [dir] })).stdout.trim(), 'fake:path', 'PATH comes first')
+})
+
 test('launcher: the checkout\'s target/release/twin is the last resort', T, async (t) => {
   const s = scope(t)
   const init = `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '0' } } })}\n`
@@ -167,7 +179,7 @@ test('launcher: with no binary it says how to install on stderr and exits 1', T,
   const r = await runLauncher(s, 'claude', bareRoot(s))
   assert.equal(r.code, 1, `exit 1; stderr: ${r.stderr}`)
   assert.equal(r.stdout, '', 'nothing on stdout (it is the MCP channel)')
-  assert.match(r.stderr, /install|cargo build/i)
+  assert.match(r.stderr, /curl -fsSL https:\/\/\S+\/install\.sh \| sh/)
 })
 
 test('launcher: the core form (mcp.json) starts the same server', T, async (t) => {

@@ -1,7 +1,7 @@
 // T12, only what needs no virtual machine: the commands exist and fail cleanly without an image.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { failsWith, json, ok, scope, twin } from './lib/proc.mjs'
 
@@ -121,4 +121,43 @@ test('vz: up --share of a suspended twin is refused and keeps its saved state', 
   writeFileSync(state, 'saved')
   failsWith(await twin(['up', 'a', '--share', `x=${home}`, '--json'], { home }), 'engine', 1)
   assert.ok(existsSync(state), 'the saved state is kept')
+})
+
+test('vz: a suspended twin is no source of a clone or an image, and keeps its saved state', T, async (t) => {
+  const home = scope(t).tmp()
+  fakeImage(home, 'img')
+  ok(await twin(['create', 'work', '--from', 'img', '--json'], { home }))
+  const state = join(home, 'twins', 'work', 'vm', 'state.vzvmsave')
+  writeFileSync(state, 'saved')
+  const r = await twin(['create', 'copy', '--from', 'work', '--json'], { home })
+  failsWith(r, 'engine', 1)
+  assert.match(r.stdout, /suspended/)
+  failsWith(await twin(['image', 'make', 'ready', '--from', 'work', '--json'], { home }), 'engine', 1)
+  assert.ok(existsSync(state), 'the saved state is kept')
+  assert.deepEqual(json(ok(await twin(['list', '--json'], { home }))).map((x) => x.name), ['work'], 'no twin recorded')
+  assert.deepEqual(json(ok(await twin(['image', 'list', '--json'], { home }))).map((i) => i.name), ['img'], 'no image made')
+})
+
+test('vz: a twin with a record and no bundle, as a cut create or rm leaves it, can be removed', T, async (t) => {
+  const home = scope(t).tmp()
+  fakeImage(home, 'img')
+  ok(await twin(['create', 'box', '--from', 'img', '--json'], { home }))
+  rmSync(join(home, 'twins', 'box', 'vm'), { recursive: true })
+  ok(await twin(['down', 'box', '--json'], { home }))
+  ok(await twin(['rm', 'box', '--json'], { home }))
+  assert.ok(!existsSync(join(home, 'twins', 'box')))
+})
+
+test('vz: a record left by a dead runner, its number another program\'s by now, runs nothing', T, async (t) => {
+  const home = scope(t).tmp()
+  fakeImage(home, 'img')
+  ok(await twin(['create', 'box', '--from', 'img', '--json'], { home }))
+  const run = join(home, 'twins', 'box', 'vm', 'run.json')
+  const stale = () => writeFileSync(run, JSON.stringify({ pid: process.pid, screen: 'vnc://127.0.0.1:1', agent: 'unix:/none', suspendable: true }))
+  stale()
+  assert.equal(json(ok(await twin(['show', 'box', '--json'], { home }))).state, 'stopped')
+  ok(await twin(['down', 'box', '--json'], { home }))
+  ok(await twin(['down', 'box', '--force', '--json'], { home }))
+  stale()
+  ok(await twin(['rm', 'box', '--json'], { home }))
 })

@@ -37,8 +37,9 @@ twin wait phone --idle 800
 ```
 
 A click is a tap and a drag is a swipe. Typing goes through a hardware keyboard with a US layout:
-letters, digits and the symbols on it, Shift included. A character that keyboard has no key for,
-Cyrillic or an emoji, is skipped.
+letters, digits and the symbols on it, Shift included. Text with a character that keyboard has no
+key for, Cyrillic or an emoji, is refused before anything is typed, and the error names the
+character.
 
 Screenshots come at the device's full resolution (1206 by 2622 on an iPhone 18 Pro), scaled to
 1568 pixels on the longer side unless you ask for more with `--scale 1` or `--max`.

@@ -4,10 +4,11 @@
 //! frame stays current between calls (T34).
 
 use crate::clock::{ms_since, now};
-use crate::engine::{Down, TwinState, for_kind};
+use crate::engine::{Down, TwinState, for_kind, free_unrecorded};
 use crate::png_file;
 use crate::screen::Session;
 use crate::store::{Store, write_atomic};
+use crate::twins_record::{ENDING, Recorded, with_ended};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
@@ -60,6 +61,8 @@ pub struct ShotOut {
 pub struct Twins {
     pub(crate) store: Store,
     sessions: BTreeMap<String, Session>,
+    /// An operation is under way whose session is not replaced when it ends (`in_one_session`).
+    one_session: bool,
 }
 
 impl Twins {
@@ -69,6 +72,7 @@ impl Twins {
         Self {
             store: Store::new(home),
             sessions: BTreeMap::new(),
+            one_session: false,
         }
     }
 
@@ -94,22 +98,6 @@ impl Twins {
         Ok(record)
     }
 
-    /// Every twin with its state (not probed: listing stays fast).
-    ///
-    /// # Errors
-    /// `engine` for a record that cannot be read.
-    pub fn list(&self) -> Result<Vec<(Record, TwinState)>, Failure> {
-        Ok(self
-            .store
-            .list()?
-            .into_iter()
-            .map(|r| {
-                let s = for_kind(r.engine).state(&r, &self.store.dir(&r.name), false);
-                (r, s)
-            })
-            .collect())
-    }
-
     /// A twin's record.
     ///
     /// # Errors
@@ -129,26 +117,84 @@ impl Twins {
         Ok((r, s))
     }
 
-    /// Removes a twin.
+    /// Removes a twin, ending a running recording first (T49); one whose record is missing or
+    /// cannot be read (a `create` or an `rm` was cut) goes by its folder.
     ///
     /// # Errors
-    /// `not_found`, or `engine` when the disk refuses.
-    pub fn remove(&mut self, name: &str) -> Result<(), Failure> {
-        let r = self.record(name)?;
+    /// `not_found`, or `engine` when its machine does not stop or the disk refuses.
+    pub fn remove(&mut self, name: &str) -> Result<Recorded, Failure> {
+        let recorded = self.end_recording(name, ENDING);
         self.sessions.remove(name);
-        if r.engine != EngineKind::Attach {
-            for_kind(r.engine).down(&r, &self.store.dir(&r.name), Down::Kill)?;
+        match self.remove_idle(name) {
+            Ok(()) => Ok(recorded),
+            Err(e) => Err(with_ended(e, &recorded)),
         }
-        self.store.remove(&r.name)
+    }
+
+    /// Removes a twin that nothing records.
+    fn remove_idle(&self, name: &str) -> Result<(), Failure> {
+        let key = match self.record(name) {
+            Ok(r) => {
+                let dir = self.store.dir(&r.name);
+                if r.engine != EngineKind::Attach {
+                    for_kind(r.engine).down(&r, &dir, Down::Kill)?;
+                }
+                r.name
+            }
+            Err(unread) => {
+                let Ok(key) = TwinName::parse(name) else {
+                    return Err(unread);
+                };
+                let dir = self.store.dir(&key);
+                if !dir.is_dir() {
+                    return Err(unread);
+                }
+                free_unrecorded(&dir).map_err(|e| {
+                    Failure::new(e.code, format!("{}; {}", unread.message, e.message))
+                })?;
+                key
+            }
+        };
+        self.store.remove(&key)
     }
 
     pub(crate) fn forget_session(&mut self, name: &str) {
         self.sessions.remove(name);
     }
 
+    /// Runs `act` on twin `name` in one screen session from its first event to its last. A session
+    /// that ended before is replaced; one that ends on the way, as a phone's does when it refuses an
+    /// input, fails the operation instead of the rest going to a new one (T34).
+    ///
+    /// # Errors
+    /// `act`'s, `unreachable` when the session ended.
+    pub(crate) fn in_one_session<T>(
+        &mut self,
+        name: &str,
+        act: impl FnOnce(&mut Self) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        if self.one_session {
+            return act(self);
+        }
+        if self.sessions.get(name).is_some_and(|s| !s.alive()) {
+            self.sessions.remove(name);
+        }
+        self.one_session = true;
+        let done = act(self);
+        self.one_session = false;
+        done
+    }
+
+    /// The twin's session: the one held, or a new one when there is none or it has ended.
     pub(crate) fn session(&mut self, rec: &Record) -> Result<&Session, Failure> {
         let key = rec.name.as_str().to_owned();
-        if self.sessions.get(&key).is_none_or(|s| !s.alive()) {
+        let held = self.sessions.get(&key).map(Session::standing);
+        if self.one_session
+            && let Some(Err(ended)) = held
+        {
+            return Err(ended);
+        }
+        if !matches!(held, Some(Ok(()))) {
             let fresh = Session::connect(&rec.screen)?;
             self.sessions.insert(key.clone(), fresh);
         }
@@ -302,12 +348,15 @@ impl Twins {
     /// Types text.
     ///
     /// # Errors
-    /// `not_found`, `unreachable`, `auth`.
+    /// `not_found`, `unreachable`, `auth`, `unsupported` for text the screen has no keys for.
     pub fn type_text(&mut self, name: &str, text: &str) -> Result<(), Failure> {
         let rec = self.record(name)?;
-        self.session(&rec)?.input_taken()?;
-        self.keys(&rec, &keys::type_text(text))?;
-        self.session(&rec)?.input_taken()
+        self.in_one_session(name, |t| {
+            t.session(&rec)?.keymap().can_type(text)?;
+            t.session(&rec)?.input_taken()?;
+            t.keys(&rec, &keys::type_text(text))?;
+            t.session(&rec)?.input_taken()
+        })
     }
 
     /// Presses a key or chord; an unknown key sends nothing.

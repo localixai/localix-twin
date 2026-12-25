@@ -11,7 +11,8 @@ What localix-twin needs, what it costs, and what it does not do yet.
   iPhone twins are not limited this way.
 - Windows is not run by twin: it is attached by its screen, with no agent inside, so `sh`,
   `put`, `get` and styles do not reach it (see [Windows](windows.md)).
-- The entitlement to run virtual machines: `scripts/sign` after every build.
+- The entitlement to run virtual machines: the released `twin` has it. When you
+  build from source, run `scripts/sign` after every build.
 
 ## What it costs
 
@@ -29,8 +30,8 @@ What localix-twin needs, what it costs, and what it does not do yet.
 - **Resuming while the Mac is locked.** `twin down --suspend` saves a running macOS twin in
   about 2 s and `twin up` resumes it in 2 to 3 s, but the framework encrypts the saved state with
   a key in the Mac's Secure Enclave, and macOS gives that key only to an unlocked session: while
-  the Mac's screen is locked, the state cannot be restored, so `twin up` drops it and boots the
-  twin instead, in about 17 s.
+  the Mac's screen is locked, the state cannot be restored, so `twin up` refuses and keeps it
+  until the screen is unlocked; `twin up --fresh` drops it and boots the twin, in about 17 s.
 - **Ready images to download.** Every image is installed from Apple on the Mac that runs it (see
   [Images](images.md#sharing-images)).
 - **USB devices and real phones.** The framework does not pass USB devices to a guest. Phones are

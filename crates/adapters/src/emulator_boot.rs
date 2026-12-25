@@ -5,7 +5,7 @@
 //! forward of a host port.
 
 use crate::android_sdk::{self, DEVICE};
-use crate::guest_bin;
+use crate::emulator_left;
 use std::io::{BufRead, BufReader, Write};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -14,7 +14,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 use twin_core::code::{Code, Failure};
 
-/// The saved state `down --suspend` writes and `up` loads.
+/// The saved state `down --suspend` writes and the next `up` loads, once.
 pub const SNAPSHOT: &str = "twin";
 /// Where the agent lives in the guest.
 const GUEST_AGENT: &str = "/data/local/tmp/twin";
@@ -68,21 +68,74 @@ pub struct Booted {
     pub token: String,
 }
 
-/// Starts the device in `vm` and returns once it has booted; its lines go to `log`.
+/// Where the saved state of the device in `vm` is.
+fn saved(vm: &Path) -> PathBuf {
+    vm.join(format!("{DEVICE}.avd/snapshots/{SNAPSHOT}"))
+}
+
+/// Removes the saved state of the device in `vm`. It holds the disk as well as the memory, so one
+/// left behind takes the device back, and everything done since is lost, at the next `up`.
+fn forget_saved(vm: &Path) -> Result<(), Failure> {
+    match std::fs::remove_dir_all(saved(vm)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(engine("cannot remove the device's saved state", e))
+        }
+        Ok(()) | Err(_) => Ok(()),
+    }
+}
+
+/// Gives up the saved state the running device in `vm` started from, or past: the disk moves on from
+/// here. Called once nothing else of the start can fail, as a start that fails kills the emulator
+/// and the next one needs the state again.
+///
+/// # Errors
+/// `engine` when it cannot be removed.
+pub fn moved_on(vm: &Path, serial: &str) -> Result<(), Failure> {
+    if saved(vm).is_dir() {
+        // The emulator removes its own part inside the disk images; the folder is what decides.
+        let _ = adb(serial, &["emu", "avd", "snapshot", "delete", SNAPSHOT]);
+    }
+    forget_saved(vm)
+}
+
+/// Saves the state of the device in `vm`, which runs on, for the next `up`. A save that fails, as on
+/// a full disk, leaves nothing for that `up` to load.
+///
+/// # Errors
+/// `engine` when it was not saved.
+pub fn save(vm: &Path, serial: &str) -> Result<(), Failure> {
+    let saved = adb(serial, &["emu", "avd", "snapshot", "save", SNAPSHOT]).and_then(|said| {
+        // The console's refusal comes as a line; adb itself succeeds.
+        said.lines()
+            .find(|l| l.starts_with("KO"))
+            .map_or(Ok(()), |ko| Err(engine("saving the state", ko)))
+    });
+    if saved.is_err() {
+        forget_saved(vm)?;
+    }
+    saved
+}
+
+/// Starts the device in `vm` and returns once it has booted; its lines go to `log`. A saved state it
+/// started from stays until [`moved_on`].
 ///
 /// # Errors
 /// `not_found` without the SDK, `engine` when it does not start or boot, `timeout`.
 pub fn boot(vm: &Path, fresh: bool, log: std::fs::File) -> Result<Booted, Failure> {
     let (console, grpc) = (console_port()?, free_port()?);
-    let saved = vm
-        .join(format!("{DEVICE}.avd/snapshots/{SNAPSHOT}"))
-        .is_dir();
+    if fresh {
+        forget_saved(vm)?;
+    }
     let mut cmd = Command::new(android_sdk::emulator()?);
     cmd.env("ANDROID_AVD_HOME", vm)
         .args(["-avd", DEVICE, "-no-window", "-no-audio", "-no-boot-anim"])
         .args(["-no-snapshot-save", "-grpc-use-token"])
         .args(["-grpc", &grpc.to_string(), "-port", &console.to_string()]);
-    if saved && !fresh {
+    let settings = |at: PathBuf| std::fs::read_to_string(at).ok();
+    let ini = settings(vm.join(format!("{DEVICE}.avd/config.ini"))).unwrap_or_default();
+    let was = settings(saved(vm).join("hardware.ini"));
+    cmd.args(android_sdk::graphics(&ini, was.as_deref()));
+    if saved(vm).is_dir() {
         cmd.args(["-snapshot", SNAPSHOT]);
     } else {
         cmd.arg("-no-snapshot-load");
@@ -93,6 +146,27 @@ pub fn boot(vm: &Path, fresh: bool, log: std::fs::File) -> Result<Booted, Failur
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| engine("cannot start the emulator", e))?;
+    let serial = format!("emulator-{console}");
+    match come_up(vm, &mut child, &log) {
+        Ok(token) => Ok(Booted {
+            child,
+            serial,
+            grpc,
+            token,
+        }),
+        // A dropped child runs on: whatever failed, the emulator ends with it.
+        Err(e) => {
+            let _ = child.kill();
+            let _ = child.wait();
+            emulator_left::forget(vm);
+            Err(e)
+        }
+    }
+}
+
+/// Notes the emulator `child` and follows it until the device has booted; its service's token.
+fn come_up(vm: &Path, child: &mut Child, log: &std::fs::File) -> Result<String, Failure> {
+    emulator_left::note(vm, child.id())?;
     let (tx, rx) = mpsc::channel();
     for out in [
         child
@@ -115,7 +189,7 @@ pub fn boot(vm: &Path, fresh: bool, log: std::fs::File) -> Result<Booted, Failur
             }
         });
     }
-    drop((tx, log));
+    drop(tx);
     let deadline = crate::clock::now() + BOOT;
     let booted = loop {
         match rx.recv_timeout(deadline.saturating_duration_since(crate::clock::now())) {
@@ -128,8 +202,6 @@ pub fn boot(vm: &Path, fresh: bool, log: std::fs::File) -> Result<Booted, Failur
         }
     };
     if !booted {
-        let _ = child.kill();
-        let _ = child.wait();
         return Err(Failure::new(
             Code::Engine,
             format!(
@@ -138,14 +210,8 @@ pub fn boot(vm: &Path, fresh: bool, log: std::fs::File) -> Result<Booted, Failur
             ),
         ));
     }
-    let token = android_sdk::grpc_token(child.id())
-        .ok_or_else(|| Failure::new(Code::Engine, "the emulator wrote no control token"))?;
-    Ok(Booted {
-        child,
-        serial: format!("emulator-{console}"),
-        grpc,
-        token,
-    })
+    android_sdk::grpc_token(child.id())
+        .ok_or_else(|| Failure::new(Code::Engine, "the emulator wrote no control token"))
 }
 
 /// adb on `serial` with `args`; its output.
@@ -172,13 +238,12 @@ pub fn adb(serial: &str, args: &[&str]) -> Result<String, Failure> {
     Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
-/// Puts the agent into the guest, starts it there (a saved state may hold it running already:
+/// Puts the agent `bin` into the guest, starts it there (a saved state may hold it running already:
 /// a second one finds the port taken and exits), and forwards a host port to it; the port.
 ///
 /// # Errors
-/// `not_found` without the Linux agent, `engine` when adb fails.
-pub fn start_agent(serial: &str, agent: Option<&str>) -> Result<u16, Failure> {
-    let bin: PathBuf = guest_bin::linux_agent(agent)?;
+/// `engine` when adb fails.
+pub fn start_agent(serial: &str, bin: &Path) -> Result<u16, Failure> {
     let bin = bin.to_string_lossy();
     // After a saved state loads, adb takes a moment to see the device again; it waits itself.
     adb(serial, &["wait-for-device"])?;
@@ -198,4 +263,12 @@ pub fn start_agent(serial: &str, agent: Option<&str>) -> Result<u16, Failure> {
     adb(serial, &["forward", "tcp:0", &format!("tcp:{GUEST_PORT}")])?
         .parse()
         .map_err(|e| engine("adb forward answered no port", e))
+}
+
+/// How round the glass of the device on `serial` is at its corners, in its pixels; 0 where it does not
+/// say: its picture is then shown square.
+#[must_use]
+pub fn corner(serial: &str) -> u32 {
+    let ask = "dumpsys display | grep -m1 -o 'RoundedCorner{[^}]*}'";
+    adb(serial, &["shell", ask]).map_or(0, |said| twin_core::view_android::corner(&said))
 }

@@ -20,6 +20,8 @@ impl Session {
     /// # Errors
     /// `unreachable` when the connection is gone.
     pub fn send(&self, bytes: &[u8]) -> Result<(), Failure> {
+        // A socket takes bytes for a moment after the other side has closed it.
+        self.standing()?;
         self.lock().last_input = Some(now());
         self.shared.write(bytes)
     }
@@ -44,7 +46,7 @@ impl Session {
             self.send(&rfb_wire::key_event(e.down, e.sym))?;
             sleep_until(now() + gap);
         }
-        Ok(())
+        self.standing()
     }
 
     /// Waits until the app has taken the input sent so far: `TAKEN` with neither input nor a
@@ -58,7 +60,7 @@ impl Session {
     /// The connection's failure.
     pub fn input_taken(&self) -> Result<(), Failure> {
         if self.keymap.gap_us() == 0 {
-            return Ok(());
+            return self.standing();
         }
         // Counted from the input too: a screen still for a second before a click is not an answer
         // to that click.

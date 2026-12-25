@@ -7,6 +7,7 @@
 
 use crate::clock::now;
 use crate::engine::Down;
+use crate::image_making::Step;
 use crate::twins::Twins;
 use crate::twins_agent::ShRequest;
 use std::time::{Duration, Instant};
@@ -23,27 +24,24 @@ const WALLPAPER: &[u8] = include_bytes!("../../../images/linux/wallpaper/localix
 const DRAWN: &str = "until pgrep -u twin -x xfdesktop >/dev/null; do sleep 0.2; done; sleep 2";
 
 impl Twins {
-    /// Prepares image `name` from the bare Linux image `from`, saying each step; `from` stays.
+    /// Prepares image `name`, whose making the caller holds, from the bare Linux image `from`,
+    /// at `size` where it names one, saying each step; `from` stays.
     ///
     /// # Errors
     /// `exists`, `not_found`, `timeout`, `engine` or `guest` for a step that failed. Nothing is
     /// left behind on failure but `from`.
-    pub fn image_prepare_linux(
+    pub(crate) fn image_prepare_linux(
         &mut self,
         name: &str,
-        from: &str,
+        (from, size): (&str, Size),
         timeout: Duration,
         say: &mut dyn FnMut(&str),
     ) -> Result<(), Failure> {
         let deadline = now() + timeout;
-        if self.store.images().join(name).exists() {
-            return Err(Failure::new(Code::Exists, format!("image {name} exists")));
-        }
-        let work = format!("{name}-prepare");
-        self.create(&work, from, Size::default())?;
+        let work = self.create_work((name, Step::Prepare), from, size)?;
         let made = self.linux_steps(&work, deadline, say).and_then(|()| {
             say("keeping it as the image");
-            self.image_make(name, &work, Size::default()).map(|_| ())
+            self.image_keep(name, &work, Size::default()).map(drop)
         });
         let _ = self.remove(&work);
         made
@@ -80,7 +78,7 @@ impl Twins {
         ));
         self.run_script(work, ("finish", FINISH, true), deadline, say)?;
         say("stopping");
-        self.down(work, Down::Stop)
+        self.down(work, Down::Stop).map(drop)
     }
 
     fn restart(&mut self, name: &str, deadline: Instant) -> Result<(), Failure> {

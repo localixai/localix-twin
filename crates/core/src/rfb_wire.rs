@@ -119,11 +119,18 @@ pub fn security(b: &[u8]) -> Result<Parse<Security>, Failure> {
     }
 }
 
+/// The longest text of the handshake that is waited for, a desktop's name or a reason, far past an
+/// honest one. A server could announce 4 GB and have them set aside for it.
+const MAX_TEXT: u32 = 64 * 1024;
+
 /// A reason string: a length, then the text.
 fn reason(b: &[u8], at: usize) -> Parse<String> {
     let Some(n) = u32_at(b, at) else {
         return Parse::Need(at + 4);
     };
+    if n > MAX_TEXT {
+        return Parse::Done(format!("its reason is {n} bytes long"), at + 4);
+    }
     let end = at + 4 + len(n);
     match b.get(at + 4..end) {
         Some(text) => Parse::Done(String::from_utf8_lossy(text).into_owned(), end),
@@ -151,19 +158,46 @@ pub fn security_result(b: &[u8]) -> Result<Parse<()>, Failure> {
     }
 }
 
+/// The widest and tallest a desktop, or a picture on it, may be: twice an 8K screen. A server
+/// could announce 65535 each way and have 17 GB set aside for it.
+pub const MAX_SIDE: u32 = 16384;
+
+/// Nothing for a size within [`MAX_SIDE`].
+///
+/// # Errors
+/// `engine` for a larger one.
+pub fn check_size(w: u32, h: u32) -> Result<(), Failure> {
+    if w <= MAX_SIDE && h <= MAX_SIDE {
+        return Ok(());
+    }
+    Err(Failure::new(
+        Code::Engine,
+        format!("the screen says it is {w}x{h}; twin takes {MAX_SIDE} each way at most"),
+    ))
+}
+
 /// The server's init message.
-#[must_use]
-pub fn server_init(b: &[u8]) -> Parse<ServerInit> {
+///
+/// # Errors
+/// `engine` for a desktop larger than [`MAX_SIDE`], or a name longer than any.
+pub fn server_init(b: &[u8]) -> Result<Parse<ServerInit>, Failure> {
     let (Some(w), Some(h), Some(n)) = (u16_at(b, 0), u16_at(b, 2), u32_at(b, 20)) else {
-        return Parse::Need(24);
+        return Ok(Parse::Need(24));
     };
+    check_size(u32::from(w), u32::from(h))?;
+    if n > MAX_TEXT {
+        return Err(Failure::new(
+            Code::Engine,
+            format!("the screen's name is {n} bytes long; twin takes {MAX_TEXT} at most"),
+        ));
+    }
     let end = 24 + len(n);
     let (Some(pf), Some(name)) = (b.get(4..20), b.get(24..end)) else {
-        return Parse::Need(end);
+        return Ok(Parse::Need(end));
     };
     let mut raw = [0u8; 16];
     raw.copy_from_slice(pf);
-    Parse::Done(
+    Ok(Parse::Done(
         ServerInit {
             width: u32::from(w),
             height: u32::from(h),
@@ -171,7 +205,7 @@ pub fn server_init(b: &[u8]) -> Parse<ServerInit> {
             name: String::from_utf8_lossy(name).into_owned(),
         },
         end,
-    )
+    ))
 }
 
 /// The answer to a VNC challenge: DES of it, keyed by the password's first eight bytes with the

@@ -57,7 +57,7 @@ twin down box && twin rm box
 
 ## 5. Ask before the large one
 
-A clean **Mac** needs one image, made once: about 25 GB free and about 30 minutes. Ask the person
+A clean **Mac** needs one image, made once: about 40 GB free and about 30 minutes. Ask the person
 before you run it.
 
 ```sh

@@ -41,7 +41,15 @@ fn socket() -> io::Result<OwnedFd> {
     // SAFETY: socket(2) takes no pointers; a non-negative result is a new descriptor we own.
     let fd = check(unsafe { libc::socket(libc::AF_VSOCK, libc::SOCK_STREAM, 0) })?;
     // SAFETY: `fd` was just returned by socket(2) and is owned by nobody else.
-    Ok(unsafe { OwnedFd::from_raw_fd(fd) })
+    private(unsafe { OwnedFd::from_raw_fd(fd) })
+}
+
+/// Keeps a socket out of the programs this process starts (std does so for its own sockets): one
+/// left running would hold the port, and an agent started again could not listen (T53).
+fn private(fd: OwnedFd) -> io::Result<OwnedFd> {
+    // SAFETY: fcntl(2) on a descriptor we own; no pointers.
+    check(unsafe { libc::fcntl(fd.as_raw_fd(), libc::F_SETFD, libc::FD_CLOEXEC) })?;
+    Ok(fd)
 }
 
 fn socklen() -> libc::socklen_t {
@@ -90,8 +98,10 @@ impl Listener {
                 )
             };
             match check(r) {
-                // SAFETY: a non-negative result of accept(2) is a new descriptor we own.
-                Ok(fd) => return Ok(UnixStream::from(unsafe { OwnedFd::from_raw_fd(fd) })),
+                Ok(fd) => {
+                    // SAFETY: a non-negative result of accept(2) is a new descriptor we own.
+                    return private(unsafe { OwnedFd::from_raw_fd(fd) }).map(UnixStream::from);
+                }
                 Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
                 Err(e) => return Err(e),
             }
@@ -116,3 +126,7 @@ pub fn connect(cid: u32, port: u32) -> io::Result<UnixStream> {
     })?;
     Ok(UnixStream::from(fd))
 }
+
+#[cfg(test)]
+#[path = "vsock_tests.rs"]
+mod tests;

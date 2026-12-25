@@ -83,21 +83,21 @@ impl Agent {
             Self::Tcp(l) => {
                 for s in l.incoming().flatten() {
                     if let Ok(w) = s.try_clone() {
-                        spawn_connection(s, w, home.clone());
+                        spawn_connection(s, w, home.clone(), Peer::Anyone);
                     }
                 }
             }
             Self::Unix(l) => {
                 for s in l.incoming().flatten() {
                     if let Ok(w) = s.try_clone() {
-                        spawn_connection(s, w, home.clone());
+                        spawn_connection(s, w, home.clone(), Peer::Host);
                     }
                 }
             }
             Self::Vsock(l) => {
                 while let Ok(s) = l.accept() {
                     if let Ok(w) = s.try_clone() {
-                        spawn_connection(s, w, home.clone());
+                        spawn_connection(s, w, home.clone(), Peer::Host);
                     }
                 }
             }
@@ -105,23 +105,39 @@ impl Agent {
     }
 }
 
+/// Who can open a connection.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Peer {
+    /// The host alone, through its runner or a file it can reach.
+    Host,
+    /// Any program that reaches the TCP port, a browser showing somebody's page among them.
+    Anyone,
+}
+
 fn spawn_connection<R: Read + Send + 'static, W: Write + Send + 'static>(
     r: R,
     w: W,
     home: Option<PathBuf>,
+    peer: Peer,
 ) {
     let _ = std::thread::Builder::new()
         .name("twin-agent-conn".into())
-        .spawn(move || connection(r, w, home.as_deref()));
+        .spawn(move || connection(r, w, home.as_deref(), peer));
 }
 
 fn connection<R: Read + Send + 'static, W: Write + Send + 'static>(
     r: R,
     w: W,
     home: Option<&std::path::Path>,
+    peer: Peer,
 ) {
     let writer: Arc<Mutex<dyn Write + Send>> = Arc::new(Mutex::new(w));
-    let mut lines = BufReader::new(r).lines();
+    let mut lines = BufReader::new(r).lines().peekable();
+    // A page's POST begins with lines that are no request, and its body, which the page writes,
+    // could be one: nothing after such a beginning is read.
+    if peer == Peer::Anyone && !matches!(lines.peek(), Some(Ok(l)) if is_object(l)) {
+        return;
+    }
     while let Some(line) = lines.next() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
@@ -168,6 +184,10 @@ fn connection<R: Read + Send + 'static, W: Write + Send + 'static>(
                 let _ = writeln!(w, "{reply}").and_then(|()| w.flush());
             });
     }
+}
+
+fn is_object(line: &str) -> bool {
+    serde_json::from_str::<Value>(line).is_ok_and(|v| v.is_object())
 }
 
 /// The answer to one request line.

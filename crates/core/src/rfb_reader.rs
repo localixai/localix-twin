@@ -3,7 +3,9 @@
 //! parsed once, when its bytes are all there, never re-read as they arrive.
 
 use crate::code::{Code, Failure};
-use crate::rfb_wire::{ENC_CURSOR, ENC_DESKTOP_SIZE, ENC_EXT_DESKTOP_SIZE, ENC_RAW, Parse};
+use crate::rfb_wire::{
+    ENC_CURSOR, ENC_DESKTOP_SIZE, ENC_EXT_DESKTOP_SIZE, ENC_RAW, Parse, check_size,
+};
 
 /// One thing the server said.
 #[derive(Debug, PartialEq, Eq)]
@@ -34,7 +36,8 @@ pub enum Event<'a> {
     },
     /// The update is over.
     UpdateEnd,
-    /// A bell, a colour map, cut text or the end of continuous updates: nothing for the frame.
+    /// A bell, a colour map, a piece of a cut text or the end of continuous updates: nothing for
+    /// the frame.
     Other,
 }
 
@@ -42,6 +45,9 @@ pub enum Event<'a> {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Reader {
     rects_left: Option<u16>,
+    /// Bytes of a cut text still to come. How many is the server's word, up to 4 GB, and nobody
+    /// here reads them: they are let go as they come, never awaited whole.
+    cut_left: usize,
 }
 
 fn u16_at(b: &[u8], at: usize) -> Option<u32> {
@@ -68,6 +74,15 @@ impl Reader {
         b: &'a [u8],
         bytes_per_pixel: usize,
     ) -> Result<Parse<Event<'a>>, Failure> {
+        if self.cut_left > 0 {
+            let n = self.cut_left.min(b.len());
+            self.cut_left -= n;
+            return Ok(if n == 0 {
+                Parse::Need(1)
+            } else {
+                Parse::Done(Event::Other, n)
+            });
+        }
         match self.rects_left {
             Some(0) => {
                 self.rects_left = None;
@@ -102,7 +117,10 @@ impl Reader {
             }),
             2 | 150 => Ok(Parse::Done(Event::Other, 1)),
             3 => Ok(match u32_at(b, 4) {
-                Some(n) => sized(b, 8 + n, Event::Other),
+                Some(n) => {
+                    self.cut_left = n;
+                    Parse::Done(Event::Other, 8)
+                }
                 None => Parse::Need(8),
             }),
             other => Err(Failure::new(
@@ -136,6 +154,7 @@ fn rect(b: &[u8], bpp: usize) -> Result<Parse<Event<'_>>, Failure> {
     else {
         return Ok(Parse::Need(12));
     };
+    check_size(w, h)?;
     let pixels = size(w) * size(h) * bpp;
     match enc {
         ENC_RAW => Ok(match b.get(12..12 + pixels) {

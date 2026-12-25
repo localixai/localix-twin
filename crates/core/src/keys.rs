@@ -3,7 +3,7 @@
 //! Keysyms are X11's, as RFB sends them. Which keysym means Command differs between screens: a
 //! `Keymap` strategy, picked from the name the screen gives itself, says.
 
-use crate::code::Failure;
+use crate::code::{Code, Failure};
 
 /// One key going down or up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -31,8 +31,13 @@ pub enum Keymap {
     AppleVirtualization,
     /// An Android twin's screen: X11's modifiers, and an emulator that drops keys sent at once.
     AndroidEmulator,
+    /// An iPhone twin's screen: X11's modifiers, and a hardware keyboard of a US layout behind it,
+    /// which drops every character it has no key for.
+    IosSimulator,
 }
 
+/// The name an iPhone twin's screen gives itself.
+pub const IOS_SCREEN: &str = "twin ios";
 /// The name an Android twin's screen gives itself.
 pub const ANDROID_SCREEN: &str = "twin android";
 
@@ -43,6 +48,7 @@ impl Keymap {
         match name {
             "Virtualization" => Self::AppleVirtualization,
             ANDROID_SCREEN => Self::AndroidEmulator,
+            IOS_SCREEN => Self::IosSimulator,
             _ => Self::X11,
         }
     }
@@ -58,22 +64,45 @@ impl Keymap {
     #[must_use]
     pub const fn gap_us(self) -> u64 {
         match self {
-            Self::X11 => 0,
+            Self::X11 | Self::IosSimulator => 0,
             Self::AppleVirtualization => 2000,
             Self::AndroidEmulator => 10_000,
         }
     }
 
-    const fn command(self) -> u32 {
+    /// Whether this screen can type the whole of `text`; asked before its first key, as a dropped
+    /// character leaves a damaged field and an answer that says it was typed (T11).
+    ///
+    /// # Errors
+    /// `unsupported` naming the first character it has no key for.
+    pub fn can_type(self, text: &str) -> Result<(), Failure> {
+        let missing = match self {
+            Self::X11 | Self::AppleVirtualization | Self::AndroidEmulator => None,
+            Self::IosSimulator => text
+                .chars()
+                .find(|c| !matches!(c, '\n' | '\r' | '\t' | ' '..='~')),
+        };
+        missing.map_or(Ok(()), |c| {
+            Err(Failure::new(
+                Code::Unsupported,
+                format!(
+                    "an iPhone twin types what a US keyboard has, and {c:?} is not on it: \
+                     nothing was typed"
+                ),
+            ))
+        })
+    }
+
+    pub(crate) const fn command(self) -> u32 {
         match self {
-            Self::X11 | Self::AndroidEmulator => SUPER_L,
+            Self::X11 | Self::AndroidEmulator | Self::IosSimulator => SUPER_L,
             Self::AppleVirtualization => ALT_L,
         }
     }
 
-    const fn option(self) -> u32 {
+    pub(crate) const fn option(self) -> u32 {
         match self {
-            Self::X11 | Self::AndroidEmulator => ALT_L,
+            Self::X11 | Self::AndroidEmulator | Self::IosSimulator => ALT_L,
             Self::AppleVirtualization => META_L,
         }
     }

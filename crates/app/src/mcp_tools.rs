@@ -1,8 +1,8 @@
-//! The MCP tools (docs/CONTRACT.md T30-T32): one per command, arguments named as the command's
-//! in camelCase, each with a JSON Schema. A failing tool answers `isError` with its code; the
-//! connection lives on.
+//! The MCP tools (docs/CONTRACT.md T30-T32): one for each command an agent needs, arguments
+//! named as the command's in camelCase, each with a JSON Schema. A failing tool answers `isError`
+//! with its code; the connection lives on.
 
-use crate::commands::exec_json;
+use crate::commands_record::with_recording;
 pub(crate) use crate::mcp_schema::tools;
 use serde_json::{Value, json};
 use std::io::Write;
@@ -10,9 +10,12 @@ use std::time::Duration;
 use twin_adapters::clock;
 use twin_adapters::engine::{Down, Up};
 use twin_adapters::twins::Twins;
+use twin_adapters::twins_record::Recorded;
 use twin_adapters::twins_tree::Copied;
+use twin_core::agent_wire::ExecResult;
 use twin_core::bundle::{DisplaySize, Size};
 use twin_core::code::Failure;
+use twin_core::excerpt::excerpt;
 use twin_core::plan::to_json;
 use twin_core::profile::Profile;
 use twin_core::record::Os;
@@ -62,13 +65,7 @@ fn dispatch(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fail
                 a.get("cwd").and_then(Value::as_str),
                 opt_u64(a, "timeout"),
             )?;
-            Ok(vec![
-                text(format!(
-                    "exit {}\n--- stdout\n{}--- stderr\n{}",
-                    r.exit, r.stdout, r.stderr
-                )),
-                text(exec_json(&r).to_string()),
-            ])
+            Ok(vec![text(ran(&r))])
         }
         "twin_put" => twins
             .put(arg(a, "name")?, arg(a, "local")?, arg(a, "remote")?)
@@ -107,11 +104,7 @@ fn lifecycle(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fai
     match tool {
         "twin_list" => {
             let now = clock::unix_now();
-            let all: Vec<Value> = twins
-                .all_details()?
-                .iter()
-                .map(|d| d.to_json(now))
-                .collect();
+            let all = twin_core::details::list_json(&twins.all_details()?, now);
             Ok(vec![text(
                 serde_json::to_string_pretty(&all).unwrap_or_default(),
             )])
@@ -122,8 +115,8 @@ fn lifecycle(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fai
         }
         "twin_rm" => {
             let name = arg(a, "name")?;
-            twins.remove(name)?;
-            Ok(vec![text(format!("removed {name}"))])
+            let recorded = twins.remove(name)?;
+            Ok(vec![said(format!("removed {name}"), recorded)])
         }
         "twin_images" => Ok(vec![text(
             serde_json::to_string_pretty(&crate::commands_vz::images_json(twins))
@@ -146,6 +139,8 @@ fn lifecycle(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fai
         "twin_up" => {
             let fresh = a.get("fresh").and_then(Value::as_bool).unwrap_or(false);
             let name = arg(a, "name")?;
+            // From before `up`: a phone's runner boots its device before `up` returns.
+            let started = clock::now();
             twins.up(
                 name,
                 &Up {
@@ -154,10 +149,11 @@ fn lifecycle(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fai
                 },
             )?;
             if a.get("wait").and_then(Value::as_bool).unwrap_or(false) {
-                let d = twins.wait_ready(name, Duration::from_secs(180))?;
+                let within = opt_u64(a, "timeout").unwrap_or(180_000);
+                twins.wait_ready(name, Duration::from_millis(within))?;
                 return Ok(vec![text(format!(
                     "{name} is up and ready in {:.1} s",
-                    d.as_secs_f64()
+                    started.elapsed().as_secs_f64()
                 ))]);
             }
             let (r, _) = twins.show(name)?;
@@ -174,12 +170,45 @@ fn lifecycle(twins: &mut Twins, tool: &str, a: &Value) -> Result<Vec<Value>, Fai
                     )));
                 }
             };
-            twins
-                .down(arg(a, "name")?, how)
-                .map(|()| vec![text("down")])
+            let recorded = twins.down(arg(a, "name")?, how)?;
+            Ok(vec![said("down".into(), recorded)])
         }
         other => Err(Failure::usage(format!("unknown tool {other}"))),
     }
+}
+
+/// What `twin_exec` answers: the program's output once, the middle of a long one left out, and
+/// then how to read it (T30).
+fn ran(r: &ExecResult) -> String {
+    let (out, err) = (excerpt(&r.stdout), excerpt(&r.stderr));
+    let cut = out != r.stdout || err != r.stderr;
+    // An output with no line end of its own must not run into the next heading.
+    let gap = if out.is_empty() || out.ends_with('\n') {
+        ""
+    } else {
+        "\n"
+    };
+    let mut said = format!(
+        "exit {}, {} ms\n--- stdout\n{out}{gap}--- stderr\n{err}",
+        r.exit, r.ms
+    );
+    if r.truncated {
+        said.push_str("\n[past 16 MiB of a stream nothing was kept]");
+    }
+    if cut {
+        said.push_str(
+            "\n[to read what was left out, run it again with its output into a file in the twin \
+             (`... > /tmp/out.txt 2>&1` in a shell) and read the part you need with `grep` or \
+             `sed -n`, or take the file with twin_get]",
+        );
+    }
+    said
+}
+
+/// `line` for `twin_down` and `twin_rm`, with the recording they ended first.
+fn said(line: String, recorded: Recorded) -> Value {
+    let (_, line) = with_recording(json!({}), line, recorded);
+    text(line)
 }
 
 fn style(twins: &Twins, a: &Value) -> Result<Vec<Value>, Failure> {
@@ -190,10 +219,10 @@ fn style(twins: &Twins, a: &Value) -> Result<Vec<Value>, Failure> {
             .to_string(),
     )?;
     if a.get("apply").and_then(Value::as_bool) == Some(false) {
-        let os = a
-            .get("os")
-            .and_then(Value::as_str)
-            .map_or(Ok(Os::Macos), Os::parse)?;
+        let os = match a.get("os").and_then(Value::as_str) {
+            Some(os) => Os::parse(os)?,
+            None => twins.record(arg(a, "name")?)?.os,
+        };
         let steps = styling::plan(os, &profile)?;
         return Ok(vec![text(to_json(os, &steps).to_string())]);
     }

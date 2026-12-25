@@ -7,7 +7,8 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath, pathToFileURL } from 'node:url'
+import { fileURLToPath } from 'node:url'
+import { runFiles } from '../tests/acceptance/lib/run.mjs'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const dir = join(root, 'tests', 'acceptance')
@@ -30,27 +31,19 @@ const phases = [
 ]
 
 const out = mkdtempSync(join(tmpdir(), 'twin-score-'))
+process.on('exit', () => rmSync(out, { recursive: true, force: true }))
 const results = []
 for (const [i, phase] of phases.entries()) {
   if (phase.files.length === 0) continue
   const dest = join(out, `phase-${i}.jsonl`)
-  const run = spawnSync(process.execPath, [
-    '--test',
-    `--test-reporter=${pathToFileURL(join(dir, 'reporter.mjs')).href}`,
-    `--test-reporter-destination=${dest}`,
-    `--test-concurrency=${phase.concurrency}`,
-    '--test-timeout=90000',
-    '--test-force-exit',
-    ...phase.files.map((f) => join(dir, f)),
-  ], { cwd: root, env, encoding: 'utf8', timeout: phase.timeout, killSignal: 'SIGKILL', maxBuffer: 64 * 1024 * 1024 })
-  if (run.error) console.log(`the test run stopped: ${run.error.message}`)
+  const run = await runFiles(phase.files.map((f) => join(dir, f)), { dest, concurrency: phase.concurrency, timeout: phase.timeout, env, cwd: root })
+  if (run.error) console.log(`the test run stopped: ${run.error}`)
   if (existsSync(dest)) {
     for (const line of readFileSync(dest, 'utf8').split('\n')) {
       if (line.trim()) results.push(JSON.parse(line))
     }
   }
 }
-rmSync(out, { recursive: true, force: true })
 
 const failed = results.filter((r) => !r.ok)
 const byFeature = new Map()

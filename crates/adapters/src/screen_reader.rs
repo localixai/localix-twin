@@ -86,8 +86,8 @@ impl State {
 }
 
 /// Reads until the connection ends; `buf` holds bytes already received after the handshake.
-pub fn run_reader(mut stream: TcpStream, mut buf: Vec<u8>, shared: &Shared) {
-    let failure = read_loop(&mut stream, &mut buf, shared);
+pub fn run_reader(mut stream: TcpStream, buf: Vec<u8>, shared: &Shared) {
+    let failure = read_loop(&mut stream, Inbox::new(buf), shared);
     let mut st = shared.state.lock().unwrap_or_else(PoisonError::into_inner);
     st.failure = Some(failure);
     drop(st);
@@ -102,13 +102,51 @@ struct Update {
     drew: bool,
 }
 
-fn read_loop(stream: &mut TcpStream, buf: &mut Vec<u8>, shared: &Shared) -> Failure {
+/// Bytes received and not yet read as messages, in a buffer that keeps its length: only what it
+/// grows by is ever cleared. A whole screen comes in tens of reads, and clearing all that was
+/// still missing before each one cost more than the picture itself on a slow link.
+struct Inbox {
+    buf: Vec<u8>,
+    filled: usize,
+}
+
+impl Inbox {
+    const fn new(buf: Vec<u8>) -> Self {
+        let filled = buf.len();
+        Self { buf, filled }
+    }
+
+    /// The bytes received from `pos` on.
+    fn from(&self, pos: usize) -> &[u8] {
+        self.buf.get(pos..self.filled).unwrap_or_default()
+    }
+
+    /// Drops the first `n` bytes received.
+    fn consume(&mut self, n: usize) {
+        let n = n.min(self.filled);
+        self.buf.copy_within(n..self.filled, 0);
+        self.filled -= n;
+    }
+
+    /// Reads once, with room for `need` bytes in all and a chunk at least; how many came.
+    fn fill(&mut self, stream: &mut impl Read, need: usize) -> std::io::Result<usize> {
+        let want = need.max(self.filled + CHUNK);
+        if self.buf.len() < want {
+            self.buf.resize(want, 0);
+        }
+        let got = stream.read(self.buf.get_mut(self.filled..).unwrap_or_default())?;
+        self.filled += got;
+        Ok(got)
+    }
+}
+
+fn read_loop(stream: &mut TcpStream, mut inbox: Inbox, shared: &Shared) -> Failure {
     let mut reader = Reader::default();
     let mut update = Update::default();
     loop {
         let mut pos = 0;
         let need = loop {
-            match reader.next(buf.get(pos..).unwrap_or_default(), BYTES) {
+            match reader.next(inbox.from(pos), BYTES) {
                 Err(f) => return f,
                 Ok(Parse::Need(n)) => break n,
                 Ok(Parse::Done(event, used)) => {
@@ -119,12 +157,10 @@ fn read_loop(stream: &mut TcpStream, buf: &mut Vec<u8>, shared: &Shared) -> Fail
                 }
             }
         };
-        buf.drain(..pos.min(buf.len()));
-        let have = buf.len();
-        buf.resize(need.max(have + CHUNK), 0);
-        match stream.read(buf.get_mut(have..).unwrap_or_default()) {
+        inbox.consume(pos);
+        match inbox.fill(stream, need) {
             Ok(0) => return Failure::new(Code::Unreachable, "the screen closed the connection"),
-            Ok(k) => buf.truncate(have + k),
+            Ok(_) => {}
             Err(e) => {
                 return Failure::new(
                     Code::Unreachable,
@@ -182,3 +218,7 @@ fn handle(event: Event<'_>, update: &mut Update, shared: &Shared) -> Result<(), 
     }
     Ok(())
 }
+
+#[cfg(test)]
+#[path = "screen_reader_tests.rs"]
+mod tests;

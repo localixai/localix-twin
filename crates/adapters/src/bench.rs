@@ -102,7 +102,7 @@ fn list_fifty() -> Result<f64, Failure> {
             twin_core::record::Os::Macos,
         )?;
     }
-    let ms = time(|| twins.list().map(|_| ()));
+    let ms = time(|| twins.all_details().map(|_| ()));
     let _ = std::fs::remove_dir_all(&home);
     ms
 }

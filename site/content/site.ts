@@ -27,7 +27,7 @@ const site: SiteConfig = {
   ],
   image: {
     path: '/og.png',
-    alt: 'localix-twin: a macOS twin started from a terminal, ready for commands in about 16 seconds',
+    alt: 'Give your AI agent its own screen: an expense tracker open in Safari on a virtual Mac',
   },
   bar: {
     brand: { parent: { label: 'Localix', href: 'https://localix.ai' }, label: 'Twin' },

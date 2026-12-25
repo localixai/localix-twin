@@ -13,6 +13,11 @@ pub const MIN_CPUS: u32 = 2;
 /// The least memory a twin may have, in MiB.
 pub const MIN_MEMORY_MIB: u64 = 2048;
 
+/// A new install's processors when none are named.
+pub const INSTALL_CPUS: u32 = 4;
+/// A new install's memory when none is named, in MiB.
+pub const INSTALL_MEMORY_MIB: u64 = 4096;
+
 /// Pixels per inch when `--display` names none: a Retina laptop's, so macOS shows the display at
 /// 2x.
 pub const DEFAULT_PPI: u32 = 254;
@@ -26,6 +31,19 @@ pub struct Size {
     pub memory_mib: Option<u64>,
     /// The display.
     pub display: Option<DisplaySize>,
+}
+
+impl Size {
+    /// The same size, its processors and memory at least [`MIN_CPUS`] and [`MIN_MEMORY_MIB`], as
+    /// a new install takes them.
+    #[must_use]
+    pub fn raised(self) -> Self {
+        Self {
+            cpus: self.cpus.map(|c| c.max(MIN_CPUS)),
+            memory_mib: self.memory_mib.map(|m| m.max(MIN_MEMORY_MIB)),
+            ..self
+        }
+    }
 }
 
 /// The display in pixels; at 144 pixels per inch and more macOS treats it as Retina.

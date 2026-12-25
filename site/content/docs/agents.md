@@ -1,16 +1,19 @@
 # Agents
 
-An agent drives a twin through `twin mcp`, the same commands as tools. The Claude Code plugin in the repository is the first client: it starts the server and adds three skills.
+An agent drives a twin through `twin mcp`, which gives it the commands as tools. The Claude Code plugin in the repository is the first client: it starts the server and adds three skills.
 
 ## The MCP server
 
-`twin mcp` speaks MCP on standard input and output. Its tools are the commands:
+`twin mcp` speaks MCP on standard input and output. It has a tool for each command an agent needs:
 `twin_list`, `twin_show`, `twin_images`, `twin_create`, `twin_up`, `twin_down`, `twin_rm`,
 `twin_attach`, `twin_screenshot`, `twin_click`, `twin_move`, `twin_type`, `twin_key`,
 `twin_scroll`, `twin_drag`, `twin_wait`, `twin_do`, `twin_exec`, `twin_put`, `twin_get`,
 `twin_style`, `twin_permissions`, and `twin_record_start`, `twin_record_stop`,
-`twin_record_status`, `twin_record_camera`, `twin_record_sheet`. Their arguments are the flags,
-by the same names.
+`twin_record_status`, `twin_record_camera`, `twin_record_sheet`. Their arguments are the flags
+an agent needs. Images are made in a terminal, and `twin_exec` runs a command line when its
+`argv` names the shell: `["zsh", "-lc", "cd app && npm test"]`, with `bash` on Linux and
+`["sh", "-c", "ls /sdcard"]` on Android. Of an output over 32 KiB a stream it gives the two ends
+and says how to read the rest.
 
 `twin_list` and `twin_show` tell the agent what runs: each twin's state (`running, ready`,
 `running, booting`, `stopped`), image, processors, memory, disk, IP address, process and uptime,
@@ -50,14 +53,15 @@ claude plugin install localix-twin@localix-twin
 ```
 
 The plugin is a client and holds no logic. Its launcher finds `twin` in `$TWIN_BIN`, then on the
-`PATH`, then in the repository's `target/release`. It brings three skills:
+`PATH`, then at `~/.local/bin/twin`, where `install.sh` puts it, then in the repository's
+`target/release`. It brings three skills:
 
 - **drive-a-twin**: look first, act in the screenshot's pixels, wait for the screen to settle,
   look again; open apps with `open -a` through the shell rather than by search; commands go
   through `twin_exec`, not typed into a terminal on the screen.
 - **style-a-twin**: show the plan, check it with the person, then apply it.
 - **record-a-demo**: set the scene, record one even take with `twin_do`, then cut it into a
-  short, a 16:9 demo or a square clip with the live camera (macOS twins).
+  short, a 16:9 demo or a square clip with the live camera.
 
 The same plugin is an Agent Plugins core package (`plugin/plugin.json`, `plugin/mcp.json`), so
 other hosts that load that format can take it.

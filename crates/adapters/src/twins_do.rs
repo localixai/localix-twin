@@ -3,6 +3,7 @@
 //! before any runs; the first failure stops the rest and names its step.
 
 use crate::clock::{ms_since, now, sleep_until};
+use crate::screen::Session;
 use crate::twins::{Space, Twins};
 use serde_json::{Value, json};
 use std::path::PathBuf;
@@ -27,12 +28,17 @@ impl Twins {
     /// # Errors
     /// The failing step's error, its message prefixed with the step's index and what was done.
     pub fn run_steps(&mut self, name: &str, steps: &[Step]) -> Result<Done, Failure> {
+        self.in_one_session(name, |t| t.run_each(name, steps))
+    }
+
+    fn run_each(&mut self, name: &str, steps: &[Step]) -> Result<Done, Failure> {
         let start = now();
         let mut done = Done {
             steps: Vec::with_capacity(steps.len()),
             last_png: None,
             ms: 0,
         };
+        self.can_type_all(name, steps)?;
         for (i, step) in steps.iter().enumerate() {
             let t = now();
             let answer = self.step(name, step, &mut done.last_png).map_err(|mut e| {
@@ -48,6 +54,40 @@ impl Twins {
         }
         done.ms = ms_since(start);
         Ok(done)
+    }
+
+    /// Checks the text of every step before the first runs, so a refusal never comes half way. A
+    /// screen that cannot be reached is left to the step that needs it, which says so.
+    fn can_type_all(&mut self, name: &str, steps: &[Step]) -> Result<(), Failure> {
+        let mut texts = steps
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| match &s.action {
+                Action::Type { text, .. } => Some((i, text)),
+                Action::Move { .. }
+                | Action::Click { .. }
+                | Action::Drag { .. }
+                | Action::Scroll { .. }
+                | Action::Key { .. }
+                | Action::Wait { .. }
+                | Action::Pause { .. }
+                | Action::Screenshot { .. } => None,
+            })
+            .peekable();
+        if texts.peek().is_none() {
+            return Ok(());
+        }
+        let rec = self.record(name)?;
+        let Ok(keymap) = self.session(&rec).map(Session::keymap) else {
+            return Ok(());
+        };
+        for (i, text) in texts {
+            keymap.can_type(text).map_err(|mut e| {
+                e.message = format!("step {i} failed after 0 done: {}", e.message);
+                e
+            })?;
+        }
+        Ok(())
     }
 
     fn step(

@@ -8,6 +8,7 @@
 
 use crate::clock::now;
 use crate::engine::{Down, Up};
+use crate::image_making::Step;
 use crate::twins::Twins;
 use crate::twins_agent::ShRequest;
 use crate::vm_disk::{self, Mounted};
@@ -28,6 +29,8 @@ const WALLPAPER: &[u8] = include_bytes!("../../../images/macos/wallpaper/localix
 /// How an image is prepared.
 #[derive(Clone, Copy, Debug)]
 pub struct Prepare {
+    /// The image's processors; the source's when none.
+    pub cpus: Option<u32>,
     /// The image's memory in MiB.
     pub memory_mib: u64,
     /// The display.
@@ -114,31 +117,27 @@ fn clear_followups(m: &Mounted) -> Result<(), Failure> {
     Ok(())
 }
 
-/// Approves the agent's screen captures without the picker (`prepare::CAPTURE_APPROVAL`), while
-/// the twin is stopped; the user's container is made if the user never captured.
+/// Approves the agent's screen captures without the picker (`prepare::CAPTURE_APPROVAL`) on the
+/// Data volume mounted at `root`, while the twin is stopped; the user's container is made if the user never captured.
 ///
 /// # Errors
 /// `engine` when the file cannot be written.
-pub(crate) fn approve_capture(m: &Mounted) -> Result<(), Failure> {
-    let path = m.root().join(prepare::CAPTURE_APPROVALS);
-    if path.is_file() {
-        return vm_disk::rewrite(&path, prepare::CAPTURE_APPROVAL.as_bytes());
-    }
-    if let Some(dir) = path.parent() {
-        std::fs::create_dir_all(dir)
-            .map_err(|e| engine("cannot make the capture approvals' folder", e))?;
-    }
-    std::fs::write(&path, prepare::CAPTURE_APPROVAL)
-        .map_err(|e| engine("cannot write the capture approvals", e))
+pub(crate) fn approve_capture(root: &Path) -> Result<(), Failure> {
+    vm_disk::write_inside(
+        root,
+        prepare::CAPTURE_APPROVALS,
+        prepare::CAPTURE_APPROVAL.as_bytes(),
+    )
 }
 
 impl Twins {
-    /// Prepares image `name` from the fresh install `from` (T43), saying each step.
+    /// Prepares image `name`, whose making the caller holds, from the fresh install `from` (T43),
+    /// saying each step.
     ///
     /// # Errors
-    /// `invalid_name`, `exists`, `not_found`, `usage` for a source that was started, `timeout`,
+    /// `exists`, `not_found`, `usage` for a source that was started, `timeout`,
     /// `engine` or `guest` for a step that failed. Nothing is left behind on failure.
-    pub fn image_prepare(
+    pub(crate) fn image_prepare(
         &mut self,
         name: &str,
         from: &str,
@@ -146,29 +145,21 @@ impl Twins {
         say: &mut dyn FnMut(&str),
     ) -> Result<(), Failure> {
         let deadline = now() + how.timeout;
-        let image = self
-            .store
-            .images()
-            .join(twin_core::name::TwinName::parse(name)?.as_str());
-        if image.exists() {
-            return Err(Failure::new(Code::Exists, format!("image {name} exists")));
-        }
-        let work = format!("{name}-prepare");
         let size = Size {
-            cpus: None,
+            cpus: how.cpus,
             memory_mib: Some(how.memory_mib),
             display: Some(how.display),
         };
-        self.create(&work, from, size)?;
+        let work = self.create_work((name, Step::Prepare), from, size)?;
         let made = self.prepare_in(&work, deadline, say).and_then(|()| {
             say("keeping it as the image");
-            self.image_make(name, &work, Size::default()).map(|_| ())
+            self.image_keep(name, &work, Size::default()).map(drop)
         });
         let _ = self.remove(&work);
         made?;
         // The image is whole without its warm start (T65), so a failure here takes nothing away.
         let left = deadline.saturating_duration_since(now());
-        if let Err(e) = self.image_warm(name, left, say) {
+        if let Err(e) = self.warm_steps(name, left, say) {
             say(&format!(
                 "no warm start ({}): its twins boot; `twin image warm {name}` tries again",
                 e.message
@@ -206,7 +197,7 @@ impl Twins {
         self.down(work, Down::Stop)?;
         let m = Mounted::open(&vm.join(crate::vm_store::DISK), &mount)?;
         clear_followups(&m)?;
-        approve_capture(&m)?;
+        approve_capture(m.root())?;
         m.close()?;
         say("one more start, until the desktop is drawn, so a clone's first boot is quick");
         self.boot(work, deadline)?;
@@ -216,7 +207,7 @@ impl Twins {
             drawn.as_secs()
         ));
         say("stopping");
-        self.down(work, Down::Stop)
+        self.down(work, Down::Stop).map(drop)
     }
 
     /// Waits until the twin's screen shows its desktop (the Dock with its icons, T43); answers how
@@ -292,3 +283,7 @@ impl Twins {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "twins_prepare_tests.rs"]
+mod tests;

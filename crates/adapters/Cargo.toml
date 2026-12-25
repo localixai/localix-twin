@@ -26,5 +26,6 @@ base64.workspace = true
 png.workspace = true
 # Inflating a cloud image's compressed clusters into its raw disk (T54).
 miniz_oxide.workspace = true
-# A timed-out program's process group is killed (T25).
+# A timed-out program's process group is killed (T25) and its outputs read until it ends, an emulator without a runner ended (T60), a
+# guest's disk written without following its links (T43).
 nix.workspace = true

@@ -10,7 +10,7 @@ use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use twin_adapters::twins::Twins;
 use twin_adapters::twins_film::{self, Cut, Filmed};
-use twin_adapters::twins_record::{Status, Stopped};
+use twin_adapters::twins_record::{Recorded, Status, Stopped};
 use twin_adapters::twins_sheet::{self, Sheet};
 use twin_core::agent_wire::{Recording, error_answer};
 use twin_core::camera::Lens;
@@ -91,6 +91,51 @@ pub(crate) fn stopped(s: &Stopped) -> Value {
     v
 }
 
+/// A recording that ended, for a person: its file, what it holds and its film.
+fn told(s: &Stopped) -> String {
+    let d = s.done;
+    let mut line = format!(
+        "{}: {} frames, {} ms, {} bytes",
+        s.path.display(),
+        d.frames,
+        d.ms,
+        d.bytes
+    );
+    if let Some(f) = &s.film {
+        let _ = write!(line, "\nfilm: {}", f.path.display());
+    }
+    if let Some(e) = &s.film_error {
+        let _ = write!(line, "\nno film: {e}");
+    }
+    line
+}
+
+/// The answer of `down` and `rm`: `answer` and `line`, with what became of a recording they
+/// had to end first (T49).
+pub(crate) fn with_recording(
+    mut answer: Value,
+    mut line: String,
+    recorded: Recorded,
+) -> (Value, String) {
+    let Some(ended) = recorded else {
+        return (answer, line);
+    };
+    let (key, value) = match ended {
+        Ok(s) => {
+            let _ = write!(line, "\nrecording ended: {}", told(&s));
+            ("recording", stopped(&s))
+        }
+        Err(f) => {
+            let _ = write!(line, "\nthe recording did not end well: {}", f.message);
+            ("recordingError", json!(f.message))
+        }
+    };
+    if let Value::Object(m) = &mut answer {
+        m.insert(key.into(), value);
+    }
+    (answer, line)
+}
+
 /// Runs it.
 ///
 /// # Errors
@@ -115,19 +160,7 @@ pub(crate) fn run(twins: &Twins, a: &Args) -> Result<Done, Failure> {
         }
         ["record", "stop"] => {
             let s = twins.record_stop(name)?;
-            let path = s.path.display().to_string();
-            let d = s.done;
-            let mut line = format!(
-                "{path}: {} frames, {} ms, {} bytes",
-                d.frames, d.ms, d.bytes
-            );
-            if let Some(f) = &s.film {
-                let _ = write!(line, "\nfilm: {}", f.path.display());
-            }
-            if let Some(e) = &s.film_error {
-                let _ = write!(line, "\nno film: {e}");
-            }
-            out(stopped(&s), line)
+            out(stopped(&s), told(&s))
         }
         ["record", "status"] => match twins.record_status(name)? {
             Status::Idle => out(json!({ "recording": false }), "not recording"),

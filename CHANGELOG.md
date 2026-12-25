@@ -1,5 +1,166 @@
 # Changelog
 
+## 0.3.0 — 2026-12-25
+
+- `twin view <name>` gives a running twin's screen as a live H.264 stream on standard output and
+  takes input on standard input (T68), for a program that shows the twin in a window of its own.
+  The Mac's hardware encodes each picture the moment the device draws it, at the size the viewer
+  shows. At most two pictures are on the way, and a still or hidden screen costs nothing.
+- An Android twin draws with the Mac's own graphics (T60). Without a window the emulator fell
+  back to drawing in software: about 20 pictures a second on more than three cores. Its apps are
+  offered no Vulkan then, which could end the emulator; a device you set to `hw.gpu.mode=host`
+  keeps it, and one set to any other mode keeps that. A twin suspended by an older `twin` still
+  resumes as it was. Its screen is read only while somebody looks.
+- `twin open` shows an iPhone and an Android twin too (T67). Screen Sharing speaks an older version
+  of the screen's protocol to anything that is not a Mac, and asks for pixels in an order of its own;
+  twin refused both, and the window said that the connection failed. Other VNC viewers are served so
+  as well.
+- The first tap or key after a minute without any reaches an Android twin (T60). The emulator hangs
+  up on an idle input stream and the event that found out was lost, while `twin` said it was done.
+- An iPhone twin takes one finger where it took two: every touch came with a second one in the
+  screen's corner (T61). While nobody looks at its screen, its pictures are no longer copied.
+- `twin open <name>` opens a twin's screen in a window on your Mac, so you can use it with your own
+  mouse and keyboard (T67). It starts the twin if it is stopped. The window is macOS's own Screen
+  Sharing, so there is nothing to install.
+- `twin prune` lists what interrupted installs left on the disk, up to 18 GB at a time, and
+  removes it with `--yes` (T66). Never a twin, an image or a restore image kept with `--keep-ipsw`;
+  what may be in use now, by an install of an older `twin` too, is named and left alone.
+- A newly made macOS image takes no password over SSH (T43): every image has the user and
+  password `twin`, so anything that reached the guest's network could log in. Add your key with
+  `twin sh` to keep using `ssh`. Images and twins made earlier are unchanged until made again.
+- `twin_up` takes `timeout`, how long `wait` may take, as `twin up --timeout` does (T30).
+- `twin_exec` gives an agent the output once, not twice, and of a stream over 32 KiB its two ends,
+  saying how much was left out and how to read it (T30). A long build log filled the agent's
+  memory: up to 16 MiB a stream, twice over.
+- `twin down` and `twin rm` of a twin that is recording end the recording first and say where the
+  video is (T49). The machine went away under it, so the zoom data was lost and nothing said so.
+  A guest that hangs does not hold them up.
+- One twin with a broken or unreadable record no longer fails `twin list` and `twin_list` (T6).
+  It is a row `unknown` with the reason (`error` in `--json`), and the others are listed.
+- `twin up` of a suspended macOS twin while the Mac's screen is locked now fails and says to unlock
+  it or pass `--fresh`, and the saved state stays (T65). It dropped the state and booted, so what
+  was open in the twin was lost without a word to the caller.
+- A macOS twin with a program left running no longer stops answering when its agent is replaced by
+  a newer `twin` (T53): `up --wait` failed with `timeout` and no command reached the guest until a
+  restart. The older agent now stays, `twin` says so, and the first `up --wait` after a `down`
+  replaces it. The new agent hands its socket to no program.
+- A virtual machine no longer shares this Mac's clipboard (T12). Every `vz` twin could read what
+  you had copied, a password included, and write to it. A twin suspended by an older `twin`, and an
+  image's warm start, still resume. To move text, use `twin type`, `put` or `get`.
+- An Android twin suspended once no longer goes back to that moment at every later `up` (T60). The
+  saved state stayed on the disk after it was loaded, so apps installed and files written since
+  were lost at the next start. It is now loaded once and removed as the twin is ready; `up --fresh`
+  removes it too. An `up` that fails before that keeps it, so another try resumes. Without the Linux
+  agent `up` now fails before it starts the emulator.
+- `twin do` refuses an option that `wait` or `screenshot` does not take (T48). `{"screenshot":
+  {"out": "a.png"}}` answered as done and wrote no `a.png`; the option is `o`.
+- A screen session on an Android or iPhone twin ends when the device refuses an input (T60, T61). It
+  stayed open: later clicks and keys were answered as done and reached nothing, and screenshots
+  showed the last picture held. The next command now opens a new session.
+- `twin type`, a gliding `move`, `click` or `drag`, and `twin do` fail with `unreachable` when the
+  screen closes their session on the way (T34, T48). The rest went to a new session, so `type --cps`
+  answered the whole count with a character missing, and a drag went on without its press.
+- A command that ends leaves no thread and no socket behind in an Android or iPhone twin's runner;
+  after a few hundred commands the twin's screen could stop answering.
+- An Android twin's screen survives a broken frame stream (T60). When the call that brings frames
+  ended while the emulator ran on, the screen showed its last picture or answered nobody until the
+  twin was restarted. The stream is opened again and the run's log says so.
+- An Android emulator whose runner died is ended by the next `twin up`, `down` or `rm` (T60). It ran
+  on with its memory, `down` answered as done and `rm` deleted the device under it. An `up` that
+  fails after the emulator started leaves none behind either.
+- `twin type` refuses text an iPhone twin cannot type, before the first key (T61). Characters a US
+  keyboard has no key for were dropped one by one and the answer said the whole text was typed.
+  `type --cps` and `twin do` refuse it too, `do` before its first step.
+- A recording of a Linux, Android or iPhone twin ends when the Mac's disk is full, and `twin record
+  stop` says so (T49). It went on with a hole in the file and answered as a success. A recording
+  that ended by itself, for any reason, now gives that reason at the next `record stop` instead of
+  "is not recording", and one whose recorder was killed names the file it left. A `record start`
+  that fails, on a stopped twin for one, no longer leaves an empty video in the folder.
+- `twin up` follows no link when it writes the agent's capture approval onto a stopped macOS disk
+  (T41). A disk made by somebody else, or cloned from a twin that ran hostile code, could point that
+  path at a file of this Mac, which was then overwritten. Such a disk now starts without the
+  approval, and the twin's log says why.
+- Another account of the same Mac can no longer read a twin's record (T2). `~/.localix-twin` and
+  `twin.json`, with the password of a running twin's screen, were open to every local user. The home
+  is now its owner's alone, one an older version made included; a `TWIN_HOME` you made keeps its
+  mode, and the records in it are closed, an older version's when a command next reads them.
+- `twin rm` removes a twin that an interrupted `create` or `rm` left without its bundle or its
+  record, or whose record cannot be read (T4). It answered `not_found` or an error while `create`
+  said the name was taken.
+- `twin create` and `twin image make` refuse a suspended twin as their source, and `twin create`
+  an Android twin that runs or still boots (T12, T60). The copy silently lost what was
+  only in the saved memory, or took disks in the middle of a write.
+- `twin exec` and `twin sh` answer when their command ends, even when it left a program running
+  (`npm run dev &`) (T17, T25, T38). They waited for that program too, past `--timeout`, and in
+  `twin mcp` every later call waited behind them. The program goes on running. The mend is in the
+  agent inside the twin, so what you already have gets it like this:
+  - Linux: the image needs making again. `twin image rm ubuntu`, and the next `twin create --os
+    linux` makes it. Linux twins you have keep the old agent; in them, send the program's output to
+    a file: `npm run dev >/tmp/dev.log 2>&1 &`.
+  - macOS: a twin's agent is replaced at its next `up --wait` or `record start`, which cuts a
+    command running in it at that moment. A new twin of an image you have goes through this at its
+    first `up --wait`, and so takes longer than the usual 4 s, until you run `twin image warm
+    <name>` once.
+- A web page can no longer run a command through an agent that listens on TCP (an Android twin's, or
+  `twin guest serve --listen tcp://…`) (T24). The agent answered the lines of an HTTP request with
+  errors and ran its body; a connection that does not begin with a request is now closed. Programs
+  that reach the port still can.
+- A guest's agent can no longer hold `twin mcp` past a call's `timeout`, or fill the Mac's memory
+  with an answer that does not end (T25). Nor can an attached screen fill it (T33): one that says it
+  is wider or taller than 16384 pixels, or sends a name without end, is refused, and a text copied on
+  it is no longer held.
+- A suspend that fails no longer kills the twin (T12). When the Mac's disk was full, `twin down
+  --suspend` answered an error that read as "it still runs", and the machine went as if its plug had
+  been pulled, unsaved work with it. The twin now runs on and no half-written state stays. A twin
+  started with `--share`, whose state can never be saved, met this every time: it is now refused as
+  `unsupported` before anything is touched. An Android twin whose state is not saved runs on too
+  (T60): it was killed, and `down` answered as done.
+- `twin down --force` and `twin rm` work while a macOS or Linux guest is slow to shut down, one that
+  asks to save a document, say (T12). They failed with "the machine is shutting down", and every
+  try started the 90 s before the plug is pulled over.
+- A twin whose runner died (the Mac restarted with it up, a crash) no longer reads as running when
+  another program has got the runner's process number, or when `twin mcp`, which started it, still
+  runs (T4). `up` then started nothing, and `down`, `down --force` and `rm` failed until a file was
+  deleted by hand.
+- `twin up` repeated while a twin still starts waits for that start (T4). It started a second runner:
+  on an iPhone twin both served the device and nothing could stop the first. `twin down` in that
+  time answered as done and the twin came up afterwards; it now waits and stops it, and `--force`
+  and `rm` end the start, one that still prepares the disk included.
+- `twin down` answers once the twin counts as stopped (T4). For an instant after the answer it still
+  read as running, so an `up` or a `create --from` right behind it could do nothing or be refused.
+- `twin image install`, `prepare`, `warm` and the first `create --os linux` work again after one that
+  was cut (T12, T54). It left its machine running and every retry failed with "a twin named
+  ubuntu-prepare exists"; what it left is now removed and the work goes on, `image install` of
+  macOS from the installed `<name>-bare`. A twin or an image you made under such a name stays, and
+  so does a `<name>-bare` you name with `--from`. An install that goes on refuses a `--disk` or an
+  `--ipsw` the bare image was not made with, and takes `--cpus`, `--memory` and `--display`.
+- Two commands that make the same image no longer spoil each other's work (T12, T55). Both wrote
+  one download and one folder. The second now waits, and a second `create --os linux` uses the
+  image the first one made.
+- A cut macOS install no longer leaves up to 18 GB on the disk for good (T12). Its download is
+  removed before one of a newer macOS, a failed install says the path and size of what stays, and a
+  download that is no restore image is not kept to fail every later install. One kept with
+  `--keep-ipsw` is never removed, by a later install without the flag either.
+- A half-made image is not listed by `twin image list` and `create --os macos` no longer picks it
+  (T12).
+- Each MCP tool says whether it only reads and whether it may destroy something (T30), so a client
+  can ask before `twin_get` and not before `twin_screenshot`. `twin_do` and `twin_style` say which
+  files of this Mac they use, and `twin_exec` how to run a command line.
+- `--help` and `-h` work after any command (T39). They were an unknown flag. An unknown command now
+  names every command there is, `image`, `record`, `sh`, `move` and `do` too, and `twin help` shows
+  every flag, `up --fresh` and `image install --os linux` among them.
+- The plugin finds a `twin` that `install.sh` put in `~/.local/bin` when that folder is not on the
+  `PATH`, as in a client started from the Dock (T36). With none found it gives the install command.
+- `twin create` of a phone with `--cpus`, `--memory` or `--display` is `unsupported` (T60, T61), and
+  `--from` an Android twin with another `--os` is `usage` (T55). Both were dropped without a word.
+  So is any other image or twin of another OS: with a phone on either side the answer was that
+  there is no such device, or no such twin.
+- `twin_style` with `apply` false shows the plan for the twin's own OS (T30). It showed macOS's for
+  a Linux twin.
+- `twin_up` with `wait` counts the time a phone takes to boot (T30); it said "ready in 0.0 s".
+- The skill for driving a twin tells an agent to name a twin after its task and to remove only those
+  names, as nothing in `twin list` says who made one.
+
 ## 0.2.3 — 2026-12-22
 
 - A new or resumed macOS twin has the right time when `twin up --wait` answers (T65). For its first

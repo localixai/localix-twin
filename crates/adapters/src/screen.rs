@@ -103,7 +103,7 @@ fn handshake(s: &mut TcpStream, url: &ScreenUrl) -> Result<(ServerInit, Vec<u8>)
         }
     })?;
     send(s, &[1], url)?;
-    let init = read_until(s, &mut buf, url, |b| Ok(rfb_wire::server_init(b)))?;
+    let init = read_until(s, &mut buf, url, rfb_wire::server_init)?;
     Ok((init, buf))
 }
 
@@ -198,7 +198,15 @@ impl Session {
     /// Whether the connection still stands.
     #[must_use]
     pub fn alive(&self) -> bool {
-        self.lock().failure.is_none()
+        self.standing().is_ok()
+    }
+
+    /// Nothing while the connection stands.
+    ///
+    /// # Errors
+    /// Why it ended, once it has.
+    pub fn standing(&self) -> Result<(), Failure> {
+        self.lock().failure.clone().map_or(Ok(()), Err)
     }
 
     /// The screen's size as the server last said it.
@@ -254,6 +262,9 @@ impl Session {
         self.want_frames()?;
         let mut st = self.wait_until(deadline, |st| st.ready)?;
         loop {
+            if let Some(f) = &st.failure {
+                return Err(f.clone());
+            }
             let quiet = since(&st).map_or(Duration::ZERO, |t| now().saturating_duration_since(t));
             if quiet >= idle {
                 return Ok(());
@@ -274,9 +285,6 @@ impl Session {
                 .wait_timeout(st, (idle - quiet).min(rest))
                 .unwrap_or_else(PoisonError::into_inner)
                 .0;
-            if let Some(f) = &st.failure {
-                return Err(f.clone());
-            }
         }
     }
 

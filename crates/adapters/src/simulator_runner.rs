@@ -1,15 +1,17 @@
 //! A `simulator` twin's runner (`twin run <name>`, docs/CONTRACT.md T61): it boots the twin's iOS
 //! Simulator device, reads its display each time it changes, serves it as the twin's screen
-//! (`screen_bridge`), records the run's endpoints and lives until `down` asks it to stop through
+//! (`screen_bridge`) and shows it live (`simulator_view`), records the run's endpoints and lives until `down` asks it to stop through
 //! the control socket in the twin's folder; it shuts the device down before it answers.
 
 use crate::emulator_boot::go;
+use crate::phone_control::{Asked, Once, Requests};
+use crate::run_lock::RunLock;
 use crate::screen_bridge::{self, Bridge, Controls, Screen};
 use crate::simulator_set;
-use crate::vm_store::{self, CONTROL};
-use std::io::{BufRead, BufReader, Write};
+use crate::simulator_view::Iphone;
+use crate::view_server::Viewers;
+use crate::vm_store;
 use std::net::TcpListener;
-use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -110,12 +112,12 @@ impl Controls for IosControls {
     }
 }
 
-/// Reads the display each time it says it changed, into the screen.
+/// Reads the display each time it says it changed, into the screen, while somebody is there to see it.
 fn read_frames(sim: &Arc<Simulator>, screen: &Arc<Screen>) {
     let changed = Arc::new(Signal::default());
     {
         let changed = Arc::clone(&changed);
-        sim.on_change(move || changed.raise());
+        sim.watch(move || changed.raise());
     }
     changed.raise();
     let (sim, screen) = (Arc::clone(sim), Arc::clone(screen));
@@ -123,6 +125,7 @@ fn read_frames(sim: &Arc<Simulator>, screen: &Arc<Screen>) {
         let mut buf = Vec::new();
         loop {
             changed.take();
+            screen.wait_wanted();
             let Ok(f) = sim.frame(&mut buf) else { continue };
             let (w, h) = (f.width as usize, f.height as usize);
             screen.set(
@@ -142,9 +145,12 @@ pub fn run(
     vm: &Path,
     on_run: impl FnOnce(&RunRecord) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
-    if vm_store::running(vm).is_some() {
-        return Err(Failure::new(Code::Engine, "the twin runs already"));
-    }
+    let mut hold = RunLock::take(vm)?;
+    let on_run = |rec: &RunRecord| {
+        on_run(rec)?;
+        hold.started();
+        Ok(())
+    };
     let developer = simulator_set::developer()?;
     let udid = simulator_set::boot(&developer, vm)?;
     if let Ok(mut log) = std::fs::OpenOptions::new()
@@ -153,11 +159,13 @@ pub fn run(
     {
         simulator_set::golden_once(&developer, vm, &udid, &mut log);
     }
-    let served = serve(vm, &developer, &udid, on_run);
+    let requests = Arc::new(Requests::default());
+    let served = serve(vm, &developer, &udid, &requests, on_run);
     if served.is_err() {
         let _ = simulator_set::shutdown(&developer, vm);
     }
-    vm_store::clear_run(vm);
+    drop(hold);
+    requests.let_go();
     served
 }
 
@@ -165,6 +173,7 @@ fn serve(
     vm: &Path,
     developer: &Path,
     udid: &str,
+    requests: &Arc<Requests>,
     on_run: impl FnOnce(&RunRecord) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
     let sim = Arc::new(
@@ -175,6 +184,15 @@ fn serve(
     read_frames(&sim, &screen);
     screen.wait_drawn(DRAWN);
     screen.wait_still(Duration::from_secs(1), Duration::from_secs(8));
+    screen.on_demand();
+    let viewers = Viewers::serve(
+        vm,
+        Arc::new(Iphone {
+            sim: Arc::clone(&sim),
+            developer: developer.to_owned(),
+            vm: vm.to_owned(),
+        }),
+    )?;
     let password = vm_store::random_password(8)?;
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| engine("no screen port", e))?;
     let port = listener
@@ -191,7 +209,7 @@ fn serve(
             })
         }),
         password: password.clone(),
-        name: "twin ios",
+        name: twin_core::keys::IOS_SCREEN,
     });
     go("screen-server", move || {
         screen_bridge::serve(&listener, &bridge)
@@ -202,35 +220,19 @@ fn serve(
         agent: String::new(),
         suspendable: false,
     };
-    let stopped = Arc::new(Signal::default());
-    let control = vm.join(CONTROL);
-    let _ = std::fs::remove_file(&control);
-    let listener = UnixListener::bind(&control).map_err(|e| engine("no control socket", e))?;
+    let stopped = Arc::new(Once::default());
     {
+        // Whatever is asked, the device is shut down.
         let (stopped, developer, vm) = (Arc::clone(&stopped), developer.to_owned(), vm.to_owned());
-        go("control", move || {
-            for conn in listener.incoming().flatten() {
-                answer(conn, &developer, &vm, &stopped);
-            }
-        });
+        requests.serve(&vm.clone(), move |_| {
+            viewers.end("the twin was stopped");
+            let said = simulator_set::shutdown(&developer, &vm);
+            stopped.set();
+            Asked::Ended(said)
+        })?;
     }
     vm_store::write_run(vm, &rec)?;
     on_run(&rec)?;
-    stopped.take();
+    stopped.gone();
     Ok(())
-}
-
-/// One control request: whatever it says, the device is shut down; answered once it is.
-fn answer(conn: UnixStream, developer: &Path, vm: &Path, stopped: &Signal) {
-    let mut line = String::new();
-    let Ok(mut w) = conn.try_clone() else { return };
-    if BufReader::new(conn).read_line(&mut line).is_err() {
-        return;
-    }
-    let reply = match simulator_set::shutdown(developer, vm) {
-        Ok(()) => "ok\n".to_owned(),
-        Err(e) => format!("{}\n", e.message),
-    };
-    let _ = w.write_all(reply.as_bytes());
-    stopped.raise();
 }

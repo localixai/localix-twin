@@ -11,7 +11,7 @@ resolver = "3"
 members = ["crates/core", "crates/vz", "crates/adapters", "crates/app", "tests"]
 
 [workspace.package]
-version = "0.2.3"
+version = "0.3.0"
 edition = "2024"
 # Checked by CI's msrv job (LS-DEP-4).
 rust-version = "1.89"
@@ -32,8 +32,10 @@ base64 = "0.23"
 png = "0.18"
 # A cloud image's compressed qcow2 clusters are raw deflate (T54); png already brings it.
 miniz_oxide = "0.8"
-# Killing a timed-out program's whole process group, without unsafe code (T25).
-nix = { version = "0.32", default-features = false, features = ["signal"] }
+# Killing a timed-out program's whole process group, without unsafe code (T25), hearing of the
+# exit of a process that is not our child (T60), and opening a path on a guest's disk folder by
+# folder, following no link (T43).
+nix = { version = "0.32", default-features = false, features = ["event", "fs", "poll", "signal"] }
 # Property tests against a model (LS-EVID-3).
 proptest = { version = "1.12", default-features = false, features = ["std"] }
 # JSON values for records, plans and the wire (LS-DEP-1); the bench reads its budgets too.

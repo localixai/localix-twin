@@ -217,3 +217,18 @@ fn sized_changes_the_display_and_keeps_it_unasked() {
     assert_eq!(b.sized(to).unwrap().display, d);
     assert_eq!(b.sized(Size::default()).unwrap().display, b.display);
 }
+
+#[test]
+fn raised_lifts_what_is_below_the_least_and_nothing_else() {
+    let size = |cpus, memory_mib| Size {
+        cpus,
+        memory_mib,
+        display: None,
+    };
+    assert_eq!(size(Some(1), Some(512)).raised(), size(Some(2), Some(2048)));
+    assert_eq!(
+        size(Some(8), Some(8192)).raised(),
+        size(Some(8), Some(8192))
+    );
+    assert_eq!(size(None, None).raised(), size(None, None));
+}

@@ -3,11 +3,15 @@
 //! the runner's own entry; keeping images.
 
 use crate::engine::{Down, Source, Up, for_kind, source};
+use crate::image_bare::keep_source;
+use crate::image_making;
 use crate::twins::Twins;
+use crate::twins_record::{ENDING, Recorded, with_ended};
 use crate::vm_store;
 use crate::vz_runner::{self, Options};
 use std::fs;
 use std::path::PathBuf;
+use std::time::Duration;
 use twin_core::bundle::{Bundle, RunRecord, Size};
 use twin_core::code::{Code, Failure};
 use twin_core::name::TwinName;
@@ -16,6 +20,9 @@ use twin_core::url::{AgentUrl, ScreenUrl};
 
 /// Where a `vz` twin's screen is said to be before its first run; the runner writes the real one.
 const NOT_YET: &str = "vnc://127.0.0.1:5900";
+/// How long a forced stop lets a running recording take to end: a guest that hangs is why one
+/// forces.
+const AT_ONCE: Duration = Duration::from_secs(5);
 
 impl Twins {
     fn bundle_of(&self, from: &str) -> Result<Source, Failure> {
@@ -29,6 +36,17 @@ impl Twins {
     /// `invalid_name`, `exists`, `not_found`, `engine` for a folder that is no VM image, `usage`
     /// for a size below the least.
     pub fn create(&self, name: &str, from: &str, size: Size) -> Result<Record, Failure> {
+        self.create_marked(name, from, size, false)
+    }
+
+    /// As `create`; marked from its first moment when it is only `on_the_way` to an image.
+    pub(crate) fn create_marked(
+        &self,
+        name: &str,
+        from: &str,
+        size: Size,
+        on_the_way: bool,
+    ) -> Result<Record, Failure> {
         let name = TwinName::parse(name)?;
         let src = self.bundle_of(from)?;
         // The OS picks the engine (§1): a Tart VM is always a `vz` machine.
@@ -50,13 +68,18 @@ impl Twins {
                 .transpose()?,
         };
         self.store.create(&rec)?;
-        let made = match src {
+        let marked = if on_the_way {
+            image_making::mark(&dir, "")
+        } else {
+            Ok(())
+        };
+        let made = marked.and_then(|()| match src {
             Source::Bundle(p) => engine.clone_bundle(&p, &vm, size).and_then(|b| {
                 crate::vz_warm::offer(&p, &vm, &b)?;
                 Ok(b)
             }),
             Source::Tart(p) => vm_store::import_tart(&p, &vm, size),
-        };
+        });
         // The guest's OS is the bundle's; where it came from goes to `list` and `show` (T40).
         let made = made.and_then(|b| {
             rec.os = b.os();
@@ -80,14 +103,21 @@ impl Twins {
         for_kind(r.engine).up(&r, &self.store.dir(&r.name), how)
     }
 
-    /// Stops a twin through its engine.
+    /// Stops a twin through its engine, ending a running recording first (T49).
     ///
     /// # Errors
-    /// `not_found`, or the engine's failure.
-    pub fn down(&mut self, name: &str, how: Down) -> Result<(), Failure> {
+    /// `not_found`, or the engine's failure; a recording is not ended for a stop it refuses.
+    pub fn down(&mut self, name: &str, how: Down) -> Result<Recorded, Failure> {
         let r = self.record(name)?;
+        let (engine, dir) = (for_kind(r.engine), self.store.dir(&r.name));
+        engine.may_down(&r, &dir, how)?;
+        let within = if how == Down::Kill { AT_ONCE } else { ENDING };
+        let recorded = self.end_recording(name, within);
         self.forget_session(name);
-        for_kind(r.engine).down(&r, &self.store.dir(&r.name), how)
+        match engine.down(&r, &dir, how) {
+            Ok(()) => Ok(recorded),
+            Err(e) => Err(with_ended(e, &recorded)),
+        }
     }
 
     /// Runs twin `name`'s machine in this process until it stops (`twin run`), as its engine does.
@@ -159,11 +189,24 @@ impl Twins {
     ///
     /// # Errors
     /// `invalid_name`, `exists`, `not_found`, `engine`, `usage` for a size below the least.
-    pub fn image_make(&self, name: &str, from: &str, size: Size) -> Result<Bundle, Failure> {
+    pub fn image_make(
+        &mut self,
+        name: &str,
+        from: &str,
+        size: Size,
+        say: &mut dyn FnMut(&str),
+    ) -> Result<Bundle, Failure> {
+        // Before the leftovers go, which the source may be one of.
+        if let Source::Bundle(dir) = self.bundle_of(from)? {
+            keep_source(&dir)?;
+        }
+        let _making = self.making_new(name, say)?;
+        self.image_keep(name, from, size)
+    }
+
+    /// Clones `from` as image `name`, whose making the caller holds.
+    pub(crate) fn image_keep(&self, name: &str, from: &str, size: Size) -> Result<Bundle, Failure> {
         let to = self.image_dir(name)?;
-        fs::create_dir_all(self.store.images()).map_err(|e| {
-            Failure::new(Code::Engine, format!("cannot make the images' folder: {e}"))
-        })?;
         match self.bundle_of(from)? {
             Source::Bundle(p) => {
                 for_kind(vm_store::read(&p)?.platform.engine()).clone_bundle(&p, &to, size)
@@ -172,7 +215,7 @@ impl Twins {
         }
     }
 
-    /// Every image with its bundle, sorted by name.
+    /// Every image with its bundle, sorted by name; one still being made is none yet.
     #[must_use]
     pub fn images(&self) -> Vec<(String, Bundle)> {
         let mut out: Vec<(String, Bundle)> = fs::read_dir(self.store.images())
@@ -181,6 +224,9 @@ impl Twins {
             .flatten()
             .filter_map(|e| {
                 let n = e.file_name().into_string().ok()?;
+                if n.starts_with('.') {
+                    return None;
+                }
                 let b = vm_store::read(&e.path()).ok()?;
                 Some((n, b))
             })

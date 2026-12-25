@@ -8,9 +8,3 @@
   --radius: 12px;
 }
 */
-
-/* The demo is a short shell session, 73 columns by 18 rows at its end (scripts/cast-pace.mjs
-   reports it): a wider, lower frame than the template's, made for a full-screen program. */
-:root {
-  --film-aspect: 1.52;
-}

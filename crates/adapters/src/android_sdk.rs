@@ -149,6 +149,50 @@ pub fn clone_avd(home: &Path, from: &str, vm: &Path) -> Result<(), Failure> {
         .map_err(|e| io("cannot write", &vm.join(format!("{DEVICE}.ini")), &e))
 }
 
+/// What the device in a twin's folder is set to, as its `config.ini` says.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Panel {
+    /// Its panel is built wider than high, as a tablet's may be.
+    pub wide: bool,
+    /// Its pixels a point.
+    pub scale: f64,
+}
+
+fn set_to<'a>(ini: &'a str, key: &str) -> Option<&'a str> {
+    ini.lines()
+        .filter_map(|l| l.split_once('='))
+        .find(|(k, _)| k.trim() == key)
+        .map(|(_, v)| v.trim())
+}
+
+/// The panel of the device whose settings are `ini`.
+#[must_use]
+pub fn panel(ini: &str) -> Panel {
+    let n = |key| set_to(ini, key).and_then(|v| v.parse::<u32>().ok());
+    // Android counts a point as a 160th of an inch.
+    let scale = n("hw.lcd.density").map_or(1.0, |d| f64::from(d) / 160.0);
+    Panel {
+        wide: n("hw.lcd.width") > n("hw.lcd.height"),
+        scale: if scale >= 1.0 { scale } else { 1.0 },
+    }
+}
+
+/// How the emulator is told to draw the device whose settings are `ini`: with this Mac's own graphics
+/// where the device leaves it open. Left to itself, an emulator without a window draws in software,
+/// on four of the Mac's cores and at a third of the pictures (T60). The guest is offered no Vulkan
+/// then: through the Mac's graphics an app using it can lose the device, and the emulator ends with
+/// it. A state is loaded only by an emulator that draws as the one that saved it did, whose settings
+/// are `saved`.
+#[must_use]
+pub fn graphics(ini: &str, saved: Option<&str>) -> &'static [&'static str] {
+    let open = matches!(set_to(ini, "hw.gpu.mode"), None | Some("auto"));
+    if open && saved.is_none_or(|s| set_to(s, "hw.gpu.mode") == Some("host")) {
+        &["-gpu", "host", "-feature", "-Vulkan"]
+    } else {
+        &[]
+    }
+}
+
 /// The control service's token of the emulator `pid`, from the file it writes while it runs.
 #[must_use]
 pub fn grpc_token(pid: u32) -> Option<String> {

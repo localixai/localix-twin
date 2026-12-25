@@ -76,9 +76,9 @@ pub(crate) fn serve_control<M: Send + 'static>(
             }
             match Command::parse(&line) {
                 Some(cmd) => {
-                    let _ = tx.send(wrap(cmd, Reply(Some(conn))));
+                    let _ = tx.send(wrap(cmd, Reply::to(conn)));
                 }
-                None => Reply(Some(conn)).send(Err(Failure::usage(format!(
+                None => Reply::to(conn).send(Err(Failure::usage(format!(
                     "unknown command {:?}: stop, suspend or kill",
                     line.trim()
                 )))),
@@ -93,6 +93,11 @@ pub(crate) fn serve_control<M: Send + 'static>(
 pub(crate) struct Reply(Option<UnixStream>);
 
 impl Reply {
+    /// The answer owed on `conn`.
+    pub(crate) const fn to(conn: UnixStream) -> Self {
+        Self(Some(conn))
+    }
+
     /// Writes `r` as the answer.
     pub(crate) fn send(mut self, r: Result<(), Failure>) {
         if let Some(c) = self.0.take() {

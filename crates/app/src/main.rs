@@ -31,7 +31,11 @@ fn home() -> PathBuf {
     )]
     let (twin_home, user_home) = (std::env::var("TWIN_HOME").ok(), std::env::var("HOME").ok());
     twin_home.map_or_else(
-        || PathBuf::from(user_home.unwrap_or_else(|| ".".into())).join(".localix-twin"),
+        || {
+            let home = PathBuf::from(user_home.unwrap_or_else(|| ".".into())).join(".localix-twin");
+            twin_adapters::store::close_default_home(&home);
+            home
+        },
         PathBuf::from,
     )
 }
@@ -80,6 +84,15 @@ fn main() -> ExitCode {
         ["mcp"] => {
             mcp::serve(home());
             return ExitCode::SUCCESS;
+        }
+        // Standard output is the stream's alone, `--json` or not (T68).
+        ["view"] => {
+            let shown = twin_adapters::twins::Twins::new(home()).view(
+                args.at(0),
+                std::io::stdin(),
+                std::io::stdout(),
+            );
+            return shown.map_or_else(|f| fail(&f, false), |()| ExitCode::SUCCESS);
         }
         ["guest", "serve"] => {
             let announce = |url: &str| {

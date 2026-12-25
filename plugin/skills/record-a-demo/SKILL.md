@@ -7,7 +7,7 @@ description: Record a demo video of an app or a flow in a twin and cut it into f
 
 A twin records its own screen, keeps what you did on it beside the video, and
 films the recording again through a live camera as often as you like. You act once; the cuts are
-made afterwards. Tools are `twin_*` from this plugin, the same as the `twin` command line.
+made afterwards. Tools are `twin_*` from this plugin; the commands at the end are for a terminal.
 Every twin records: a macOS twin inside the guest, with the cursor and click rings; Linux,
 Android, iPhone and Windows twins on this Mac from their screen, with no cursor or rings drawn.
 

@@ -4,7 +4,7 @@
 use crate::engine::for_kind;
 use crate::twins::Twins;
 use twin_core::code::Failure;
-use twin_core::details::Details;
+use twin_core::details::{Details, Row};
 use twin_core::record::Record;
 
 impl Twins {
@@ -18,16 +18,16 @@ impl Twins {
         }
     }
 
-    /// Every twin with its details, sorted by name.
+    /// Every twin with its details, sorted by name; one whose record cannot be read says why.
     ///
     /// # Errors
     /// `engine` when the store cannot be read.
-    pub fn all_details(&self) -> Result<Vec<Details>, Failure> {
+    pub fn all_details(&self) -> Result<Vec<Row>, Failure> {
         Ok(self
             .store
             .list()?
             .into_iter()
-            .map(|r| self.details_of(r, false))
+            .map(|r| r.map(|r| self.details_of(r, false)))
             .collect())
     }
 

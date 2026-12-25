@@ -10,11 +10,11 @@ use crate::clock;
 use crate::screen::{Next, Session};
 use serde_json::Value;
 use std::fs::File;
-use std::io::Write;
+use std::io::{self, Write};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use twin_core::code::{Code, Failure};
 use twin_core::frame::Frame;
@@ -53,6 +53,46 @@ fn engine(e: &twin_vz::VzError) -> Failure {
     Failure::new(Code::Engine, e.0.clone())
 }
 
+fn unwritten(e: &io::Error) -> Failure {
+    Failure::new(Code::Engine, format!("the video cannot be written: {e}"))
+}
+
+/// Where the encoder's bytes go, and the first failure to write them: a hole in the file spoils
+/// what follows it, so nothing is written after one and the recording ends with it.
+struct Out<W> {
+    file: W,
+    bytes: u64,
+    failed: Option<Failure>,
+}
+
+impl<W: Write> Out<W> {
+    /// Writes `b`; whether there is news for the recording: the first bytes, or a failure.
+    fn take(&mut self, b: &[u8]) -> bool {
+        if self.failed.is_some() {
+            return false;
+        }
+        if let Err(e) = self.file.write_all(b) {
+            self.failed = Some(unwritten(&e));
+            return true;
+        }
+        let first = self.bytes == 0;
+        self.bytes += b.len() as u64;
+        first
+    }
+
+    /// The bytes written so far.
+    ///
+    /// # Errors
+    /// The first failure to write.
+    fn written(&self) -> Result<u64, Failure> {
+        self.failed.clone().map_or(Ok(self.bytes), Err)
+    }
+}
+
+fn lock<W>(out: &Mutex<Out<W>>) -> MutexGuard<'_, Out<W>> {
+    out.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// What the pump made: the video's numbers and when its first frame was taken (Unix ms).
 pub(crate) struct Pumped {
     pub done: VideoDone,
@@ -63,7 +103,8 @@ pub(crate) struct Pumped {
 /// bytes.
 ///
 /// # Errors
-/// No frame from the screen, the encoder's failure, or a socket that cannot be made.
+/// No frame from the screen, the encoder's failure, a file that cannot be written to its end (a
+/// full disk), or a socket that cannot be made.
 pub(crate) fn pump(
     session: &Session,
     dir: &Path,
@@ -83,7 +124,13 @@ pub(crate) fn pump(
         Codec::H264
     };
     let stopped = listen(dir, session)?;
-    let result = record(session, fps, codec, file, &stopped, ready);
+    let synced = file.try_clone();
+    let result = record(session, fps, codec, file, &stopped, ready).and_then(|pumped| {
+        synced
+            .and_then(|f| f.sync_all())
+            .map_err(|e| unwritten(&e))
+            .map(|()| pumped)
+    });
     let _ = std::fs::remove_file(dir.join(SOCK));
     result
 }
@@ -126,29 +173,27 @@ fn push(
         .map_err(|e| engine(&e))
 }
 
-fn record(
+fn record<W: Write + Send + 'static>(
     session: &Session,
     fps: u32,
     codec: Codec,
-    file: File,
+    file: W,
     stopped: &AtomicBool,
     ready: &mut dyn FnMut(),
 ) -> Result<Pumped, Failure> {
-    let file = Arc::new(Mutex::new(file));
-    let bytes = Arc::new(AtomicU64::new(0));
-    let (first_tx, first_rx) = mpsc::channel::<()>();
+    let out = Arc::new(Mutex::new(Out {
+        file,
+        bytes: 0,
+        failed: None,
+    }));
     let waker = session.waker();
     let mut make = |w: u32, h: u32| {
-        let (file, bytes, tx) = (Arc::clone(&file), Arc::clone(&bytes), first_tx.clone());
-        let waker = waker.clone();
+        let (out, waker) = (Arc::clone(&out), waker.clone());
         let sink: twin_vz::Sink = Box::new(move |piece| {
-            if let Piece::Bytes(b) = piece {
-                let mut f = file.lock().unwrap_or_else(PoisonError::into_inner);
-                if f.write_all(b).is_ok() && bytes.fetch_add(b.len() as u64, Ordering::SeqCst) == 0
-                {
-                    let _ = tx.send(());
-                    waker.wake();
-                }
+            if let Piece::Bytes(b) = piece
+                && lock(&out).take(b)
+            {
+                waker.wake();
             }
         });
         FrameEncoder::new(codec, fps, w, h, sink).map_err(|e| engine(&e))
@@ -174,8 +219,9 @@ fn record(
     let (mut after, mut nudges, mut last, mut pending) = (after, 0, start, false);
     let mut announced = false;
     while !stopped.load(Ordering::SeqCst) {
+        let written = lock(&out).written()?;
         if !announced {
-            if first_rx.try_recv().is_ok() {
+            if written > 0 {
                 ready();
                 announced = true;
             } else if clock::unix_ms() > start + ms(FIRST) {
@@ -220,16 +266,13 @@ fn record(
         return Err(Failure::new(Code::Engine, "no frame came from the screen"));
     };
     let stats = enc.finish().map_err(|e| engine(&e))?;
-    let _ = file
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .sync_all();
+    let bytes = lock(&out).written()?;
     let _ = last;
     Ok(Pumped {
         done: VideoDone {
             frames: stats.frames,
             ms: stats.ms,
-            bytes: bytes.load(Ordering::SeqCst),
+            bytes,
             width: stats.width,
             height: stats.height,
         },
@@ -251,3 +294,7 @@ fn take_now(
         Next::Woken(_) | Next::Timeout => Ok(None),
     }
 }
+
+#[cfg(test)]
+#[path = "twins_record_host_tests.rs"]
+mod tests;

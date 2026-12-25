@@ -4,6 +4,7 @@
 use crate::cli::Args;
 use crate::commands::{Done, out};
 use crate::commands_image;
+use crate::commands_record::with_recording;
 use serde_json::json;
 use std::io::Write;
 use std::path::PathBuf;
@@ -81,31 +82,16 @@ pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
         }
         Some(Os::Macos) | None => {}
     }
-    let n = |flag: &str, default: u64| {
-        a.value(flag)
-            .map_or(Ok(default), |t| crate::commands::num(flag, t))
-    };
     let how = Install {
         ipsw: a.value("--ipsw").map(PathBuf::from),
-        disk_gib: n("--disk", 64)?,
-        cpus: u32::try_from(n("--cpus", 4)?).map_err(|e| Failure::usage(format!("--cpus: {e}")))?,
-        memory_mib: n("--memory", 4096)?,
-        display: display(a)?,
+        disk_gib: disk(a)?,
+        size: size(a)?,
         keep_ipsw: a.has("--keep-ipsw"),
     };
     let ready = commands_image::prepare_how(a)?;
-    let mut twins = Twins::new(home.clone());
-    let into = if bare {
-        name.clone()
-    } else {
-        if twins.images().iter().any(|(n, _)| *n == name) {
-            return Err(Failure::new(Code::Exists, format!("image {name} exists")));
-        }
-        format!("{name}-bare")
-    };
-    let b = Twins::image_install_from_main(home, &into, how, |line| {
-        let mut e = std::io::stderr();
-        let _ = writeln!(e, "{line}");
+    let ready = (!bare).then_some(&ready);
+    let (b, took) = Twins::image_install_from_main(home, &name, how, ready, |line| {
+        let _ = writeln!(std::io::stderr(), "{line}");
     })?;
     if bare {
         return out(
@@ -116,19 +102,9 @@ pub(crate) fn install_image(home: PathBuf, a: &Args) -> Result<Done, Failure> {
             ),
         );
     }
-    let ms = commands_image::run_prepare(&mut twins, &name, &into, &ready).map_err(|e| {
-        Failure::new(
-            e.code,
-            format!(
-                "{}; the install stays as {into}: `twin image prepare {name} --from {into}`",
-                e.message
-            ),
-        )
-    })?;
-    twins.image_remove(&into)?;
     out(
-        json!({ "image": name, "ms": ms }),
-        format!("image {name} installed and made ready; {into} removed"),
+        json!({ "image": name, "ms": took.as_millis() }),
+        format!("image {name} installed and made ready"),
     )
 }
 
@@ -146,18 +122,15 @@ pub(crate) fn guest_linux() -> Option<String> {
 /// `twin image install <name> --os linux` (T54): Ubuntu's cloud image made into the ready Linux
 /// image unless `--bare`; progress on stderr.
 fn install_linux(home: PathBuf, a: &Args, name: &str, bare: bool) -> Result<Done, Failure> {
-    let n = |flag: &str, default: u64| {
-        a.value(flag)
-            .map_or(Ok(default), |t| crate::commands::num(flag, t))
-    };
     let how = LinuxInstall {
-        disk_gib: n("--disk", twin_core::linux_image::DEFAULT_DISK_GIB)?,
-        cpus: u32::try_from(n("--cpus", 4)?).map_err(|e| Failure::usage(format!("--cpus: {e}")))?,
-        memory_mib: n("--memory", 4096)?,
-        display: display(a)?,
+        disk_gib: disk(a)?,
+        size: size(a)?,
         agent: guest_linux(),
     };
-    let timeout = std::time::Duration::from_millis(n("--timeout", 1_800_000)?);
+    let timeout = std::time::Duration::from_millis(
+        a.value("--timeout")
+            .map_or(Ok(1_800_000), |t| crate::commands::num("--timeout", t))?,
+    );
     let start = twin_adapters::clock::now();
     let mut twins = Twins::new(home);
     twins.image_install_linux(name, &how, (bare, timeout), &|line| {
@@ -227,14 +200,18 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
             } else {
                 Down::Stop
             };
-            twins.down(name, how)?;
-            out(json!({ "down": name }), format!("{name} is down"))
+            let recorded = twins.down(name, how)?;
+            let answer = json!({ "down": name });
+            let (v, line) = with_recording(answer, format!("{name} is down"), recorded);
+            out(v, line)
         }
         ["image", "make"] => {
             let from = a
                 .value("--from")
                 .ok_or_else(|| Failure::usage("image make needs --from"))?;
-            twins.image_make(name, from, size(a)?)?;
+            twins.image_make(name, from, size(a)?, &mut |l| {
+                let _ = writeln!(std::io::stderr(), "{l}");
+            })?;
             out(
                 json!({ "image": name }),
                 format!("image {name} made from {from}"),
@@ -268,6 +245,13 @@ pub(crate) fn run(twins: &mut Twins, a: &Args) -> Result<Done, Failure> {
         }
         other => Err(Failure::usage(format!("no command {}", other.join(" ")))),
     }
+}
+
+/// `--disk` (GiB), where given.
+fn disk(a: &Args) -> Result<Option<u64>, Failure> {
+    a.value("--disk")
+        .map(|t| crate::commands::num("--disk", t))
+        .transpose()
 }
 
 /// `--cpus`, `--memory` (MiB) and `--display`, where given.

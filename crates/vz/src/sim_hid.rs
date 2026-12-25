@@ -15,23 +15,30 @@ const CORE_SIMULATOR: &str =
 
 /// The digitizer a phone's touches go to.
 const DIGITIZER: u32 = 0x32;
+/// The page of a remote's and a headset's buttons, and its volume up and down.
+const CONSUMER: u32 = 0x0c;
+const LOUDER: u32 = 0xe9;
+const QUIETER: u32 = 0xea;
 /// The target of the legacy hardware buttons.
 const BUTTONS: u32 = 0x33;
-/// NSEventType of a press, a release and a drag of the left button.
+/// NSEventType of a press and a release of the left button. A move is a press that goes on: the
+/// builder makes no message of a drag within 16 ms of the message before it, so half the moves of
+/// a hand would be lost.
 const MOUSE_DOWN: usize = 1;
 const MOUSE_UP: usize = 2;
-const MOUSE_DRAGGED: usize = 6;
 
 type MouseFn =
     unsafe extern "C" fn(*const CGPoint, *const CGPoint, u32, usize, CGSize, u32) -> *mut c_void;
 type KeyFn = unsafe extern "C" fn(u32, u32) -> *mut c_void;
 type ButtonFn = unsafe extern "C" fn(u32, u32, u32) -> *mut c_void;
+type AnyFn = unsafe extern "C" fn(u32, u32, u32, u32) -> *mut c_void;
 
 /// SimulatorKit's message builders.
 pub(crate) struct Fns {
     mouse: MouseFn,
     key: KeyFn,
     button: ButtonFn,
+    any: AnyFn,
 }
 
 fn open(path: &Path) -> Result<*mut c_void, VzError> {
@@ -102,6 +109,10 @@ pub(crate) fn load(developer: &Path) -> Result<Fns, VzError> {
                 h,
                 c"IndigoHIDMessageForButton",
             )?),
+            any: std::mem::transmute::<*mut c_void, AnyFn>(symbol(
+                h,
+                c"IndigoHIDMessageForHIDArbitrary",
+            )?),
         })
     }
 }
@@ -114,21 +125,27 @@ fn made(m: *mut c_void) -> Result<*mut c_void, VzError> {
     }
 }
 
-/// A finger's message at `x`, `y` (0 to 1 of the display).
-pub(crate) fn touch(f: &Fns, x: f64, y: f64, phase: Touch) -> Result<*mut c_void, VzError> {
+/// A finger's message at `at` (0 to 1 of the display), with a second one at `other`.
+pub(crate) fn touch(
+    f: &Fns,
+    at: (f64, f64),
+    other: Option<(f64, f64)>,
+    phase: Touch,
+) -> Result<*mut c_void, VzError> {
     let kind = match phase {
-        Touch::Down => MOUSE_DOWN,
-        Touch::Move => MOUSE_DRAGGED,
+        Touch::Down | Touch::Move => MOUSE_DOWN,
         Touch::Up => MOUSE_UP,
     };
-    let at = CGPoint { x, y };
-    let moved = CGPoint { x: 0.0, y: 0.0 };
+    let point = |(x, y)| CGPoint { x, y };
+    let (at, other) = (point(at), other.map(point));
     let unit = CGSize {
         width: 1.0,
         height: 1.0,
     };
-    // SAFETY: the builder reads the two points and returns a message it allocated.
-    made(unsafe { (f.mouse)(&at, &moved, DIGITIZER, kind, unit, 0) })
+    let second = other.as_ref().map_or(std::ptr::null(), std::ptr::from_ref);
+    // SAFETY: the builder reads the points it is given, the second one when there is one, and
+    // returns a message it allocated.
+    made(unsafe { (f.mouse)(&raw const at, second, DIGITIZER, kind, unit, 0) })
 }
 
 /// A key's message: `usage` of the keyboard page, down or up.
@@ -141,4 +158,11 @@ pub(crate) fn key(f: &Fns, usage: u32, down: bool) -> Result<*mut c_void, VzErro
 pub(crate) fn button(f: &Fns, code: u32, down: bool) -> Result<*mut c_void, VzError> {
     // SAFETY: as for `key`.
     made(unsafe { (f.button)(code, if down { 1 } else { 2 }, BUTTONS) })
+}
+
+/// A volume button's message, up or down.
+pub(crate) fn volume(f: &Fns, up: bool, down: bool) -> Result<*mut c_void, VzError> {
+    let (usage, way) = (if up { LOUDER } else { QUIETER }, if down { 1 } else { 2 });
+    // SAFETY: as for `key`.
+    made(unsafe { (f.any)(DIGITIZER, CONSUMER, usage, way) })
 }

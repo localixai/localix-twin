@@ -69,6 +69,18 @@ pub fn unix_ms() -> u64 {
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX))
 }
 
+/// The same with a fraction, for what is measured by it: when a live screen's picture was made.
+#[must_use]
+pub fn unix_ms_f64() -> f64 {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the adapters' single clock: the wall time a picture is made at"
+    )]
+    let t = std::time::SystemTime::now();
+    t.duration_since(std::time::UNIX_EPOCH)
+        .map_or(0.0, |d| d.as_secs_f64() * 1000.0)
+}
+
 /// A wall time as seconds since the Unix epoch, zero before it.
 #[must_use]
 pub fn unix(t: std::time::SystemTime) -> u64 {

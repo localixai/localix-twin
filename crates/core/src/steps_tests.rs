@@ -53,6 +53,11 @@ fn a_wrong_step_is_usage_naming_it() {
         (r#"[{"move":[1,2]},{"nope":1}]"#, "step 1"),
         (r#"[{"move":[1,2],"click":[1,2]}]"#, "one action"),
         (r#"[{"type":"x","glide":5}]"#, "`type` takes no `glide`"),
+        (r#"[{"wait":{"timeuot":1}}]"#, "`wait` takes no `timeuot`"),
+        (
+            r#"[{"screenshot":{"out":"a.png"}}]"#,
+            "`screenshot` takes no `out`",
+        ),
         (r#"[{"move":[1]}]"#, "2 numbers"),
         (r#"[{"scroll":[1,2,0.5]}]"#, "whole number"),
         (r#"[{"click":[1,2],"button":"up"}]"#, "button"),

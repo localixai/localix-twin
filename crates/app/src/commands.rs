@@ -2,7 +2,9 @@
 //! answers, as JSON and as text for a person.
 
 use crate::cli::Args;
+use crate::commands_record::with_recording;
 use serde_json::{Value, json};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use twin_adapters::clock;
@@ -96,18 +98,26 @@ pub(crate) fn run(a: &Args, home: PathBuf) -> Result<Done, Failure> {
         }
         ["list"] => {
             let (all, now) = (twins.all_details()?, clock::unix_now());
-            out(
-                Value::Array(all.iter().map(|d| d.to_json(now)).collect()),
-                details::table(&all, now),
-            )
+            out(details::list_json(&all, now), details::table(&all, now))
         }
         ["show"] => {
             let (d, now) = (twins.details(name)?, clock::unix_now());
             out(d.to_json(now), d.card(now))
         }
+        ["open"] => {
+            let started = twins.open(name, &|| {
+                let _ = writeln!(std::io::stderr(), "starting {name}");
+            })?;
+            out(
+                json!({ "opened": name, "started": started }),
+                format!("{name} is open in Screen Sharing"),
+            )
+        }
         ["rm"] => {
-            twins.remove(name)?;
-            out(json!({ "removed": name }), format!("removed {name}"))
+            let recorded = twins.remove(name)?;
+            let answer = json!({ "removed": name });
+            let (v, line) = with_recording(answer, format!("removed {name}"), recorded);
+            out(v, line)
         }
         _ if crate::commands_motion::wants(a) => crate::commands_motion::run(&mut twins, a),
         _ if crate::commands_record::wants(a) => crate::commands_record::run(&twins, a),
@@ -122,6 +132,7 @@ pub(crate) fn run(a: &Args, home: PathBuf) -> Result<Done, Failure> {
         ["run"] => crate::commands_vz::run_machine(home, a),
         ["image", "install"] => crate::commands_vz::install_image(home, a),
         ["create" | "up" | "down"] | ["image", _] => crate::commands_vz::run(&mut twins, a),
+        ["prune"] => crate::commands_image::prune(&twins, a.has("--yes")),
         ["bench"] => {
             let v = twin_adapters::bench::run()?;
             out(

@@ -1,29 +1,64 @@
 //! The server's side of the screen protocol, for a screen twin serves itself (docs/CONTRACT.md
-//! T60): the handshake with VNC authentication (the password in the twin's screen URL), the
-//! client's messages read as a streaming state
-//! machine (split anywhere, they read the same), and the server's messages written. It serves
-//! twin's own client, which always asks for `pixels::WANTED`; frames are sent in that format.
+//! T60): the handshake with VNC authentication (the password in the twin's screen URL) and the
+//! client's messages, read as a streaming state machine (split anywhere, they read the same). It
+//! serves twin's own client, which speaks 3.8, and others: macOS's Screen Sharing (T67) says 3.3 to
+//! any server that is not a Mac. What the server sends is `rfb_update`'s.
 
 use crate::code::{Code, Failure};
-use crate::pixels::{BYTES, PixelFormat, WANTED};
-use crate::rfb_wire::{ENC_DESKTOP_SIZE, ENC_RAW, Parse, VERSION};
+use crate::pixels::PixelFormat;
+use crate::rfb_wire::{Parse, VERSION};
 
 /// What the server says first.
 pub const GREETING: &[u8; 12] = VERSION;
 
-/// The security types offered after the version: one, VNC authentication.
-pub const SECURITY: [u8; 2] = [1, 2];
-
 /// Security's result: it passed.
 pub const SECURITY_OK: [u8; 4] = [0; 4];
 
-/// Security's result: the password was wrong, and why.
-#[must_use]
-pub fn security_failed() -> Vec<u8> {
-    let why = b"wrong password";
-    let mut m = vec![0, 0, 0, 1, 0, 0, 0, 14];
-    m.extend_from_slice(why);
-    m
+/// The protocol a client speaks; they differ in the handshake alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Version {
+    /// 3.3, and any version unknown to the protocol: the server picks the security type.
+    V33,
+    /// 3.7: the client picks it, and a refusal has no reason.
+    V37,
+    /// 3.8 or later.
+    #[default]
+    V38,
+}
+
+impl Version {
+    /// The version `v` says, its 12 bytes; none when it is not RFB 3.
+    fn of(v: &[u8]) -> Option<Self> {
+        let minor = v.strip_prefix(b"RFB 003.")?.get(..3)?;
+        Some(
+            match std::str::from_utf8(minor).ok()?.parse::<u16>().ok()? {
+                8.. => Self::V38,
+                7 => Self::V37,
+                _ => Self::V33,
+            },
+        )
+    }
+
+    /// What answers the version: VNC authentication, the one security type there is, offered to
+    /// a client that picks and told to one that does not, whose challenge comes at once.
+    #[must_use]
+    pub fn security(self) -> &'static [u8] {
+        match self {
+            Self::V33 => &[0, 0, 0, 2],
+            Self::V37 | Self::V38 => &[1, 2],
+        }
+    }
+
+    /// Security's result: the password was wrong, and why where the version has room for it.
+    #[must_use]
+    pub fn refused(self) -> Vec<u8> {
+        let mut m = vec![0, 0, 0, 1];
+        if self == Self::V38 {
+            m.extend_from_slice(&[0, 0, 0, 14]);
+            m.extend_from_slice(b"wrong password");
+        }
+        m
+    }
 }
 
 /// Where the handshake is.
@@ -45,12 +80,12 @@ enum Phase {
 /// What the client said.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Incoming {
-    /// Its version: answer with `SECURITY`.
-    Version,
+    /// Its version: answer with `Version::security`, and at `Version::V33` with the challenge too.
+    Version(Version),
     /// Its security type: answer with a 16-byte challenge.
     Security,
     /// Its answer to the challenge: compare with `rfb_wire::vnc_response`, then answer with
-    /// `SECURITY_OK` or `security_failed`.
+    /// `SECURITY_OK` or `Version::refused`.
     Response([u8; 16]),
     /// Its init: answer with `server_init`.
     Init,
@@ -118,16 +153,14 @@ impl Reader {
     /// The next message in `b`, or how many bytes it needs.
     ///
     /// # Errors
-    /// `engine` for a client that is not RFB 3.8, picks another security type or sends an
+    /// `engine` for a client that does not speak RFB 3, picks another security type or sends an
     /// unknown message.
     pub fn next(&mut self, b: &[u8]) -> Result<Parse<Incoming>, Failure> {
         let parsed = match self.phase {
             Phase::Version => need_or(12, b, || b.get(..12)).map_ok(|v| {
-                if v.starts_with(b"RFB 003.") && v.get(8..11) >= Some(&b"008"[..]) {
-                    Ok(Incoming::Version)
-                } else {
-                    Err(bad(format!("version {:?}", String::from_utf8_lossy(v))))
-                }
+                Version::of(v)
+                    .map(Incoming::Version)
+                    .ok_or_else(|| bad(format!("version {:?}", String::from_utf8_lossy(v))))
             })?,
             Phase::Security => need_or(1, b, || b.first().copied()).map_ok(|t| match t {
                 2 => Ok(Incoming::Security),
@@ -143,8 +176,10 @@ impl Reader {
         };
         if let Parse::Done(ref m, _) = parsed {
             self.phase = match (self.phase, m) {
+                (Phase::Version, Incoming::Version(Version::V33)) | (Phase::Security, _) => {
+                    Phase::Auth
+                }
                 (Phase::Version, _) => Phase::Security,
-                (Phase::Security, _) => Phase::Auth,
                 (Phase::Auth, _) => Phase::Init,
                 (Phase::Init | Phase::Messages, _) => Phase::Messages,
             };
@@ -215,81 +250,6 @@ fn message(b: &[u8]) -> Result<Parse<Incoming>, Failure> {
         }
         other => return Err(bad(format!("message type {other}"))),
     })
-}
-
-/// The server's init: the screen's size, `WANTED` as its format, its name.
-#[must_use]
-pub fn server_init(width: u16, height: u16, name: &str) -> Vec<u8> {
-    let mut m = Vec::with_capacity(24 + name.len());
-    m.extend_from_slice(&width.to_be_bytes());
-    m.extend_from_slice(&height.to_be_bytes());
-    m.extend_from_slice(&WANTED.to_bytes());
-    m.extend_from_slice(&u32::try_from(name.len()).unwrap_or(0).to_be_bytes());
-    m.extend_from_slice(name.as_bytes());
-    m
-}
-
-/// A rectangle of the screen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Rect {
-    /// Left.
-    pub x: u16,
-    /// Top.
-    pub y: u16,
-    /// Width.
-    pub w: u16,
-    /// Height.
-    pub h: u16,
-}
-
-fn rect_head(m: &mut Vec<u8>, r: Rect, encoding: i32) {
-    for v in [r.x, r.y, r.w, r.h] {
-        m.extend_from_slice(&v.to_be_bytes());
-    }
-    m.extend_from_slice(&encoding.to_be_bytes());
-}
-
-/// A framebuffer update of `rects` taken from `pixels`, a `width`-wide screen in `WANTED`'s
-/// format; rectangles reaching outside it are cut to it.
-#[must_use]
-pub fn update(pixels: &[u8], width: u16, rects: &[Rect]) -> Vec<u8> {
-    let stride = usize::from(width) * BYTES;
-    let bytes: usize = rects
-        .iter()
-        .map(|r| 12 + usize::from(r.w) * usize::from(r.h) * BYTES)
-        .sum();
-    let mut m = Vec::with_capacity(4 + bytes);
-    m.extend_from_slice(&[0, 0]);
-    m.extend_from_slice(&u16::try_from(rects.len()).unwrap_or(u16::MAX).to_be_bytes());
-    for r in rects {
-        rect_head(&mut m, *r, ENC_RAW);
-        let row = usize::from(r.w) * BYTES;
-        for y in usize::from(r.y)..usize::from(r.y) + usize::from(r.h) {
-            let at = y * stride + usize::from(r.x) * BYTES;
-            match pixels.get(at..at + row) {
-                Some(px) => m.extend_from_slice(px),
-                None => m.resize(m.len() + row, 0),
-            }
-        }
-    }
-    m
-}
-
-/// An update saying the screen is now `width` by `height`.
-#[must_use]
-pub fn resize(width: u16, height: u16) -> Vec<u8> {
-    let mut m = vec![0, 0, 0, 1];
-    rect_head(
-        &mut m,
-        Rect {
-            x: 0,
-            y: 0,
-            w: width,
-            h: height,
-        },
-        ENC_DESKTOP_SIZE,
-    );
-    m
 }
 
 #[cfg(test)]

@@ -24,7 +24,7 @@ field is optional:
 }
 ```
 
-1. Show the plan first: call `twin_style` with `apply: false` (and `os`), read the steps, and
+1. Show the plan first: call `twin_style` with the twin's `name` and `apply: false`, read the steps, and
    check that they are what the person wants. Steps are programs with arguments, never shell
    strings, so profile text cannot run as code.
 2. Apply it: `twin_style` with the twin's `name`. It stops at the first failing step and names

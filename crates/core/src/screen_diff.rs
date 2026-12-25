@@ -4,7 +4,7 @@
 //! blinking caret sends one small rectangle.
 
 use crate::pixels::BYTES;
-use crate::rfb_server::Rect;
+use crate::rfb_update::Rect;
 
 /// The side of a tile.
 pub const TILE: usize = 64;

@@ -31,6 +31,11 @@ pointer, a sound card, an entropy device, a virtual socket device, shared folder
 the main queue as the framework expects, and opens the framework's own VNC server on a free local
 port with a new password. It keeps a control socket for `down` and for readiness.
 
+A new macOS twin does not boot the first time. Its image keeps a machine that was booted once and
+saved as it ran, and the runner resumes a copy of it, in about 4 s. The framework restores a saved
+machine only with the network address it was saved with, so one twin at a time can start this way;
+[Images](images.md#the-quick-start) says when a twin boots instead.
+
 ## Knowing it is up
 
 The agent in the guest, `twin guest serve`, starts at boot and listens on vsock port 7000. Once

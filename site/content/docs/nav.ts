@@ -6,12 +6,12 @@ const docs: DocsConfig = {
   index: {
     title: 'localix-twin docs',
     description:
-      'How to build twin, install macOS from Apple or Ubuntu, make and drive a twin from a terminal or an agent, run Android and iPhone, attach Windows by its screen, and what it cannot do yet.',
+      'How to install twin, set up macOS from Apple or Ubuntu, make and drive a twin from a terminal or an agent, run Android and iPhone, attach Windows by its screen, and what it cannot do yet.',
   },
   groups: [
     {
       title: 'Start',
-      blurb: 'From a clone of the repository to a twin that answers commands.',
+      blurb: 'From the install to a twin that answers commands.',
       pages: ['getting-started', 'images'],
     },
     {

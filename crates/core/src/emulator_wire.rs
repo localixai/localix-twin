@@ -18,6 +18,97 @@ pub fn image_format() -> Vec<u8> {
     Writer::new().uint(1, RGB888).finish()
 }
 
+/// `ImageFormat.format`: four bytes a pixel, red first, rows top down.
+const RGBA8888: u64 = 1;
+/// `ImageTransport.channel`: into a file the emulator maps.
+const MMAP: u64 = 1;
+
+/// An `ImageFormat` asking for pictures at most `width` by `height`, written into the file at
+/// `path`, which holds that many RGBA pixels (T68).
+#[must_use]
+pub fn shared_format(path: &str, width: u32, height: u32) -> Vec<u8> {
+    let transport = Writer::new()
+        .uint(1, MMAP)
+        .bytes(2, format!("file://{path}").as_bytes());
+    Writer::new()
+        .uint(1, RGBA8888)
+        .uint(3, u64::from(width))
+        .uint(4, u64::from(height))
+        .message(6, &transport)
+        .finish()
+}
+
+/// The size to ask for so that a `screen` comes no larger than `most` and with both sides even, as
+/// the encoder takes them without another scaling: the emulator keeps the shape and rounds down.
+#[must_use]
+pub fn even_size(screen: (u32, u32), most: (u32, u32)) -> (u32, u32) {
+    let (w, h) = (u64::from(screen.0.max(1)), u64::from(screen.1));
+    let whole = |v: u64| u32::try_from(v).unwrap_or(u32::MAX);
+    let mut wide = most.0 & !1;
+    while wide >= 2 {
+        let high = u64::from(wide) * h;
+        if (high / w).is_multiple_of(2) && high / w <= u64::from(most.1) {
+            return (wide, whole(high.div_ceil(w)));
+        }
+        wide -= 2;
+    }
+    most
+}
+
+/// What a message says of a picture written into shared memory.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shared {
+    /// Its size, upright; empty while the display is off.
+    pub size: (u32, u32),
+    /// How many quarters clockwise the device is turned.
+    pub quarters: u8,
+    /// When the device drew it, in ms since the Unix epoch.
+    pub made: f64,
+}
+
+/// Reads an `Image` whose pixels went into shared memory.
+///
+/// # Errors
+/// `engine` for bytes that are no image.
+pub fn shared(b: &[u8]) -> Result<Shared, Failure> {
+    let mut out = Shared {
+        size: (0, 0),
+        quarters: 0,
+        made: 0.0,
+    };
+    let side = |v: u64| u32::try_from(v).map_err(|e| bad(&format!("a size: {e}")));
+    for f in fields(b)? {
+        match f {
+            Field::Bytes(1, format) => {
+                for g in fields(format)? {
+                    match g {
+                        Field::Bytes(2, rotation) => {
+                            out.quarters = fields(rotation)?
+                                .iter()
+                                .find_map(|r| match r {
+                                    Field::Uint(1, q) => u8::try_from(q % 4).ok(),
+                                    Field::Uint(..) | Field::Bytes(..) | Field::Fixed(_) => None,
+                                })
+                                .unwrap_or(0);
+                        }
+                        Field::Uint(3, w) => out.size.0 = side(w)?,
+                        Field::Uint(4, h) => out.size.1 = side(h)?,
+                        Field::Uint(..) | Field::Bytes(..) | Field::Fixed(_) => {}
+                    }
+                }
+            }
+            Field::Uint(6, us) => {
+                // Microseconds since the epoch fit a double's whole numbers until the year 2255.
+                let (high, low) = (us >> 32, us & u64::from(u32::MAX));
+                let part = |v: u64| f64::from(u32::try_from(v).unwrap_or(u32::MAX));
+                out.made = (part(high) * 4_294_967_296.0 + part(low)) / 1000.0;
+            }
+            Field::Uint(..) | Field::Bytes(..) | Field::Fixed(_) => {}
+        }
+    }
+    Ok(out)
+}
+
 /// One screen image.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Image<'a> {
@@ -66,6 +157,28 @@ pub fn image(b: &[u8]) -> Result<Image<'_>, Failure> {
     Ok(Image { width, height, rgb })
 }
 
+/// The method that puts text on the device's clipboard, and its message.
+#[must_use]
+pub fn clipboard(text: &str) -> (&'static str, Vec<u8>) {
+    (
+        "setClipboard",
+        Writer::new().bytes(1, text.as_bytes()).finish(),
+    )
+}
+
+/// The method that turns the device, and its message: on its side, or upright.
+#[must_use]
+pub fn hold(side: bool) -> (&'static str, Vec<u8>) {
+    // The device's own model of how it is held: degrees about x, y and z.
+    let degrees = [0.0, 0.0, if side { 90.0f32 } else { 0.0 }];
+    let packed: Vec<u8> = degrees.iter().flat_map(|d| d.to_le_bytes()).collect();
+    let value = Writer::new().bytes(1, &packed);
+    (
+        "setPhysicalModel",
+        Writer::new().uint(1, 1).message(3, &value).finish(),
+    )
+}
+
 /// One finger's state: where, and whether it touches.
 fn touch(x: u16, y: u16, down: bool) -> Vec<u8> {
     let finger = Writer::new()
@@ -112,6 +225,23 @@ fn input_touch(m: &[u8]) -> Vec<u8> {
 /// An `InputEvent` carrying a wheel event.
 fn input_wheel(m: &[u8]) -> Vec<u8> {
     Writer::new().bytes(6, m).finish()
+}
+
+/// An `InputEvent` of finger `id` at `x`, `y`, touching or lifted.
+#[must_use]
+pub fn finger(id: i32, x: i32, y: i32, down: bool) -> Vec<u8> {
+    let finger = Writer::new()
+        .int(1, x)
+        .int(2, y)
+        .int(3, id)
+        .uint(4, u64::from(down));
+    input_touch(&Writer::new().message(1, &finger).finish())
+}
+
+/// An `InputEvent` of the key named `name` in the web's `KeyboardEvent.key`, down or up.
+#[must_use]
+pub fn web_key(name: &str, down: bool) -> Vec<u8> {
+    input_key(&key(name, down))
 }
 
 /// The left button's bit in an RFB pointer mask; 8, 16, 32 and 64 are wheel up, down, left, right.

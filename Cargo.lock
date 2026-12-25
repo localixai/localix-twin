@@ -382,6 +382,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "180788110936d59bab6bd83b6060ffdfffb3b922ba1396b312ae795e1de9d81d"
 dependencies = [
  "bitflags",
+ "libc",
  "objc2",
  "objc2-core-foundation",
 ]
@@ -408,6 +409,21 @@ checksum = "7902ac02859fc1f7045f8b598c63f1ae0cc7efeaa06a9bc9f3d9a3c955974fa4"
 dependencies = [
  "objc2",
  "objc2-foundation",
+]
+
+[[package]]
+name = "objc2-video-toolbox"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "05bf9a3c14831a7d9641b0d81d87dd913ee238a012b2fde27db5a84b56f5df3e"
+dependencies = [
+ "bitflags",
+ "block2",
+ "objc2",
+ "objc2-core-foundation",
+ "objc2-core-graphics",
+ "objc2-core-media",
+ "objc2-core-video",
 ]
 
 [[package]]
@@ -571,7 +587,7 @@ dependencies = [
 
 [[package]]
 name = "twin"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "base64",
  "serde_json",
@@ -581,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "twin-adapters"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "base64",
  "miniz_oxide 0.8.9",
@@ -595,7 +611,7 @@ dependencies = [
 
 [[package]]
 name = "twin-core"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "base64",
  "des",
@@ -606,11 +622,11 @@ dependencies = [
 
 [[package]]
 name = "twin-rules"
-version = "0.2.3"
+version = "0.3.0"
 
 [[package]]
 name = "twin-vz"
-version = "0.2.3"
+version = "0.3.0"
 dependencies = [
  "block2",
  "dispatch2",
@@ -624,8 +640,10 @@ dependencies = [
  "objc2-core-media",
  "objc2-core-video",
  "objc2-foundation",
+ "objc2-io-surface",
  "objc2-screen-capture-kit",
  "objc2-uniform-type-identifiers",
+ "objc2-video-toolbox",
  "objc2-virtualization",
 ]
 
