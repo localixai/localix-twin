@@ -80,7 +80,7 @@ impl Watch {
 
 /// Elsewhere than macOS nothing is set up, so nothing is waited for.
 #[cfg(not(target_os = "macos"))]
-pub(crate) struct Watch;
+pub(crate) enum Watch {}
 
 #[cfg(not(target_os = "macos"))]
 impl Watch {
@@ -89,7 +89,7 @@ impl Watch {
     }
 
     pub(crate) fn wait(&self) -> Result<(), Failure> {
-        Err(engine("this needs macOS"))
+        match *self {}
     }
 }
 

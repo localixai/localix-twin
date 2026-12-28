@@ -182,7 +182,7 @@ pub(crate) fn room(at: &Path, needed: u64) -> Result<(), Failure> {
         // Not known: the disk says it itself when it is full.
         return Ok(());
     };
-    let free = u64::from(disk.blocks_available()).saturating_mul(disk.fragment_size());
+    let free = wide(disk.blocks_available()).saturating_mul(disk.fragment_size());
     let needed = needed.saturating_add(SPARE);
     if free >= needed {
         return Ok(());
@@ -195,6 +195,11 @@ pub(crate) fn room(at: &Path, needed: u64) -> Result<(), Failure> {
             size(free)
         ),
     ))
+}
+
+/// A count of blocks, which macOS keeps in 32 bits and Linux in 64.
+fn wide(blocks: impl Into<u64>) -> u64 {
+    blocks.into()
 }
 
 impl Twins {

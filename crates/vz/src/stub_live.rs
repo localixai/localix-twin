@@ -83,7 +83,7 @@ impl Picture {
 
 /// Makes pictures of a frame held in memory; none is made here.
 #[derive(Debug, Default)]
-pub struct Painter;
+pub struct Painter(());
 
 impl Painter {
     /// # Errors

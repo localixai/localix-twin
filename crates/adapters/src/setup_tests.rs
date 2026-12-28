@@ -1,8 +1,7 @@
 //! Tests of how a setup's state is said, and that a look at an empty home finds everything missing.
 
-use super::{Asked, Progress, room};
+use super::{Progress, room};
 use crate::twins::Twins;
-use crate::twins_linux::LinuxInstall;
 use std::path::Path;
 use twin_core::code::{Code, Failure};
 use twin_core::record::Os;
@@ -95,8 +94,8 @@ fn android_waits_for_its_terms_and_does_nothing_before() {
         // This Mac has an Android SDK with a device: there is nothing to accept.
         return;
     }
-    let linux = LinuxInstall::standard(None);
-    let asked = Asked {
+    let linux = crate::twins_linux::LinuxInstall::standard(None);
+    let asked = super::Asked {
         accept: false,
         linux: &linux,
     };
