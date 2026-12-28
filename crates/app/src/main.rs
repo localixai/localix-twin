@@ -8,6 +8,7 @@ mod commands_guest;
 mod commands_image;
 mod commands_motion;
 mod commands_record;
+mod commands_setup;
 mod commands_sh;
 mod commands_vz;
 mod help;
@@ -51,7 +52,8 @@ const fn exit_code(code: Code) -> u8 {
         | Code::Auth
         | Code::Engine
         | Code::Guest
-        | Code::Unsupported => 1,
+        | Code::Unsupported
+        | Code::Consent => 1,
     }
 }
 

@@ -104,6 +104,7 @@ test('android: up serves the screen, the pointer and keys reach the device, comm
   assert.match(up.screen, /^vnc:\/\/:[a-z0-9]{8}@127\.0\.0\.1:\d+$/)
   const started = events(fake.state).find((e) => e.emulator)
   assert.ok(started.emulator.includes('-no-window') && started.emulator.includes('-no-snapshot-load'), JSON.stringify(started))
+  assert.ok(started.adbKey, 'adb has its key before the device starts, which trusts no later one')
   assert.ok(!events(fake.state).some((e) => e.refused), 'every call carried the token')
 
   const shot = json(ok(await twin(['screenshot', 'droid', '--json'], { env })))

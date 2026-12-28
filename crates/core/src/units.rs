@@ -27,6 +27,17 @@ fn gib(b: u64) -> String {
     }
 }
 
+/// `640 MB`, `18.2 GB`: a download, as the ones who serve it count.
+#[must_use]
+pub fn size(bytes: u64) -> String {
+    let mb = bytes / 1_000_000;
+    if mb < 1000 {
+        format!("{mb} MB")
+    } else {
+        format!("{}.{} GB", mb / 1000, mb % 1000 / 100)
+    }
+}
+
 /// `45s`, `12m 03s`, `2h 05m`, `3d 4h`.
 pub(crate) fn span(s: u64) -> String {
     match s {

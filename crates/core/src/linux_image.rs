@@ -11,6 +11,8 @@ pub struct CloudImage {
     pub url: &'static str,
     /// Its SHA-256, as Ubuntu's `SHA256SUMS` beside it gives it.
     pub sha256: &'static str,
+    /// Its bytes.
+    pub size: u64,
     /// The file it is kept as in the cache.
     pub file: &'static str,
 }
@@ -21,6 +23,7 @@ pub const UBUNTU: CloudImage = CloudImage {
     name: "Ubuntu 24.04 LTS (minimal, release 20261203)",
     url: "https://cloud-images.ubuntu.com/minimal/releases/noble/release-20261203/ubuntu-24.04-minimal-cloudimg-arm64.img",
     sha256: "2918d259f1cf0139b452a6c77d780bda5bffd32368f9065931273947737910f7",
+    size: 209_649_664,
     file: "ubuntu-24.04-minimal-cloudimg-arm64-20261203.img",
 };
 

@@ -73,3 +73,23 @@ fn no_runtime_and_bad_output_say_so() {
     assert_eq!(pick(&list(&[]), None).unwrap_err().code, Code::NotFound);
     assert_eq!(pick("not json", None).unwrap_err().code, Code::Engine);
 }
+
+#[test]
+fn a_download_is_read_from_what_xcode_prints() {
+    use super::downloaded;
+    let line = "Downloading iOS 27.0 Simulator (24A434) (arm64): 12.3% (1.04 GB of 8.46 GB)";
+    assert_eq!(downloaded(line), Some((1_040_000_000, 8_460_000_000)));
+    let first = "Downloading iOS 27.0 Simulator (24A434): 0.0% (0 bytes of 8,46 GB)";
+    assert_eq!(downloaded(first), Some((0, 8_460_000_000)));
+    let whole = "Downloading iOS 27.0 Simulator: 99.9% (850 MB of 850 MB)";
+    assert_eq!(downloaded(whole), Some((850_000_000, 850_000_000)));
+    for other in [
+        "Finding content...",
+        "Downloading iOS 27.0 Simulator (24A434): Installing...",
+        "(1 GB of 0 GB)",
+        "one of the many of them",
+        "",
+    ] {
+        assert_eq!(downloaded(other), None, "{other}");
+    }
+}

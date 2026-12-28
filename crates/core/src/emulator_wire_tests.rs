@@ -160,3 +160,13 @@ fn a_size_is_asked_for_that_comes_back_even() {
         );
     }
 }
+
+#[test]
+fn the_emulators_last_word_is_said_without_its_mark() {
+    let line = "FATAL        | Not enough space to create userdata partition.";
+    assert_eq!(
+        super::fatal(line),
+        Some("Not enough space to create userdata partition.")
+    );
+    assert_eq!(super::fatal("INFO         | Boot completed"), None);
+}

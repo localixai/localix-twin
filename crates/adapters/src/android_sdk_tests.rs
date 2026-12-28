@@ -73,3 +73,33 @@ fn a_device_draws_with_the_macs_graphics_unless_it_or_its_saved_state_says_other
     assert!(!own("hw.gpu.mode=swiftshader", None));
     assert!(!own("hw.gpu.mode=host", None));
 }
+
+#[test]
+fn a_device_runs_on_the_sdk_that_holds_its_system() {
+    use super::{is_whole, runs, sdk_of, system_of};
+    let home = std::env::temp_dir().join(format!("twin-sdk-of-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&home);
+    let vm = home.join("twins/droid/vm");
+    let avd = vm.join(format!("{DEVICE}.avd"));
+    fs::create_dir_all(&avd).unwrap();
+    fs::write(
+        avd.join("config.ini"),
+        "image.sysdir.1=system-images/ours/\n",
+    )
+    .unwrap();
+    assert_eq!(system_of(&avd).as_deref(), Some("system-images/ours"));
+    let sdk = super::own(&home);
+    assert!(!is_whole(&sdk, &avd));
+    for file in [
+        "emulator/emulator",
+        "platform-tools/adb",
+        "system-images/ours/system.img",
+    ] {
+        fs::create_dir_all(sdk.join(file).parent().unwrap()).unwrap();
+        fs::write(sdk.join(file), "").unwrap();
+    }
+    assert!(runs(&sdk, &avd) && is_whole(&sdk, &avd));
+    // Whatever SDK this Mac has besides, only this one holds that system.
+    assert_eq!(sdk_of(&vm).unwrap(), sdk);
+    fs::remove_dir_all(&home).unwrap();
+}

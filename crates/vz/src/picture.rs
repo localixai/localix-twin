@@ -1,6 +1,7 @@
 //! One picture of a screen on its way to the live encoder (docs/CONTRACT.md T68): a display's own
-//! IOSurface, handed on as it is, or a picture another process wrote into memory shared with it,
-//! copied once: the Mac's encoder does not take the order its colours come in.
+//! IOSurface, handed on as it is; a picture another process wrote into memory shared with it, copied
+//! once, as the Mac's encoder does not take the order its colours come in; or a frame held in this
+//! process's own memory, copied once too.
 
 use crate::VzError;
 use objc2_core_foundation::CFNumber;
@@ -153,8 +154,7 @@ impl Drop for Mapped {
 /// Memory shared with another process, which writes RGBA pictures into it.
 pub struct Shared {
     map: Mapped,
-    /// Buffers of the size of the last picture.
-    pool: Option<((u32, u32), Pool)>,
+    buffers: Buffers,
 }
 
 impl Shared {
@@ -191,7 +191,7 @@ impl Shared {
         let at = NonNull::new(at).ok_or_else(|| VzError::new("the screen's memory is nowhere"))?;
         Ok(Self {
             map: Mapped { at, len },
-            pool: None,
+            buffers: Buffers::default(),
         })
     }
 
@@ -207,34 +207,85 @@ impl Shared {
                 "a {width}x{height} picture is not in the screen's memory"
             )));
         }
-        let size = (width, height);
-        let pool = match self.pool.take() {
-            Some((of, pool)) if of == size => pool,
-            _ => Pool::new(size)?,
-        };
-        let buffer = pool.buffer()?;
-        self.pool = Some((size, pool));
-        // SAFETY: the buffer is locked while its rows are written, then unlocked. Each row read is
-        // within the mapping (checked above) and each written within the buffer (its own pitch and
-        // height). The other process may write meanwhile: the bytes are plain, and a picture torn
-        // that way is followed by the next.
+        let buffer = self.buffers.of((width, height))?;
+        let from = self.map.at.as_ptr().cast::<u8>().cast_const();
+        // SAFETY: each row read is within the mapping (checked above). The other process may write
+        // meanwhile: the bytes are plain, and a picture torn that way is followed by the next.
         unsafe {
-            CVPixelBufferLockBaseAddress(&buffer, CVPixelBufferLockFlags(0));
-            let to = CVPixelBufferGetBaseAddress(&buffer).cast::<u8>();
-            let pitch = CVPixelBufferGetBytesPerRow(&buffer);
-            if !to.is_null() && pitch >= row {
-                let from = self.map.at.as_ptr().cast::<u8>().cast_const();
-                for y in 0..rows {
-                    swap_red_and_blue(from.add(y * row), to.add(y * pitch), side(width));
-                }
-            }
-            CVPixelBufferUnlockBaseAddress(&buffer, CVPixelBufferLockFlags(0));
+            write_rows(&buffer, (row, rows), |y, to| {
+                swap_red_and_blue(from.add(y * row), to, side(width));
+            });
         }
-        Ok(Picture {
-            buffer,
-            colours: Colours::Standard,
-            turn: Turn::None,
-        })
+        Ok(plain(buffer))
+    }
+}
+
+/// The picture in `buffer`, as it is.
+const fn plain(buffer: CFRetained<CVPixelBuffer>) -> Picture {
+    Picture {
+        buffer,
+        colours: Colours::Standard,
+        turn: Turn::None,
+    }
+}
+
+/// Writes `rows` rows of `row` bytes into `buffer`: `write` gets each one's number and where it goes.
+///
+/// # Safety
+/// `write` writes at most `row` bytes where it is told to.
+unsafe fn write_rows(
+    buffer: &CVPixelBuffer,
+    (row, rows): (usize, usize),
+    write: impl Fn(usize, *mut u8),
+) {
+    // SAFETY: the buffer is locked while its rows are written, then unlocked; each row is within
+    // it, by its own pitch and height.
+    unsafe {
+        CVPixelBufferLockBaseAddress(buffer, CVPixelBufferLockFlags(0));
+        let to = CVPixelBufferGetBaseAddress(buffer).cast::<u8>();
+        let pitch = CVPixelBufferGetBytesPerRow(buffer);
+        if !to.is_null() && pitch >= row {
+            for y in 0..rows.min(CVPixelBufferGetHeight(buffer)) {
+                write(y, to.add(y * pitch));
+            }
+        }
+        CVPixelBufferUnlockBaseAddress(buffer, CVPixelBufferLockFlags(0));
+    }
+}
+
+/// Makes pictures of a frame held in memory, blue first, as a screen session holds one.
+#[derive(Default)]
+pub struct Painter {
+    buffers: Buffers,
+}
+
+impl Painter {
+    /// The picture of `pixels`, rows top down and next to each other, four bytes a pixel: blue,
+    /// green, red and one that says nothing.
+    ///
+    /// # Errors
+    /// When there are fewer than the size has, or there is no buffer for them.
+    pub fn picture(
+        &mut self,
+        (width, height): (u32, u32),
+        pixels: &[u8],
+    ) -> Result<Picture, VzError> {
+        let side = |n: u32| usize::try_from(n).unwrap_or(usize::MAX);
+        let (row, rows) = (side(width).saturating_mul(BYTES), side(height));
+        if row == 0 || rows == 0 || pixels.len() < row.saturating_mul(rows) {
+            return Err(VzError::new(format!(
+                "a frame of {} bytes is no {width}x{height} picture",
+                pixels.len()
+            )));
+        }
+        let buffer = self.buffers.of((width, height))?;
+        // SAFETY: each row copied is within `pixels` (checked above) and is `row` bytes long.
+        unsafe {
+            write_rows(&buffer, (row, rows), |y, to| {
+                std::ptr::copy_nonoverlapping(pixels.as_ptr().add(y * row), to, row);
+            });
+        }
+        Ok(plain(buffer))
     }
 }
 
@@ -250,6 +301,23 @@ unsafe fn swap_red_and_blue(from: *const u8, to: *mut u8, n: usize) {
             let [r, g, b, a] = from.add(i).read();
             to.add(i).write([b, g, r, a]);
         }
+    }
+}
+
+/// Buffers of the size of the last picture.
+#[derive(Default)]
+struct Buffers(Option<((u32, u32), Pool)>);
+
+impl Buffers {
+    /// A free one of `size`.
+    fn of(&mut self, size: (u32, u32)) -> Result<CFRetained<CVPixelBuffer>, VzError> {
+        let pool = match self.0.take() {
+            Some((of, pool)) if of == size => pool,
+            _ => Pool::new(size)?,
+        };
+        let buffer = pool.buffer()?;
+        self.0 = Some((size, pool));
+        Ok(buffer)
     }
 }
 

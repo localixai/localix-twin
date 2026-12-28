@@ -5,8 +5,8 @@ What localix-twin needs, what it costs, and what it does not do yet.
 ## What it needs
 
 - A Mac with Apple silicon: macOS and Linux twins run on Apple's Virtualization framework, and
-  there is no Intel or Linux host. Android twins need Android Studio's emulator and a device made
-  in it; iPhone twins need Xcode with the iOS platform.
+  there is no Intel or Linux host. Android twins need Google's emulator, which
+  `twin setup android` brings (about 2.4 GB); iPhone twins need Xcode with the iOS platform.
 - Apple's terms and the framework allow two macOS guests at a time on one Mac. Linux, Android and
   iPhone twins are not limited this way.
 - Windows is not run by twin: it is attached by its screen, with no agent inside, so `sh`,

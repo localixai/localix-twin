@@ -5,11 +5,12 @@
 //! removed here; nor is one whose mark does not say this `twin` downloaded it to its end, as a
 //! `twin` up to 0.2.3 may have finished our cut download and kept it, knowing no marks.
 
+use crate::download::{download, in_lines};
 use crate::image_making::Hold;
-use crate::twins_install::download;
 use std::fs;
 use std::path::{Path, PathBuf};
 use twin_core::code::{Code, Failure};
+use twin_core::units::size;
 
 pub(crate) const LOCK: &str = ".lock";
 pub(crate) const ONCE: &str = ".once";
@@ -28,17 +29,6 @@ pub(crate) fn beside(path: &Path, end: &str) -> PathBuf {
     let mut name = path.as_os_str().to_owned();
     name.push(end);
     PathBuf::from(name)
-}
-
-/// `640 MB`, `18.2 GB`.
-#[must_use]
-pub fn size(bytes: u64) -> String {
-    let mb = bytes / 1_000_000;
-    if mb < 1000 {
-        format!("{mb} MB")
-    } else {
-        format!("{}.{} GB", mb / 1000, mb % 1000 / 100)
-    }
 }
 
 /// A file's path and size, for a person: what takes the disk, and where.
@@ -125,7 +115,8 @@ pub(crate) fn fetch(
         if !keep {
             fs::write(&once, "").map_err(failed)?;
         }
-        download(url, &file, &hold, say)?;
+        say(&format!("downloading {url}"));
+        download(url, (&file, None), &hold, &mut in_lines(say))?;
         if !keep {
             fs::write(&once, WHOLE).map_err(failed)?;
         }

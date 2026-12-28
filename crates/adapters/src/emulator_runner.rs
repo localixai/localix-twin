@@ -4,7 +4,7 @@
 //! the twin's folder (`phone_control`) and hears back once the emulator has exited.
 
 use crate::android_sdk::{self, DEVICE};
-use crate::emulator_boot::{self, Booted, go};
+use crate::emulator_boot::{self, Adb, Booted, go};
 use crate::emulator_left;
 use crate::emulator_view::Phone;
 use crate::engine::Down;
@@ -135,13 +135,13 @@ pub fn run(
     let bin = guest_bin::linux_agent(opts.guest_linux.as_deref())?;
     let Booted {
         mut child,
-        serial,
+        adb,
         grpc,
         token,
     } = emulator_boot::boot(vm, opts.fresh, log)?;
     let device = Device {
         pid: Pid::from_raw(i32::try_from(child.id()).map_err(|e| engine("pid", e))?),
-        serial,
+        adb,
         exited: Arc::new(Once::default()),
         requests: Arc::new(Requests::default()),
     };
@@ -166,7 +166,7 @@ pub fn run(
 /// A booted device whose exit is watched.
 struct Device {
     pid: Pid,
-    serial: String,
+    adb: Adb,
     exited: Arc<Once>,
     requests: Arc<Requests>,
 }
@@ -178,7 +178,7 @@ fn serve(
     bin: &Path,
     on_run: impl FnOnce(&RunRecord) -> Result<(), Failure>,
 ) -> Result<(), Failure> {
-    let agent = emulator_boot::start_agent(&device.serial, bin)?;
+    let agent = emulator_boot::start_agent(&device.adb, bin)?;
     let screen = Arc::new(Screen::default());
     {
         let (screen, service) = (Arc::clone(&screen), service.clone());
@@ -190,7 +190,7 @@ fn serve(
     screen.wait_drawn(DRAWN);
     screen.on_demand();
     if let Ok(mut log) = OpenOptions::new().append(true).open(vm.join(LOG)) {
-        crate::android_golden::apply_once(&device.serial, vm, &mut log);
+        crate::android_golden::apply_once(&device.adb, vm, &mut log);
     }
     let password = vm_store::random_password(8)?;
     let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| engine("no screen port", e))?;
@@ -207,7 +207,7 @@ fn serve(
             input: Arc::clone(&input),
             screen: Arc::clone(&screen),
             panel: android_sdk::panel(&ini.unwrap_or_default()),
-            corner: emulator_boot::corner(&device.serial),
+            corner: emulator_boot::corner(&device.adb),
             quarters: Arc::default(),
             viewers: AtomicU32::new(0),
         }),
@@ -232,13 +232,13 @@ fn serve(
         agent: format!("tcp://127.0.0.1:{agent}"),
         suspendable: true,
     };
-    let (exited, serial) = (Arc::clone(&device.exited), device.serial.clone());
+    let (exited, adb) = (Arc::clone(&device.exited), device.adb.clone());
     let (pid, own) = (device.pid, vm.to_owned());
     device
         .requests
-        .serve(vm, move |how| stop(how, &own, &serial, pid, &exited))?;
+        .serve(vm, move |how| stop(how, &own, &adb, pid, &exited))?;
     // Before anybody hears that the twin is up: from then on its work is not to be taken back.
-    emulator_boot::moved_on(vm, &device.serial)?;
+    emulator_boot::moved_on(vm, &device.adb)?;
     vm_store::write_run(vm, &rec)?;
     on_run(&rec)?;
     device.exited.gone();
@@ -249,9 +249,9 @@ fn serve(
 
 /// Does what a control request asks of the emulator; returns once it has exited, or at once when its
 /// state could not be saved: it runs on then.
-fn stop(how: Down, vm: &Path, serial: &str, pid: Pid, exited: &Once) -> Asked {
+fn stop(how: Down, vm: &Path, adb: &Adb, pid: Pid, exited: &Once) -> Asked {
     if how == Down::Suspend
-        && let Err(e) = emulator_boot::save(vm, serial)
+        && let Err(e) = emulator_boot::save(vm, adb)
         && !exited.wait(Duration::ZERO)
     {
         let why = format!("{}; the twin runs on", e.message);
@@ -259,7 +259,7 @@ fn stop(how: Down, vm: &Path, serial: &str, pid: Pid, exited: &Once) -> Asked {
     }
     let said = match how {
         Down::Kill => kill(pid, Signal::SIGKILL).map_err(|e| engine("kill", e)),
-        Down::Stop | Down::Suspend => emulator_boot::adb(serial, &["emu", "kill"]).map(drop),
+        Down::Stop | Down::Suspend => adb.run(&["emu", "kill"]).map(drop),
     };
     if !exited.wait(STOP) {
         let _ = kill(pid, Signal::SIGKILL);

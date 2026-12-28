@@ -47,7 +47,7 @@ const landing: LandingContent = {
       { name: 'Clean each time', text: 'Install macOS once, then copy it in a moment. The original never changes', href: `${DOCS}/images` },
       { name: 'Commands inside', text: 'Run a shell command in the machine, put files in and take them out', href: `${DOCS}/commands#commands-in-the-twin` },
       { name: 'Windows', text: 'A Windows machine you run yourself can be driven by its screen', href: `${DOCS}/windows` },
-      { name: 'What it needs', text: 'Disk, memory, Android Studio or Xcode for phones, and what twin does not do yet', href: `${DOCS}/limits` },
+      { name: 'What it needs', text: 'Disk, memory, Xcode for an iPhone, and what twin does not do yet', href: `${DOCS}/limits` },
     ],
   },
   hero: {
@@ -68,7 +68,7 @@ const landing: LandingContent = {
     aside: 'Free · MIT license',
     steps: [
       { title: 'Install twin', text: 'One signed binary for a Mac with Apple silicon.' },
-      { title: 'Pick a system', text: 'Try Ubuntu, clone macOS, or use Android Studio or Xcode for mobile tests.' },
+      { title: 'Pick a system', text: 'Try Ubuntu, clone macOS, or set up an Android phone or an iPhone for mobile tests.' },
       { title: 'Hand it to your agent', text: 'Through the Claude Code plugin or any MCP client.' },
     ],
     links: [

@@ -1,10 +1,11 @@
 //! An iOS twin's device (docs/CONTRACT.md T61): Xcode's `simctl` run on the twin's own device set
-//! in `vm/devices`, so the device is the twin's alone and stays out of Xcode's list. Xcode is the
-//! selected one (`xcode-select -p`) when it has `simctl`, else the newest in `/Applications`.
+//! in `vm/devices`, so the device is the twin's alone and stays out of Xcode's list. Which Xcode it
+//! is, `xcode` says.
 
+use crate::xcode;
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -26,52 +27,6 @@ const HOME: Duration = Duration::from_secs(120);
 
 fn engine(what: &str, e: impl std::fmt::Display) -> Failure {
     Failure::new(Code::Engine, format!("{what}: {e}"))
-}
-
-fn selected() -> Option<PathBuf> {
-    let out = Command::new("/usr/bin/xcode-select")
-        .arg("-p")
-        .stdin(Stdio::null())
-        .output()
-        .ok()?;
-    let dir = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
-    dir.join(SIMCTL).is_file().then_some(dir)
-}
-
-/// Xcode's developer folder.
-///
-/// # Errors
-/// `not_found` when there is no Xcode with `simctl`.
-pub fn developer() -> Result<PathBuf, Failure> {
-    // `$DEVELOPER_DIR`, when set, is the one Xcode: the person chose it.
-    if let Some(d) = std::env::var_os("DEVELOPER_DIR").filter(|d| !d.is_empty()) {
-        let d = PathBuf::from(d);
-        return if d.join(SIMCTL).is_file() {
-            Ok(d)
-        } else {
-            Err(Failure::new(
-                Code::NotFound,
-                format!("no simctl in $DEVELOPER_DIR ({})", d.display()),
-            ))
-        };
-    }
-    if let Some(d) = selected() {
-        return Ok(d);
-    }
-    let mut found: Vec<PathBuf> = fs::read_dir("/Applications")
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path().join("Contents/Developer"))
-        .filter(|d| d.join(SIMCTL).is_file() && d.to_string_lossy().contains("/Xcode"))
-        .collect();
-    found.sort();
-    found.pop().ok_or_else(|| {
-        Failure::new(
-            Code::NotFound,
-            "an iOS twin needs Xcode: install it from the App Store or developer.apple.com",
-        )
-    })
 }
 
 /// Runs `simctl` of `developer` with `args`; what it printed.
@@ -257,7 +212,7 @@ pub fn copy(developer: &Path, vm: &Path, text: &str) -> Result<(), Failure> {
 /// while it booted leaves its device running with no record of it. Best effort.
 pub fn shutdown_all(vm: &Path) {
     if vm.join(SET).is_dir()
-        && let Ok(developer) = developer()
+        && let Ok(developer) = xcode::developer()
     {
         let _ = simctl(&developer, &["--set", &set(vm), "shutdown", "all"]);
     }

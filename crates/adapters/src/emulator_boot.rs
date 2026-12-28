@@ -60,8 +60,8 @@ fn console_port() -> Result<u16, Failure> {
 pub struct Booted {
     /// The emulator.
     pub child: Child,
-    /// Its adb serial, `emulator-<console port>`.
-    pub serial: String,
+    /// adb to it.
+    pub adb: Adb,
     /// Its control service's port.
     pub grpc: u16,
     /// Its control service's token.
@@ -90,10 +90,10 @@ fn forget_saved(vm: &Path) -> Result<(), Failure> {
 ///
 /// # Errors
 /// `engine` when it cannot be removed.
-pub fn moved_on(vm: &Path, serial: &str) -> Result<(), Failure> {
+pub fn moved_on(vm: &Path, adb: &Adb) -> Result<(), Failure> {
     if saved(vm).is_dir() {
         // The emulator removes its own part inside the disk images; the folder is what decides.
-        let _ = adb(serial, &["emu", "avd", "snapshot", "delete", SNAPSHOT]);
+        let _ = adb.run(&["emu", "avd", "snapshot", "delete", SNAPSHOT]);
     }
     forget_saved(vm)
 }
@@ -103,13 +103,15 @@ pub fn moved_on(vm: &Path, serial: &str) -> Result<(), Failure> {
 ///
 /// # Errors
 /// `engine` when it was not saved.
-pub fn save(vm: &Path, serial: &str) -> Result<(), Failure> {
-    let saved = adb(serial, &["emu", "avd", "snapshot", "save", SNAPSHOT]).and_then(|said| {
-        // The console's refusal comes as a line; adb itself succeeds.
-        said.lines()
-            .find(|l| l.starts_with("KO"))
-            .map_or(Ok(()), |ko| Err(engine("saving the state", ko)))
-    });
+pub fn save(vm: &Path, adb: &Adb) -> Result<(), Failure> {
+    let saved = adb
+        .run(&["emu", "avd", "snapshot", "save", SNAPSHOT])
+        .and_then(|said| {
+            // The console's refusal comes as a line; adb itself succeeds.
+            said.lines()
+                .find(|l| l.starts_with("KO"))
+                .map_or(Ok(()), |ko| Err(engine("saving the state", ko)))
+        });
     if saved.is_err() {
         forget_saved(vm)?;
     }
@@ -126,8 +128,19 @@ pub fn boot(vm: &Path, fresh: bool, log: std::fs::File) -> Result<Booted, Failur
     if fresh {
         forget_saved(vm)?;
     }
-    let mut cmd = Command::new(android_sdk::emulator()?);
-    cmd.env("ANDROID_AVD_HOME", vm)
+    let sdk = android_sdk::sdk_of(vm)?;
+    let adb = Adb {
+        bin: sdk.join("platform-tools/adb"),
+        serial: format!("emulator-{console}"),
+    };
+    // Its server makes this person's adb key when they have none, as on a Mac new to Android. The
+    // device trusts the key the emulator finds as it starts, and refuses one made later.
+    adb.run(&["start-server"])?;
+    let mut cmd = Command::new(sdk.join("emulator/emulator"));
+    // The device's system is looked for in the SDK these name first.
+    cmd.env("ANDROID_HOME", &sdk)
+        .env("ANDROID_SDK_ROOT", &sdk)
+        .env("ANDROID_AVD_HOME", vm)
         .args(["-avd", DEVICE, "-no-window", "-no-audio", "-no-boot-anim"])
         .args(["-no-snapshot-save", "-grpc-use-token"])
         .args(["-grpc", &grpc.to_string(), "-port", &console.to_string()]);
@@ -146,11 +159,10 @@ pub fn boot(vm: &Path, fresh: bool, log: std::fs::File) -> Result<Booted, Failur
         .stderr(Stdio::piped())
         .spawn()
         .map_err(|e| engine("cannot start the emulator", e))?;
-    let serial = format!("emulator-{console}");
     match come_up(vm, &mut child, &log) {
         Ok(token) => Ok(Booted {
             child,
-            serial,
+            adb,
             grpc,
             token,
         }),
@@ -191,51 +203,59 @@ fn come_up(vm: &Path, child: &mut Child, log: &std::fs::File) -> Result<String, 
     }
     drop(tx);
     let deadline = crate::clock::now() + BOOT;
-    let booted = loop {
+    let why = loop {
         match rx.recv_timeout(deadline.saturating_duration_since(crate::clock::now())) {
             Ok(l) if l.contains("Boot completed") || l.contains("Successfully loaded snapshot") => {
-                break true;
+                break None;
             }
-            Ok(l) if l.contains("FATAL") => break false,
-            Ok(_) => {}
-            Err(_) => break false,
+            Ok(l) => {
+                if let Some(why) = twin_core::emulator_wire::fatal(&l) {
+                    break Some(why.to_owned());
+                }
+            }
+            Err(_) => break Some(format!("see {}", vm.join(crate::vm_store::LOG).display())),
         }
     };
-    if !booted {
-        return Err(Failure::new(
-            Code::Engine,
-            format!(
-                "the device did not boot; see {}",
-                vm.join(crate::vm_store::LOG).display()
-            ),
-        ));
+    if let Some(why) = why {
+        let said = format!("the device did not boot: {why}");
+        return Err(Failure::new(Code::Engine, said));
     }
     android_sdk::grpc_token(child.id())
         .ok_or_else(|| Failure::new(Code::Engine, "the emulator wrote no control token"))
 }
 
-/// adb on `serial` with `args`; its output.
-///
-/// # Errors
-/// `engine` when adb fails.
-pub fn adb(serial: &str, args: &[&str]) -> Result<String, Failure> {
-    let out = Command::new(android_sdk::adb()?)
-        .args(["-s", serial])
-        .args(args)
-        .stdin(Stdio::null())
-        .output()
-        .map_err(|e| engine("cannot run adb", e))?;
-    if !out.status.success() {
-        return Err(Failure::new(
-            Code::Engine,
-            format!(
-                "adb {}: {}",
-                args.join(" "),
-                String::from_utf8_lossy(&out.stderr).trim()
-            ),
-        ));
+/// A running device as adb reaches it.
+#[derive(Clone, Debug)]
+pub struct Adb {
+    bin: PathBuf,
+    /// The device's serial, `emulator-<console port>`.
+    serial: String,
+}
+
+impl Adb {
+    /// Runs adb with `args`; its output.
+    ///
+    /// # Errors
+    /// `engine` when adb fails.
+    pub fn run(&self, args: &[&str]) -> Result<String, Failure> {
+        let out = Command::new(&self.bin)
+            .args(["-s", &self.serial])
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .map_err(|e| engine("cannot run adb", e))?;
+        if !out.status.success() {
+            return Err(Failure::new(
+                Code::Engine,
+                format!(
+                    "adb {}: {}",
+                    args.join(" "),
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ),
+            ));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
     }
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_owned())
 }
 
 /// Puts the agent `bin` into the guest, starts it there (a saved state may hold it running already:
@@ -243,16 +263,15 @@ pub fn adb(serial: &str, args: &[&str]) -> Result<String, Failure> {
 ///
 /// # Errors
 /// `engine` when adb fails.
-pub fn start_agent(serial: &str, bin: &Path) -> Result<u16, Failure> {
+pub fn start_agent(adb: &Adb, bin: &Path) -> Result<u16, Failure> {
     let bin = bin.to_string_lossy();
     // After a saved state loads, adb takes a moment to see the device again; it waits itself.
-    adb(serial, &["wait-for-device"])?;
+    adb.run(&["wait-for-device"])?;
     // A saved state holds the agent it ran with: stopped first, so the one pushed now (perhaps
     // newer) takes the port and its file is not busy.
-    adb(serial, &["shell", "kill $(pidof twin) 2>/dev/null; true"])?;
-    adb(serial, &["push", &bin, GUEST_AGENT])?;
-    adb(
-        serial,
+    adb.run(&["shell", "kill $(pidof twin) 2>/dev/null; true"])?;
+    adb.run(&["push", &bin, GUEST_AGENT])?;
+    adb.run(
         &[
             "shell",
             &format!(
@@ -260,15 +279,16 @@ pub fn start_agent(serial: &str, bin: &Path) -> Result<u16, Failure> {
             ),
         ],
     )?;
-    adb(serial, &["forward", "tcp:0", &format!("tcp:{GUEST_PORT}")])?
+    adb.run(&["forward", "tcp:0", &format!("tcp:{GUEST_PORT}")])?
         .parse()
         .map_err(|e| engine("adb forward answered no port", e))
 }
 
-/// How round the glass of the device on `serial` is at its corners, in its pixels; 0 where it does not
+/// How round the glass of the device behind `adb` is at its corners, in its pixels; 0 where it does not
 /// say: its picture is then shown square.
 #[must_use]
-pub fn corner(serial: &str) -> u32 {
+pub fn corner(adb: &Adb) -> u32 {
     let ask = "dumpsys display | grep -m1 -o 'RoundedCorner{[^}]*}'";
-    adb(serial, &["shell", ask]).map_or(0, |said| twin_core::view_android::corner(&said))
+    adb.run(&["shell", ask])
+        .map_or(0, |said| twin_core::view_android::corner(&said))
 }

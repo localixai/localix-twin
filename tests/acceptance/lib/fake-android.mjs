@@ -17,7 +17,7 @@ const http2 = require('node:http2'), fs = require('node:fs'), path = require('no
 const state = process.env.FAKE_ANDROID_STATE
 const log = (o) => fs.appendFileSync(path.join(state, 'events.jsonl'), JSON.stringify(o) + '\n')
 const arg = (k) => { const i = process.argv.indexOf(k); return i < 0 ? undefined : process.argv[i + 1] }
-log({ emulator: process.argv.slice(2), avdHome: process.env.ANDROID_AVD_HOME })
+log({ emulator: process.argv.slice(2), avdHome: process.env.ANDROID_AVD_HOME, adbKey: fs.existsSync(path.join(state, 'adbkey')) })
 fs.writeFileSync(path.join(state, 'emulator.json'), JSON.stringify({ pid: process.pid, avdHome: process.env.ANDROID_AVD_HOME }))
 const token = 'tok-' + process.pid
 const running = path.join(process.env.HOME, 'Library/Caches/TemporaryItems/avd/running')
@@ -142,6 +142,7 @@ log({ adb: args })
 const read = (f) => JSON.parse(fs.readFileSync(path.join(state, f), 'utf8'))
 async function main() {
   switch (args[0]) {
+    case 'start-server': fs.writeFileSync(path.join(state, 'adbkey'), ''); return
     case 'wait-for-device': return
     case 'push': if (process.env.FAKE_PUSH_FAILS) throw new Error('No space left on device'); return
     case 'shell': {

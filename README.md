@@ -95,10 +95,14 @@ twin screenshot work -o work.png
 <details>
 <summary><strong>An Android or iPhone twin</strong></summary>
 
-Android copies a device you made in Android Studio; iPhone takes Xcode's newest iOS Simulator.
-Both start with no window, ready in about 10 seconds:
+`twin setup` brings what a system needs, once, and shows how far it is. Android takes about 2.4 GB
+from Google and needs no Android Studio; if you have it, twin copies your own device instead.
+iPhone needs Xcode, which you get from the App Store; twin does the rest. Both start with no
+window, ready in 10 to 20 seconds:
 
 ```sh
+twin setup android --accept-licenses    # Google's terms: `twin setup android` alone names them
+twin setup ios --accept-licenses        # Xcode's terms
 twin create pixel --os android && twin up pixel --wait
 twin create iphone --os ios && twin up iphone --wait
 twin screenshot iphone
@@ -187,6 +191,7 @@ twin record start work --to ~/Movies     # the screen as video
 twin record stop work                    # ends the video and prints its path
 twin down work                           # shuts macOS down inside, about 6 s
 twin rm work                             # the twin and its disk
+twin doctor                              # what an update or a deleted file left wrong
 ```
 
 Every command takes `--json` and then prints exactly one JSON value. A failure carries a code
@@ -336,10 +341,11 @@ and styles work as on macOS. See [Images](https://twin.localix.ai/docs/images#li
 <details>
 <summary><strong>And Android? iPhone?</strong></summary>
 
-Android, yes: `twin create phone --os android` copies a device you made in Android Studio,
-copy-on-write, and `twin up` starts its emulator with no window. Taps, swipes, typing, keys,
-screenshots and waits work as on any twin, and `twin sh` runs in the device's shell. A suspended
-one comes back in about 2 seconds. See [Android](https://twin.localix.ai/docs/android).
+Android, yes: `twin setup android --accept-licenses` brings Google's emulator and Android 16, with
+no Android Studio. `twin create phone --os android` copies that phone, or your newest Android Studio
+device if you have one, and `twin up` starts its emulator with no window. Taps, swipes, typing,
+keys, screenshots and waits work as on any twin, and `twin sh` runs in the device's shell. A
+suspended one comes back in about 2 seconds. See [Android](https://twin.localix.ai/docs/android).
 
 iPhone too: `twin create phone --os ios` makes a device of Xcode's iOS Simulator in the twin's own
 set, and `twin up` boots it with no Simulator window. Taps, swipes, typing, the home button,

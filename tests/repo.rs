@@ -19,8 +19,8 @@ const CRATES: &[(&str, &[&str])] = &[
 #[rustfmt::skip]
 const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("lib", &[
-        "access", "agent_wire", "bundle", "bundle_tart", "cadence", "camera", "camera_edit", "camera_path", "camera_shots", "camera_tape", "typed_area", "code", "details", "display", "excerpt", "flicker", "frame", "geometry", "keys", "linux_image", "motion", "name", "pixels",
-        "plan", "pointer", "prepare", "profile", "qcow2", "record", "render", "rfb_reader", "rfb_server", "rfb_update", "rfb_wire", "screen_diff", "shell", "proto", "emulator_wire", "sim_catalog", "sim_input", "steps", "video_wire",
+        "access", "agent_wire", "android_packages", "bundle", "bundle_tart", "cadence", "camera", "camera_edit", "camera_path", "camera_shots", "camera_tape", "typed_area", "code", "details", "display", "doctor", "excerpt", "flicker", "frame", "geometry", "keys", "linux_image", "motion", "name", "pixels",
+        "plan", "pointer", "prepare", "profile", "qcow2", "record", "render", "rfb_reader", "rfb_server", "rfb_update", "rfb_wire", "screen_diff", "setup", "shell", "proto", "emulator_wire", "sim_catalog", "sim_input", "steps", "video_wire",
         "style_linux", "style_macos", "styling", "units", "url", "view_android", "view_desktop", "view_flow", "view_ios", "view_keys", "view_touch", "view_wire",
     ]),
     ("code", &[]), ("units", &[]), ("excerpt", &[]), ("pixels", &[]),
@@ -48,7 +48,7 @@ const CORE_LAYERS: &[(&str, &[&str])] = &[
     ("shell", &["agent_wire", "code", "record"]),
     ("bundle", &["code", "record"]), ("bundle_tart", &["bundle", "code"]), ("qcow2", &["code"]), ("linux_image", &[]),
     ("frame", &["code", "pixels"]),
-    ("desktop", &["frame"]),
+    ("desktop", &["frame"]), ("setup", &["record", "units"]), ("android_packages", &["setup"]), ("doctor", &["record"]),
     ("render", &["frame", "geometry", "pixels"]),
     ("rfb_wire", &["code", "pixels"]),
     ("rfb_reader", &["code", "rfb_wire"]),

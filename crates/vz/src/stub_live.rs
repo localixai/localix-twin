@@ -81,6 +81,18 @@ impl Picture {
     }
 }
 
+/// Makes pictures of a frame held in memory; none is made here.
+#[derive(Debug, Default)]
+pub struct Painter;
+
+impl Painter {
+    /// # Errors
+    /// Always.
+    pub fn picture(&mut self, _: (u32, u32), _: &[u8]) -> Result<Picture, VzError> {
+        Err(no())
+    }
+}
+
 /// Memory shared with another process; none is made here.
 #[derive(Debug)]
 pub struct Shared;
@@ -261,7 +273,7 @@ impl crate::Machine {
     pub fn watch(
         self: &Arc<Self>,
         _: impl Fn() + Send + Sync + 'static,
-    ) -> Result<Watched, VzError> {
-        Err(no())
+    ) -> Result<Watched, crate::Unwatched> {
+        Err(crate::Unwatched::Otherwise(no()))
     }
 }

@@ -6,18 +6,30 @@ twin's agent running inside it.
 
 ## What you need
 
-- The Android SDK with its emulator and `adb`. Android Studio installs it in
-  `~/Library/Android/sdk`; twin also looks in `$ANDROID_HOME` and `$ANDROID_SDK_ROOT`.
-- At least one device (an Android Virtual Device) for Apple silicon, made in Android Studio's
-  Device Manager or with `avdmanager`. twin reads devices from `~/.android/avd`, or from
-  `$ANDROID_AVD_HOME`.
+```sh
+twin setup android                      # names Google's terms and where to read them
+twin setup android --accept-licenses    # accepts them and brings what is missing
+```
+
+This downloads Google's emulator, `adb` and Android 16 with Google Play, about 2.4 GB, and makes a
+phone from them. It needs no Android Studio and no Java, and keeps everything in twin's own folder.
+Have about 17 GB free: it unpacks what it downloads, and the emulator wants room for the phone's own
+8 GB disk, which fills only as you use it. A download that is cut goes on from where it was when you run
+it again, and `twin setup android --check` only says how it stands.
+
+If you have Android Studio with a device, there is nothing to set up: twin copies your device and
+changes nothing in your SDK. It looks for the SDK in `$ANDROID_HOME`, `$ANDROID_SDK_ROOT` and
+`~/Library/Android/sdk`, and for devices in `$ANDROID_AVD_HOME` or `~/.android/avd`.
+
+You also need:
+
 - The Linux agent, which a release carries beside `twin` and `scripts/guest-linux` builds in a
   checkout: the same static binary a Linux twin runs.
 
 ## Make one and start it
 
 ```sh
-twin create phone --os android            # a copy of the newest device
+twin create phone --os android            # your newest device, or the phone twin set up
 twin create pixel --os android --from Pixel_9   # or of the device named
 twin up phone --wait
 twin screenshot phone
@@ -29,7 +41,7 @@ also takes another Android twin.
 
 `twin up` starts the emulator with no window and its own ports, puts twin's agent into the
 device, and serves the device's screen to twin. The first start boots Android, in about 10
-seconds on an M-series Mac. On a twin's first start twin also makes the device dark and keeps it
+seconds on an M-series Mac, or about 20 for the phone twin set up, which starts for the first time. On a twin's first start twin also makes the device dark and keeps it
 awake, which takes a moment once; if a step fails, it is skipped and written to the twin's log, and the twin starts as usual.
 
 ## Drive it
@@ -72,5 +84,6 @@ as they were.
 ## What it does not do
 
 - Styles: `twin style apply` and the screen permissions are for macOS and Linux.
-- Installing Android: twin uses the devices you already have and does not download system images.
+- Other Android versions: `twin setup` brings one, Android 16. For another, make a device in Android
+  Studio and name it with `--from`.
 - A real phone: twin runs emulated devices only. For iPhone, see [iPhone](ios.md).

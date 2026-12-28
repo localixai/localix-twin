@@ -5,16 +5,16 @@
 //! `twins_linux_prepare` makes it ready.
 
 use crate::disk_qcow2;
+use crate::download::{Heard, Pinned, in_lines};
 use crate::image_making::Hold;
 use crate::twins::Twins;
-use crate::twins_install::download;
 use crate::vm_store::{self, DISK, SEED, VM_JSON};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use twin_core::bundle::{Bundle, INSTALL_CPUS, INSTALL_MEMORY_MIB, Size};
 use twin_core::code::{Code, Failure};
-use twin_core::linux_image::{self, CloudImage, SEED_LABEL, UBUNTU};
+use twin_core::linux_image::{self, SEED_LABEL, UBUNTU};
 
 const USER_DATA: &str = include_str!("../../../images/linux/user-data");
 const SEED_SH: &str = include_str!("../../../images/linux/seed.sh");
@@ -51,37 +51,38 @@ fn run(program: &str, args: &[&std::ffi::OsStr]) -> Result<String, Failure> {
     }
 }
 
-/// The cloud image in the cache, downloaded when missing; a file whose digest is not the pinned
-/// one is removed, so the next run downloads it again.
-fn cloud_image(cache: &Path, image: &CloudImage, say: &dyn Fn(&str)) -> Result<PathBuf, Failure> {
-    let dir = cache.join("linux");
-    fs::create_dir_all(&dir).map_err(|e| engine("cannot make the cache", e))?;
+/// The cloud image's file in the cache folder `cache`.
+pub(crate) fn cached(cache: &Path) -> PathBuf {
+    cache.join("linux").join(UBUNTU.file)
+}
+
+/// The cloud image as a download.
+pub(crate) const CLOUD: Pinned<'static> = Pinned {
+    url: UBUNTU.url,
+    sha256: UBUNTU.sha256,
+    size: UBUNTU.size,
+};
+
+/// The cloud image in the cache, downloaded when missing, `heard` hearing its bytes, and checked.
+pub(crate) fn cloud_image(
+    cache: &Path,
+    say: &dyn Fn(&str),
+    heard: Heard<'_>,
+) -> Result<PathBuf, Failure> {
+    let file = cached(cache);
+    let dir = file.parent().unwrap_or(cache);
+    fs::create_dir_all(dir).map_err(|e| engine("cannot make the cache", e))?;
     let hold = Hold::take(
-        &dir,
+        dir,
         ".lock",
         "another command downloads the Linux image: waiting for it",
         &mut |l| say(l),
     )?;
-    let file = dir.join(image.file);
     if !file.is_file() {
-        say(&format!("downloading {}", image.name));
-        download(image.url, &file, &hold, say)?;
+        say(&format!("downloading {}", UBUNTU.name));
     }
-    let sum = run(
-        "/usr/bin/shasum",
-        &["-a".as_ref(), "256".as_ref(), file.as_os_str()],
-    )?;
-    if !linux_image::digest_matches(&sum, image.sha256) {
-        let _ = fs::remove_file(&file);
-        return Err(engine(
-            "the download is not the published image",
-            format!(
-                "its SHA-256 is not {}; run again to download it again",
-                image.sha256
-            ),
-        ));
-    }
-    say(&format!("{} checked against its SHA-256", image.name));
+    CLOUD.get(&file, &hold, heard)?;
+    say(&format!("{} checked against its SHA-256", UBUNTU.name));
     Ok(file)
 }
 
@@ -145,7 +146,7 @@ impl Twins {
         let (_making, to) = self.making_new(name, &mut |l| say(l))?;
         // Found before the download, so a missing agent costs no 230 MB.
         let agent = crate::guest_bin::linux_agent(how.agent.as_deref())?;
-        let source = cloud_image(&self.store.cache(), &UBUNTU, say)?;
+        let source = cloud_image(&self.store.cache(), say, &mut in_lines(say))?;
         let bundle = Bundle::for_linux(
             vm_store::random_mac()?,
             how.size.cpus.unwrap_or(INSTALL_CPUS),

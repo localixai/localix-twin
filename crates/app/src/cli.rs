@@ -103,6 +103,8 @@ const SPECS: &[Spec] = &[
     spec(&["mcp"], 0, &[], &[]),
     spec(&["bench"], 0, &[], &[]),
     spec(&["prune"], 0, &[], &["--yes"]),
+    spec(&["setup"], 1, &[], &["--check", "--accept-licenses"]),
+    spec(&["doctor"], 0, &["--fix"], &["--accept-licenses"]),
     spec(
         &["create"],
         1,

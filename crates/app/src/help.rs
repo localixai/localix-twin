@@ -10,6 +10,12 @@ Start here (once, about 30 minutes: macOS from Apple, made ready with nobody at 
   twin image install tahoe
   twin create work --from tahoe && twin up work --wait && twin screenshot work
 
+What a system needs
+  twin setup linux|android|ios [--check] [--accept-licenses]
+                            brings it, step by step, and mends it; Android needs no Android Studio
+  twin doctor [--fix <id> [--accept-licenses]]
+                            what an update or a deleted file left wrong; --fix mends one
+
 Twins
   twin create <name> --from <image|twin> [--cpus n] [--memory MiB] [--display WxH[@ppi]]
   twin create <name> --os macos|linux|android|ios [--from ...]  android: AVD, ios: device type

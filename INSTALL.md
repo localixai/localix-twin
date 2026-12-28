@@ -65,13 +65,26 @@ twin image install tahoe
 twin create work --from tahoe && twin up work --wait
 ```
 
-An Android twin copies a device made in Android Studio (`twin create pixel --os android`); an
-iPhone twin needs Xcode (`twin create iphone --os ios`).
+An **Android** phone needs about 2.4 GB from Google once, and 8 GB free while it is unpacked. It
+comes under Google's terms, which are the person's to accept: run `twin setup android`, show them
+the addresses it prints, and only once they agree run
+
+```sh
+twin setup android --accept-licenses
+twin create pixel --os android && twin up pixel --wait
+```
+
+An **iPhone** needs Xcode. `twin setup ios` says what is missing and waits for the person: Xcode
+from the App Store, then its license, which an administrator accepts. It then downloads iOS,
+about 8 GB, and `twin create iphone --os ios` works. `twin setup <os> --check` only looks.
 
 ## Rules
 
 - Remove only the twins you created. `twin list` shows the others: leave them alone.
 - Put no real account, password or key into a twin: its user and password are both `twin`.
 - Apple allows two macOS twins at a time on one Mac.
+
+If twins stop working after an update, `twin doctor` says what is wrong and `twin doctor --fix <id>`
+mends it.
 
 Every command: `twin help`, or [the docs](https://twin.localix.ai/docs/commands).

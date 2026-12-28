@@ -11,6 +11,7 @@ use crate::simulator_set;
 use crate::simulator_view::Iphone;
 use crate::view_server::Viewers;
 use crate::vm_store;
+use crate::xcode;
 use std::net::TcpListener;
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
@@ -151,7 +152,7 @@ pub fn run(
         hold.started();
         Ok(())
     };
-    let developer = simulator_set::developer()?;
+    let developer = xcode::developer()?;
     let udid = simulator_set::boot(&developer, vm)?;
     if let Ok(mut log) = std::fs::OpenOptions::new()
         .append(true)

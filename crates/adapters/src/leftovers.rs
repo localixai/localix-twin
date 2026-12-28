@@ -1,9 +1,10 @@
 //! What installs cut on the way leave on the disk (docs/CONTRACT.md T66): downloads of a restore
-//! or cloud image, and the folders an image grows in. A twin, an image and a restore image a
+//! or cloud image or of Android's packages, and the folders an image grows in. A twin, an image and a restore image a
 //! person kept are never among them. What an install that runs now writes is told by its lock; a
 //! `twin` up to 0.2.3 takes none, so what is changing, open or named by a running program is left
 //! alone too.
 
+use crate::android_own::UNPACKING;
 use crate::clock;
 use crate::image_making::{GROWING, Hold, LOCK as IMAGE_LOCK, io};
 use crate::restore_cache::{self, PART, is_ours};
@@ -15,7 +16,7 @@ use std::process::Command;
 use twin_core::code::{Code, Failure};
 use twin_core::name::TwinName;
 
-pub use crate::restore_cache::size;
+pub use twin_core::units::size;
 
 /// What was written so short a time ago may be written still: between two files, or two tries of
 /// a download, a program has none of them open.
@@ -96,12 +97,13 @@ fn in_use(path: &Path, all: &[PathBuf]) -> Result<bool, Failure> {
     Ok(!printed("/usr/sbin/lsof", &["-t", "--"], all)?.is_empty())
 }
 
-/// The downloads in a folder of the cache that were cut, and the restore images downloaded for
-/// one install that did not end.
+/// The downloads in a folder of the cache that were cut, the restore images downloaded for one
+/// install that did not end, and Android's packages whose unpacking did not (T69).
 fn downloads(dir: &Path) -> Vec<PathBuf> {
     let mut all = entries(dir);
     all.retain(|path| {
-        leaf(path).ends_with(PART) || (leaf(path).ends_with(".ipsw") && is_ours(path))
+        let ends = |end: &str| leaf(path).ends_with(end);
+        ends(PART) || ends(UNPACKING) || ends(".zip") || (ends(".ipsw") && is_ours(path))
     });
     all
 }
@@ -164,7 +166,7 @@ impl Twins {
     /// does not go.
     pub fn prune(&self, remove: bool) -> Result<Pruned, Failure> {
         let mut found = Pruned::default();
-        for cache in ["ipsw", "linux"] {
+        for cache in ["ipsw", "linux", "android"] {
             let dir = self.store.cache().join(cache);
             let left = downloads(&dir);
             if left.is_empty() {

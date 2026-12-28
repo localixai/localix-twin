@@ -6,6 +6,7 @@
 use crate::simulator_set;
 use crate::twins::Twins;
 use crate::vm_store;
+use crate::xcode;
 use std::fs;
 use twin_core::bundle::RunRecord;
 use twin_core::code::{Code, Failure};
@@ -24,7 +25,7 @@ impl Twins {
     /// `not_found` for no Xcode, no iOS runtime or no such device type, `exists`, `engine` when
     /// the device cannot be made.
     pub fn create_ios(&self, name: &str, from: Option<&str>) -> Result<(Record, String), Failure> {
-        let developer = simulator_set::developer()?;
+        let developer = xcode::developer()?;
         let name = TwinName::parse(name)?;
         let pick = simulator_set::pick(&developer, from)?;
         let rec = Record {

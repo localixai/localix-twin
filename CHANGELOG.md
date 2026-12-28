@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.4.0 — 2026-12-28
+
+- `twin setup linux|android|ios` brings what a system needs, step by step, and shows how far it is
+  (T69). With `--json` it says its whole state on a line each time it changes, for a program that
+  shows it. Run it again after a cut, a deleted file or an update and it brings only what is missing;
+  `--check` only looks. Before, the first Linux twin downloaded Ubuntu for minutes without a word to
+  such a program.
+- Android needs no Android Studio and no Java (T60, T69). `twin setup android --accept-licenses`
+  brings Google's emulator, `adb` and Android 16, about 2.4 GB, into twin's own folder and makes a
+  phone. If you have an Android Studio device, twin copies it as before and changes nothing in your
+  SDK; it is now the newest device that an SDK on this Mac can run, not merely the newest.
+- `twin setup ios` waits while you get Xcode from the App Store, has its license accepted in
+  macOS's own administrator dialog, and downloads iOS (T61, T69).
+- `twin doctor` says what is wrong with your twins, such as one still run by the `twin` before an
+  update or one whose Android is gone, and `--fix` mends it (T70).
+- `twin view` shows a macOS or Linux twin on a macOS whose framework does not hand its display over
+  (T68). It failed with "its framework has no display to look at"; the pictures now come from the
+  twin's own screen. A machine made without a display says so in its own words.
+- An Android twin starts on a Mac that never had Android (T60): it never got ready, as the
+  device trusts no adb key made after it started. The keyboard's lesson in writing with a stylus no
+  longer takes what is typed first.
+- A phone that does not boot says why in the emulator's own words, not the path of a log. The phone
+  `twin setup android` makes has a disk of 8 GB, and the room for it is looked at before the download.
+- `twin prune` also lists Android packages that did not get into place (T66).
+
 ## 0.3.0 — 2026-12-25
 
 - `twin view <name>` gives a running twin's screen as a live H.264 stream on standard output and

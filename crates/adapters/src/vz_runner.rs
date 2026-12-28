@@ -37,6 +37,8 @@ pub struct Options {
     pub shares: Vec<String>,
     /// The Linux agent to put into an Android guest (T60), when the app was told one.
     pub guest_linux: Option<String>,
+    /// Viewers get the pictures of the machine's VNC screen, whatever the framework can do (T68).
+    pub view_by_screen: bool,
 }
 
 /// Reads `name=path[:ro]`.
@@ -209,7 +211,11 @@ fn run_held(
     let screen = format!("vnc://:{password}@127.0.0.1:{port}");
     let viewers = Viewers::serve(
         dir,
-        Arc::new(vz_view::computer(&machine, &bundle, &screen)?),
+        Arc::new(vz_view::computer(
+            &machine,
+            &bundle,
+            (&screen, opts.view_by_screen),
+        )?),
     )?;
     let ended = serve(dir, &machine, (tx, up), &rx, suspendable, screen, ready);
     viewers.end("the twin has stopped");

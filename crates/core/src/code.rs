@@ -26,6 +26,8 @@ pub enum Code {
     Guest,
     /// This engine or OS cannot do it.
     Unsupported,
+    /// Terms a person has to accept first.
+    Consent,
 }
 
 impl Code {
@@ -43,6 +45,7 @@ impl Code {
             Self::Engine => "engine",
             Self::Guest => "guest",
             Self::Unsupported => "unsupported",
+            Self::Consent => "consent",
         }
     }
 }

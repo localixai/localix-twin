@@ -6,6 +6,7 @@
 //! MAC address; clones of one image run side by side.
 
 use crate::run_lock;
+use crate::run_version;
 use crate::store::{read_private, write_atomic, write_private};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -214,11 +215,12 @@ pub fn held(dir: &Path) -> bool {
         || UnixStream::connect(dir.join(CONTROL)).is_ok()
 }
 
-/// Writes the runner's record.
+/// Writes the runner's record, and which `twin` it is.
 ///
 /// # Errors
 /// `engine` when it cannot be written.
 pub fn write_run(dir: &Path, rec: &RunRecord) -> Result<(), Failure> {
+    run_version::note(dir, rec.pid);
     write_private(&dir.join(RUN_JSON), rec.to_json().as_bytes())
 }
 
@@ -227,6 +229,7 @@ pub fn clear_run(dir: &Path) {
     for f in [RUN_JSON, CONTROL, AGENT] {
         let _ = fs::remove_file(dir.join(f));
     }
+    run_version::forget(dir);
 }
 
 /// The framework's description of the bundle's machine.

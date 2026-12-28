@@ -31,8 +31,8 @@ Any client that runs an MCP server over standard input can use it:
 
 ## Android and iPhone
 
-`twin_create` with `os: "android"` copies a device the person made in Android Studio, and with
-`os: "ios"` makes a device of Xcode's iOS Simulator. Every screen tool works on them: a click is a
+`twin_create` with `os: "android"` copies the person's Android Studio device or the phone
+`twin setup android` brought, and with `os: "ios"` makes a device of Xcode's iOS Simulator. Every screen tool works on them: a click is a
 tap, a drag a swipe, and `twin_key` takes `gohome` and `power` (Android also `back`). An Android
 twin runs `twin_exec`, `twin_put` and `twin_get` in the device; an iPhone twin runs no agent.
 See [Android](android.md) and [iPhone](ios.md).

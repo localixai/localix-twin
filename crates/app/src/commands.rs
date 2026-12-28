@@ -132,6 +132,8 @@ pub(crate) fn run(a: &Args, home: PathBuf) -> Result<Done, Failure> {
         ["run"] => crate::commands_vz::run_machine(home, a),
         ["image", "install"] => crate::commands_vz::install_image(home, a),
         ["create" | "up" | "down"] | ["image", _] => crate::commands_vz::run(&mut twins, a),
+        ["setup"] => crate::commands_setup::setup(home, a),
+        ["doctor"] => crate::commands_setup::doctor(&mut twins, a),
         ["prune"] => crate::commands_image::prune(&twins, a.has("--yes")),
         ["bench"] => {
             let v = twin_adapters::bench::run()?;

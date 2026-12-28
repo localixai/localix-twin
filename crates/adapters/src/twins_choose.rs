@@ -191,7 +191,8 @@ impl Twins {
         Ok((rec, from))
     }
 
-    fn image_for(
+    /// The image a twin of `os` starts from, a first Linux one made on the way.
+    pub(crate) fn image_for(
         &mut self,
         os: Os,
         linux: &LinuxInstall,

@@ -58,7 +58,7 @@ mod objc;
 #[cfg(target_os = "macos")]
 mod picture;
 #[cfg(target_os = "macos")]
-pub use picture::{Colours, Picture, Shared, Turn};
+pub use picture::{Colours, Painter, Picture, Shared, Turn};
 #[cfg(target_os = "macos")]
 mod ready;
 #[cfg(target_os = "macos")]
@@ -107,8 +107,8 @@ pub use stub::{
 mod stub_live;
 #[cfg(not(target_os = "macos"))]
 pub use stub_live::{
-    Colours, Encoded, Frame, Held, LiveEncoder, OnEncoded, Picture, Shared, Simulator, Touch, Turn,
-    Watched,
+    Colours, Encoded, Frame, Held, LiveEncoder, OnEncoded, Painter, Picture, Shared, Simulator,
+    Touch, Turn, Watched,
 };
 
 /// A failure of the framework or the OS, in words.
@@ -130,6 +130,15 @@ pub enum Unloaded {
     Unreadable(VzError),
     /// Anything else: it is for another Mac, or reading it took too long.
     Other(VzError),
+}
+
+/// Why a machine's display cannot be watched through the framework.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unwatched {
+    /// The machine was made with none.
+    NoDisplay,
+    /// This macOS shows it another way than the ones known here.
+    Otherwise(VzError),
 }
 
 impl Unloaded {

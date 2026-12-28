@@ -587,7 +587,7 @@ dependencies = [
 
 [[package]]
 name = "twin"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64",
  "serde_json",
@@ -597,7 +597,7 @@ dependencies = [
 
 [[package]]
 name = "twin-adapters"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64",
  "miniz_oxide 0.8.9",
@@ -611,7 +611,7 @@ dependencies = [
 
 [[package]]
 name = "twin-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64",
  "des",
@@ -622,11 +622,11 @@ dependencies = [
 
 [[package]]
 name = "twin-rules"
-version = "0.3.0"
+version = "0.4.0"
 
 [[package]]
 name = "twin-vz"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "block2",
  "dispatch2",

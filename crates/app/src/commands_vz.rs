@@ -39,6 +39,7 @@ pub(crate) fn run_machine(home: PathBuf, a: &Args) -> Result<Done, Failure> {
         fresh: a.has("--fresh"),
         shares: shares(a),
         guest_linux: guest_linux(),
+        view_by_screen: view_by_screen(),
     };
     let json = a.json;
     let who = name.clone();
@@ -117,6 +118,16 @@ pub(crate) fn guest_linux() -> Option<String> {
     std::env::var("TWIN_GUEST_LINUX")
         .ok()
         .filter(|v| !v.is_empty())
+}
+
+/// Whether `$TWIN_VIEW` is `screen`: a live view takes a machine's pictures from its VNC screen even
+/// where the framework hands them over (T68), as on a macOS that does not.
+fn view_by_screen() -> bool {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the app is where the environment is read (LS-CORE-3)"
+    )]
+    std::env::var("TWIN_VIEW").is_ok_and(|v| v == "screen")
 }
 
 /// `twin image install <name> --os linux` (T54): Ubuntu's cloud image made into the ready Linux

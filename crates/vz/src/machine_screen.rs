@@ -3,11 +3,12 @@
 //! frame's surface to its layer; here the layer is ours, keeps the surface and draws nothing, and
 //! the view's window is never put on a screen. Both exist only while somebody watches. The view
 //! is private to the framework (there is no public way to see a headless machine's screen), and
-//! where one of its parts is missing the machine runs on and says so.
+//! where one of its parts is missing the machine runs on and [`Unwatched`] says which: its screen is
+//! then to be had over VNC.
 
-use crate::VzError;
 use crate::machine::{Machine, OnQueue};
 use crate::picture::{Picture, Turn};
+use crate::{Unwatched, VzError};
 use objc2::ffi::object_getClass;
 use objc2::rc::{Allocated, Retained};
 use objc2::runtime::{AnyClass, AnyObject, Bool, ClassBuilder, Sel};
@@ -108,17 +109,20 @@ fn window_class() -> Option<&'static AnyClass> {
     })
 }
 
-fn missing(what: &str) -> VzError {
-    VzError::new(format!(
-        "this macOS shows a machine's screen another way: its framework has no {what}"
-    ))
+fn missing(what: &str) -> Unwatched {
+    Unwatched::Otherwise(VzError::new(format!(
+        "this macOS's framework shows a machine's screen another way: it has no {what}"
+    )))
 }
 
 type Parts = (OnQueue<Retained<AnyObject>>, OnQueue<Retained<AnyObject>>);
 
 /// A view of the display behind `framebuffer` in a window of its own, its frames going to `board`.
 /// Call on the main thread.
-fn parts(framebuffer: &OnQueue<Retained<AnyObject>>, board: &Arc<Board>) -> Result<Parts, VzError> {
+fn parts(
+    framebuffer: &OnQueue<Retained<AnyObject>>,
+    board: &Arc<Board>,
+) -> Result<Parts, Unwatched> {
     let view_class = AnyClass::get(c"_VZFramebufferView").ok_or_else(|| missing("view"))?;
     if !view_class.responds_to(sel!(setFramebuffer:)) {
         return Err(missing("view of a display"));
@@ -155,9 +159,14 @@ fn parts(framebuffer: &OnQueue<Retained<AnyObject>>, board: &Arc<Board>) -> Resu
 }
 
 impl Machine {
-    /// The framework's own object behind the machine's first display.
-    fn framebuffer(&self) -> Option<OnQueue<Retained<AnyObject>>> {
-        self.on_queue(|vm| {
+    /// The machine's first display.
+    fn display(&self) -> Result<OnQueue<Retained<AnyObject>>, Unwatched> {
+        let first = self.on_queue(|vm| {
+            // SAFETY: on the machine's queue: whether it answers this, asked of any object.
+            let knows: Bool = unsafe { msg_send![vm, respondsToSelector: sel!(graphicsDevices)] };
+            if !knows.as_bool() {
+                return Some(None);
+            }
             // SAFETY: on the machine's queue: its first graphics device and that one's first
             // display.
             let display = unsafe {
@@ -167,11 +176,24 @@ impl Machine {
                 let display: Option<Retained<AnyObject>> = msg_send![&*displays, firstObject];
                 display?
             };
+            Some(Some(OnQueue(display)))
+        });
+        first
+            .ok_or(Unwatched::NoDisplay)?
+            .ok_or_else(|| missing("list of displays"))
+    }
+
+    /// The framework's own object behind `display`, which draws it.
+    fn framebuffer(
+        &self,
+        display: &OnQueue<Retained<AnyObject>>,
+    ) -> Option<OnQueue<Retained<AnyObject>>> {
+        self.on_queue(|_| {
             let ivar = AnyClass::get(c"VZGraphicsDisplay")?.instance_variable(c"_framebuffer")?;
             // SAFETY: an ivar of that name in the display's own class, an object or null, read
             // where it lies.
             let raw = unsafe {
-                Retained::as_ptr(&display)
+                Retained::as_ptr(&display.0)
                     .cast::<u8>()
                     .offset(ivar.offset())
                     .cast::<*mut AnyObject>()
@@ -185,19 +207,20 @@ impl Machine {
     /// Watches the machine's display: `changed` is called at each new frame, on the main thread.
     ///
     /// # Errors
-    /// When the machine has no display, or this macOS shows it another way.
+    /// [`Unwatched`]: the machine has no display, or this macOS shows it another way.
     pub fn watch(
         self: &Arc<Self>,
         changed: impl Fn() + Send + Sync + 'static,
-    ) -> Result<Watched, VzError> {
+    ) -> Result<Watched, Unwatched> {
+        let display = self.display()?;
         let framebuffer = self
-            .framebuffer()
-            .ok_or_else(|| missing("display to look at"))?;
+            .framebuffer(&display)
+            .ok_or_else(|| missing("picture of a display"))?;
         let board = Arc::new(Board {
             surface: Mutex::new(None),
             changed: Box::new(changed),
         });
-        let made: Option<Result<Parts, VzError>> =
+        let made: Option<Result<Parts, Unwatched>> =
             self.on_queue(|_| Some(parts(&framebuffer, &board)));
         let (view, window) = made.ok_or_else(|| missing("view"))??;
         Ok(Watched {

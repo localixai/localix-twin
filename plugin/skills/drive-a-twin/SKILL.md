@@ -12,20 +12,21 @@ none for making an image or for sharing a folder of the Mac: those are commands 
 ## The loop
 
 1. `twin_list` to find the twin: each with its state (`running, ready`, `running, booting`,
-   `stopped`), image, size, IP address and uptime; `twin_show` gives one twin in full. If there
-   is none, make one: `twin_images`, then `twin_create` from an image and `twin_up` with
-   `wait: true`. With no image at all, ask the person to run, once, in a terminal:
-   `twin image install tahoe` (Apple's download, then about eight minutes with nobody at the
-   screen), and create twins `--from tahoe`. A Linux twin needs nothing from the person:
-   `twin_create` with `os: "linux"` makes the Ubuntu image itself in about 45 seconds the first
-   time. An Android twin, `os: "android"`, copies a device the person made in Android Studio
-   (with none, ask them to make one); `twin_click` taps, `twin_drag` swipes, `twin_key` takes
-   `back`, `gohome` and `power`, and `twin_exec`, `twin_put` and `twin_get` work in the device.
-   An iPhone twin, `os: "ios"`, needs Xcode with the iOS platform; it is driven by its screen
-   alone (no `twin_exec`, no files), `twin_key` takes `gohome` and `power`, and typing covers a
-   US keyboard. Both are ready in about 10 seconds. A machine somebody else runs, Windows
-   included, is recorded with `twin_attach`
-   (`vnc://:password@host:port`, and `agent` if it runs `twin guest serve`); see below.
+   `stopped`), image, size, IP address and uptime; `twin_show` gives one twin in full. If there is
+   none, make one: `twin_images`, then `twin_create` from an image and `twin_up` with `wait: true`.
+   With no image at all, ask the person to run, once, in a terminal: `twin image install tahoe`
+   (Apple's download, then about eight minutes with nobody at the screen), and create twins `--from
+   tahoe`. A Linux twin needs nothing from the person: `twin_create` with `os: "linux"` makes the
+   Ubuntu image itself in about 45 seconds the first time. An Android twin, `os: "android"`, copies
+   the person's newest Android Studio device, or the phone `twin setup android` brings; with
+   neither, ask the person to run that command in a terminal, as Google's terms are theirs to
+   accept. `twin_click` taps, `twin_drag` swipes, `twin_key` takes `back`, `gohome` and `power`, and
+   `twin_exec`, `twin_put` and `twin_get` work in the device. An iPhone twin, `os: "ios"`, needs
+   Xcode with the iOS platform (`twin setup ios` brings what is missing); it is driven by its screen
+   alone (no `twin_exec`, no files), `twin_key` takes `gohome` and `power`, and typing covers a US
+   keyboard. Both are ready in about 10 seconds. A machine somebody else runs, Windows included, is
+   recorded with `twin_attach` (`vnc://:password@host:port`, and `agent` if it runs `twin guest
+   serve`); see below.
 2. `twin_screenshot` first, always. Read the picture before acting: it is the only truth about
    what is on the screen. It is at most 1568 pixels on its longer side.
 3. Act in that picture's pixels: `twin_click` (x, y as seen in the image), `twin_type` for text,

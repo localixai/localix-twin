@@ -18,12 +18,19 @@ Every command takes `--json`: then standard output holds exactly one JSON value,
 | 4 | A timeout. |
 
 The error's `code` says more: `usage`, `not_found`, `exists`, `invalid_name`, `unreachable`,
-`auth`, `timeout`, `engine`, `guest`, `unsupported`.
+`auth`, `timeout`, `engine`, `guest`, `unsupported`, `consent` (terms that are yours to accept).
+
+`twin setup --json` is the one command that prints several values: a line of JSON for each state.
+
+## What a system needs
+
+- `twin setup <linux|android|ios> [--check] [--accept-licenses]`: brings what twins of that system need on this Mac, step by step, and only what is missing. Stop it whenever you like: the next run goes on from there. `--check` only looks, in a moment and without the network. Google's and Apple's terms are yours to accept: `--accept-licenses` says that you do. See [Android](android.md) and [iPhone](ios.md).
+- `twin doctor [--fix <id> [--accept-licenses]]`: what an update, a deleted file or a crash left wrong with your twins, such as one still run by the version before, and what mends it. `--fix` mends the one you name.
 
 ## Twins
 
 - `twin create <name> --from <image> [--cpus n] [--memory MiB] [--display WxH[@ppi]]`: a new twin, a clone of the image, with a new network address. `--display` gives the clone another display, in pixels at 254 ppi unless `@ppi` says otherwise.
-- `twin create <name> --os macos|linux|android|ios [--from …]`: a twin of that system, from its newest image (Linux makes the `ubuntu` image the first time). For `android`, `--from` names an Android Virtual Device ([Android](android.md)); for `ios`, a device type such as `iPhone 17` ([iPhone](ios.md)).
+- `twin create <name> --os macos|linux|android|ios [--from …]`: a twin of that system, from its newest image (Linux makes the `ubuntu` image the first time; `twin setup` does that and the rest ahead). For `android`, `--from` names an Android Virtual Device ([Android](android.md)); for `ios`, a device type such as `iPhone 17` ([iPhone](ios.md)).
 - `twin up <name> [--wait] [--timeout ms] [--share name=path[:ro],…] [--fresh]`: starts it. With `--wait`, returns once the guest's agent is up (default limit 180 s). `--share` gives the guest folders of the host; a suspended twin cannot take them. `--fresh` boots the twin from its disk and drops a state `--suspend` saved.
 - `twin down <name> [--suspend|--force]`: asks the guest to shut down; after 90 s without an answer, stops it. `--suspend` saves a macOS or Android twin as it runs, and the next `twin up` resumes it in 2 to 3 s. `--force` stops it at once, and the next boot is slower for it.
 - `twin open <name>`: opens the twin's screen in a window on your Mac, for you to use with your own mouse and keyboard. A stopped twin is started first. The window is macOS's Screen Sharing; close it when you like, the twin keeps running.
@@ -41,7 +48,7 @@ The error's `code` says more: `usage`, `not_found`, `exists`, `invalid_name`, `u
 - `twin image make <name> --from <twin|image|tart-vm-folder> [--cpus n] [--memory MiB] [--display WxH[@ppi]]`: saves a stopped twin as an image.
 - `twin image warm <name> [--timeout ms]`: gives a macOS image its quick start: the machine is booted once and saved as it runs, and a new twin's first `twin up` resumes it in about 4 s instead of booting. `image install` and `image prepare` do it themselves; an image saved with `image make` has none until then.
 - `twin image list`, `twin image rm <name>`: the images, and removing one.
-- `twin prune [--yes]`: lists what interrupted installs left on the disk (cut downloads, half-made images) with their sizes; `--yes` removes them. It never removes a twin, an image or a restore image you kept, and it names and leaves alone what an install may be using now.
+- `twin prune [--yes]`: lists what interrupted installs left on the disk (cut downloads, half-made images, Android packages not yet in place) with their sizes; `--yes` removes them. It never removes a twin, an image or a restore image you kept, and it names and leaves alone what an install may be using now.
 
 ## Screen
 

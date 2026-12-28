@@ -5,8 +5,7 @@
 
 use crate::clock::now;
 use crate::image_bare::{Asked, named};
-use crate::image_making::Hold;
-use crate::restore_cache::{self, Cached, beside, sized};
+use crate::restore_cache::{self, Cached};
 use crate::twins::Twins;
 use crate::twins_prepare::Prepare;
 use crate::vm_store::{self, AUX, DISK, VM_JSON};
@@ -14,7 +13,6 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::mpsc::channel;
 use std::time::Duration;
 use twin_core::bundle::{Bundle, INSTALL_CPUS, INSTALL_MEMORY_MIB, Size};
@@ -43,34 +41,6 @@ pub struct Install {
 
 fn engine(what: &str, e: impl std::fmt::Display) -> Failure {
     Failure::new(Code::Engine, format!("{what}: {e}"))
-}
-
-/// Downloads `url` to `to`, resuming a cut download, through the system's curl. `hold` is the lock
-/// of `to`'s folder: a curl that outlives this process keeps it, so no second one writes the file.
-pub(crate) fn download(
-    url: &str,
-    to: &Path,
-    hold: &Hold,
-    say: &dyn Fn(&str),
-) -> Result<(), Failure> {
-    let part = beside(to, ".part");
-    say(&format!("downloading {url}"));
-    let status = Command::new("/usr/bin/curl")
-        .args(["--fail", "--location", "--retry", "3", "--continue-at", "-"])
-        .arg("--output")
-        .arg(&part)
-        .arg(url)
-        .stdin(hold.share()?)
-        .status()
-        .map_err(|e| engine("cannot run curl", e))?;
-    if !status.success() {
-        let stays = sized(&part).map_or_else(String::new, |what| format!(" {what}"));
-        return Err(Failure::new(
-            Code::Engine,
-            format!("downloading {url} failed ({status}); run again to resume{stays}"),
-        ));
-    }
-    fs::rename(&part, to).map_err(|e| engine("cannot keep the download", e))
 }
 
 impl Twins {

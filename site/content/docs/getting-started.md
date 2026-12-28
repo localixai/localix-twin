@@ -65,12 +65,15 @@ every command: see [Commands](commands.md#exit-codes).
 ## Try Android or iOS
 
 ```sh
-twin create pixel --os android && twin up pixel --wait   # a copy of an Android Studio device
+twin setup android --accept-licenses                     # Google's emulator and Android 16, once
+twin create pixel --os android && twin up pixel --wait
+twin setup ios --accept-licenses                         # Xcode's license and iOS, once
 twin create iphone --os ios && twin up iphone --wait     # a device of Xcode's iOS Simulator
 ```
 
-Both need their own tools on the Mac (Android Studio with a device, Xcode with the iOS platform)
-and are ready in about 10 seconds. See [Android](android.md) and [iPhone](ios.md).
+`twin setup` brings what each needs and says how far it is; run it without `--accept-licenses` to
+see whose terms they are. Android Studio is not needed; Xcode is, and comes from the App Store.
+Both are ready in 10 to 20 seconds. See [Android](android.md) and [iPhone](ios.md).
 
 ## Use it from Claude Code
 

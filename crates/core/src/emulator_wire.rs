@@ -9,6 +9,13 @@ use crate::proto::{Field, Writer, fields};
 /// The service's path prefix.
 pub const SERVICE: &str = "/android.emulation.control.EmulatorController/";
 
+/// Why the emulator gave up, where a line of its log says that it did.
+#[must_use]
+pub fn fatal(line: &str) -> Option<&str> {
+    let (mark, why) = line.split_once('|')?;
+    (mark.trim() == "FATAL").then_some(why.trim())
+}
+
 /// `ImageFormat.format`: three bytes a pixel, red first, rows top down.
 const RGB888: u64 = 2;
 

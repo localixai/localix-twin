@@ -5,8 +5,9 @@ by its screen: screenshots, taps, swipes, typing, the home and lock buttons, and
 
 ## What you need
 
-- Xcode, with the iOS platform installed (Xcode's Settings, Components, or
-  `xcodebuild -downloadPlatform iOS`, about 8 GB). twin uses `$DEVELOPER_DIR` when it is set, then
+- Xcode with the iOS platform. `twin setup ios` brings it step by step: it waits while you get Xcode
+  from the App Store, has its license accepted by an administrator (with `--accept-licenses`, in
+  macOS's own dialog) and downloads iOS, about 8 GB. twin uses `$DEVELOPER_DIR` when it is set, then
   the Xcode `xcode-select` names, then the newest `/Applications/Xcode*.app`.
 - Nothing inside the device: an iPhone twin runs no agent.
 
